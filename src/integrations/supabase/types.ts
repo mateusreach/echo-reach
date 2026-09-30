@@ -4013,10 +4013,6 @@ export type Database = {
       }
       workspace_tasks: {
         Row: {
-          like_approval: boolean
-          source_template_id: string | null
-          template_position: number | null
-          material_type: string | null
           attachments: Json
           brand_id: string
           completed_at: string | null
@@ -4027,7 +4023,9 @@ export type Database = {
           front_id: string | null
           highlighted: boolean
           id: string
+          like_approval: boolean
           location: string | null
+          material_type: string | null
           month: string | null
           note: string | null
           owner_id: string | null
@@ -4038,18 +4036,16 @@ export type Database = {
           review_checklist: string | null
           review_text: string | null
           sector: string | null
+          source_template_id: string | null
           started_at: string | null
           status: string
+          template_position: number | null
           title: string
           updated_at: string
           urgency: string | null
           work_order_id: string | null
         }
         Insert: {
-          like_approval?: boolean
-          source_template_id?: string | null
-          template_position?: number | null
-          material_type?: string | null
           attachments?: Json
           brand_id: string
           completed_at?: string | null
@@ -4060,7 +4056,9 @@ export type Database = {
           front_id?: string | null
           highlighted?: boolean
           id?: string
+          like_approval?: boolean
           location?: string | null
+          material_type?: string | null
           month?: string | null
           note?: string | null
           owner_id?: string | null
@@ -4071,18 +4069,16 @@ export type Database = {
           review_checklist?: string | null
           review_text?: string | null
           sector?: string | null
+          source_template_id?: string | null
           started_at?: string | null
           status?: string
+          template_position?: number | null
           title: string
           updated_at?: string
           urgency?: string | null
           work_order_id?: string | null
         }
         Update: {
-          like_approval?: boolean
-          source_template_id?: string | null
-          template_position?: number | null
-          material_type?: string | null
           attachments?: Json
           brand_id?: string
           completed_at?: string | null
@@ -4093,7 +4089,9 @@ export type Database = {
           front_id?: string | null
           highlighted?: boolean
           id?: string
+          like_approval?: boolean
           location?: string | null
+          material_type?: string | null
           month?: string | null
           note?: string | null
           owner_id?: string | null
@@ -4104,8 +4102,10 @@ export type Database = {
           review_checklist?: string | null
           review_text?: string | null
           sector?: string | null
+          source_template_id?: string | null
           started_at?: string | null
           status?: string
+          template_position?: number | null
           title?: string
           updated_at?: string
           urgency?: string | null
@@ -4138,6 +4138,13 @@ export type Database = {
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_tasks_source_template_id_fkey"
+            columns: ["source_template_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_templates"
             referencedColumns: ["id"]
           },
           {
@@ -4326,14 +4333,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      echo_assign_request: {
-        Args: { p_request_id: string; p_owner_id: string | null; p_due_date?: string | null; p_member_id?: string | null }
-        Returns: string
-      }
-      echo_remind_task: {
-        Args: { p_task: string }
-        Returns: number
-      }
       brand_identity_channel_brand: {
         Args: { target_channel_id: string }
         Returns: string
@@ -4379,7 +4378,17 @@ export type Database = {
           workspace_task_id: string
         }[]
       }
+      echo_assign_request: {
+        Args: {
+          p_due_date?: string
+          p_member_id?: string
+          p_owner_id: string
+          p_request_id: string
+        }
+        Returns: string
+      }
       echo_needs_first_admin: { Args: never; Returns: boolean }
+      echo_remind_task: { Args: { p_task: string }; Returns: number }
       echo_search: {
         Args: { p_limit?: number; p_q: string }
         Returns: {
