@@ -179,7 +179,7 @@ a.now-row:focus-visible { box-shadow: var(--e-ring); }
 .echo-auth { min-height: 100vh; width: min(1180px, calc(100% - 32px)); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 440px); gap: 48px; align-items: center; padding-block: 40px; }
 .auth-hero { display: grid; gap: 20px; align-content: center; }
 .auth-hero .e-display { margin: 0; font-size: clamp(48px, 7vw, 96px); }
-.auth-hero .e-display em { font-style: italic; }
+.auth-hero .e-display em { font-style: normal; font-weight: 500; }
 .auth-logo { justify-self: start; margin-left: -6px; padding: 6px; }
 .auth-logo .e-echo { height: clamp(90px, 11vw, 140px); }
 .auth-envs { display: flex; flex-wrap: wrap; gap: 8px; }

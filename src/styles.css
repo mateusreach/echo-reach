@@ -325,7 +325,7 @@
   --color-glass-1: var(--glass-1);
   --color-glass-2: var(--glass-2);
   --color-glass-3: var(--glass-3);
-  --font-display: "Inter Tight", "SF Pro Display", -apple-system, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
 }
 
 :root.dark {

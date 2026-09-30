@@ -73,7 +73,7 @@ button { cursor: pointer; }
 .e-ic.sm { width: 16px; height: 16px; } .e-ic.md { width: 20px; height: 20px; } .e-ic.lg { width: 24px; height: 24px; }
 
 /* ---------- Tipografia utilitária ---------- */
-.e-display { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-display); line-height: 1; letter-spacing: var(--tracking-display); }
+.e-display { font-family: var(--font-display); font-weight: 300; font-size: var(--fs-display); line-height: 1; letter-spacing: var(--tracking-display); }
 .e-h1 { font-size: var(--fs-h1); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -.025em; text-wrap: balance; }
 .e-h2 { font-size: var(--fs-h2); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .e-h3 { font-size: var(--fs-h3); font-weight: 600; line-height: 1.2; letter-spacing: -.012em; }
@@ -83,7 +83,7 @@ button { cursor: pointer; }
 .e-caption { font-size: var(--fs-xs); color: var(--ink-3); }
 .e-label { font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
 .e-kpi { font-size: var(--fs-kpi); font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
-.e-serif { font-family: var(--font-display); font-style: italic; font-weight: 400; }
+.e-serif { font-family: var(--font-display); font-style: normal; font-weight: 300; letter-spacing: -.02em; }
 .e-grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tnum { font-variant-numeric: tabular-nums; }
 .e-mono { font-family: var(--font-mono); }
@@ -536,7 +536,7 @@ button { cursor: pointer; }
 .e-meta .e-ic { width: 14px; height: 14px; }
 .e-logo {
   --sz: 40px; width: var(--sz); height: var(--sz); flex: none; border-radius: 30%; display: grid; place-items: center;
-  font-family: var(--font-display); font-style: italic; font-size: calc(var(--sz) * .5); color: #fff; background: var(--lg, var(--grad));
+  font-family: var(--font-display); font-weight: 500; font-size: calc(var(--sz) * .46); color: #fff; background: var(--lg, var(--grad));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -6px 12px -6px rgba(0,0,0,.3), var(--sh-1);
 }
 .e-logo.sm { --sz: 28px; } .e-logo.lg { --sz: 56px; }
