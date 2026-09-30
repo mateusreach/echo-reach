@@ -87,8 +87,8 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
             <Field label="E-mail do contato" type="email" value={d.contact_email} optional error={err.email} onChange={(e) => setD({ ...d, contact_email: e.target.value })} />
             </div>
             <div className="grid-2" style={{ gap: 12 }}>
-              <ImagePick label="Logo do cliente" value={d.logo_url} onChange={(logo_url) => setD({ ...d, logo_url })} folder={`brands/${client?.id ?? d.slug}/logo`} hint="Imagem de até 2 MB." />
-              <ImagePick label="Capa do perfil" value={d.cover_url} onChange={(cover_url) => setD({ ...d, cover_url })} folder={`brands/${client?.id ?? d.slug}/cover`} hint="Imagem horizontal de até 2 MB." wide />
+              <ImagePick label="Logo do cliente" value={d.logo_url} onChange={(logo_url) => setD({ ...d, logo_url })} folder={`brands/${client?.id ?? d.slug}/logo`} hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." />
+              <ImagePick label="Capa do perfil" value={d.cover_url} onChange={(cover_url) => setD({ ...d, cover_url })} folder={`brands/${client?.id ?? d.slug}/cover`} hint="Imagem horizontal. Fotos grandes são ajustadas automaticamente." wide />
             </div>
             <div className="e-stack" style={{ gap: 8 }}>
               <span className="e-label">Ambientes contratados</span>

@@ -114,23 +114,24 @@ function publish(s: AppSettings | null) {
   listeners.forEach((l) => l(s));
 }
 
-/** Cada organização (agência) tem sua própria identidade visual, guardada em
- * app_settings com id = organization_id. "default" é usado apenas como
- * identidade da plataforma para quem ainda não autenticou (tela de login) —
- * uma vez logado, a identidade sempre resolve para a própria organização. */
-async function appSettingsRowId(): Promise<string> {
+/** Cada organização (agência) tem sua própria identidade visual em
+ * app_settings, uma linha por organização (organization_id é único). A linha é
+ * buscada e gravada pela organização — não pelo id —, para funcionar tanto com
+ * linhas antigas (id = organization_id) quanto com as criadas pela migração-base
+ * (id aleatório). Sem sessão (tela de login), usa a identidade guardada no navegador. */
+async function currentOrganizationId(): Promise<string | null> {
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) return "default";
+  if (!sessionData.session) return null;
   const { myOrganizationId } = await import("@/lib/agency-data");
-  const orgId = await myOrganizationId();
-  return orgId ?? "default";
+  return (await myOrganizationId()) ?? null;
 }
 
 export async function fetchAppSettings(): Promise<AppSettings | null> {
   const env = import.meta.env as Record<string, string | undefined>;
   if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_PUBLISHABLE_KEY) return cachedSettings();
-  const id = await appSettingsRowId();
-  const { data, error } = await supabase.from("app_settings" as any).select("*").eq("id", id).maybeSingle();
+  const orgId = await currentOrganizationId();
+  if (!orgId) return cachedSettings();
+  const { data, error } = await supabase.from("app_settings" as any).select("*").eq("organization_id", orgId).maybeSingle();
   if (error) return cachedSettings();
   const s = (data as unknown as AppSettings) ?? null;
   publish(s);
@@ -138,14 +139,14 @@ export async function fetchAppSettings(): Promise<AppSettings | null> {
 }
 
 export async function saveAppSettings(patch: Partial<AppSettings>) {
-  const id = await appSettingsRowId();
-  const { myOrganizationId } = await import("@/lib/agency-data");
-  const organization_id = id === "default" ? null : await myOrganizationId();
-  const { data, error } = await supabase
-    .from("app_settings" as any)
-    .upsert({ id, organization_id, ...patch })
-    .select()
-    .single();
+  const orgId = await currentOrganizationId();
+  if (!orgId) throw new Error("Entre com uma conta da agência para salvar a identidade visual.");
+  const { id: _ignore, ...rest } = patch as Partial<AppSettings> & { id?: string };
+  const { data: existing } = await supabase.from("app_settings" as any).select("id").eq("organization_id", orgId).maybeSingle();
+  const query = existing
+    ? supabase.from("app_settings" as any).update(rest).eq("organization_id", orgId)
+    : supabase.from("app_settings" as any).insert({ organization_id: orgId, ...rest });
+  const { data, error } = await query.select().single();
   if (error) throw error;
   publish(data as unknown as AppSettings);
   return data as unknown as AppSettings;

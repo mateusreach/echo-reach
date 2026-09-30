@@ -33,9 +33,9 @@ export function OperationalNav() {
   const links = ENVS.filter((e) => session.envs[e.id]?.available).map((e) => ({ ...e, href: slug ? e.id === "brand" ? `/b/${slug}/biblioteca` : e.id === "workspace" ? `/workspace/cliente/${slug}` : e.id === "like" ? `/like/${slug}` : `/e360/${slug}` : e.href! }));
   return <>
     <nav className="echo-dock e-glass" aria-label="Navegação principal">
-      <Link to="/" className={`echo-dock-link${path === "/" ? " on" : ""}`} aria-current={path === "/" ? "page" : undefined}><Icon name="home" /><span>Início</span></Link>
-      {links.map((e) => <Link key={e.id} to={e.href as never} className={`echo-dock-link${path.startsWith(e.id === "brand" ? "/b/" : `/${e.id}`) ? " on" : ""}`}><Icon name={e.icon} /><span>{e.name}</span></Link>)}
-      {team && session.envs.workspace?.available && <button type="button" className="echo-dock-link" onClick={() => setWorkOpen(true)}><Icon name="plus" /><span>Criar</span></button>}
+      <Link to="/" className={`echo-dock-link${path === "/" ? " on" : ""}`} aria-current={path === "/" ? "page" : undefined} style={{ ["--c" as string]: "var(--e-accent)" }}><span className="dock-ic"><Icon name="home" /></span><span className="dock-lbl">Início</span></Link>
+      {links.map((e) => { const on = path.startsWith(e.id === "brand" ? "/b/" : `/${e.id}`); return <Link key={e.id} to={e.href as never} className={`echo-dock-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined} style={{ ["--c" as string]: e.color }}><span className="dock-ic"><Icon name={e.icon} /></span><span className="dock-lbl">{e.name}</span></Link>; })}
+      {team && session.envs.workspace?.available && <button type="button" className="echo-dock-link" onClick={() => setWorkOpen(true)} style={{ ["--c" as string]: "var(--e-accent)" }}><span className="dock-ic"><Icon name="plus" /></span><span className="dock-lbl">Criar</span></button>}
     </nav>
     {selectedSlug && session.envs.brand?.available && <Button className="echo-quick-idea" icon="sparkle" variant="secondary" onClick={() => setIdeaOpen(true)}>Nova ideia</Button>}
     <WorkComposer open={workOpen} onClose={() => setWorkOpen(false)} brandSlug={slug} />

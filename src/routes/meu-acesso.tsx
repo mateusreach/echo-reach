@@ -81,7 +81,7 @@ function MyAccess() {
                 {d.profile.job_title && <div className="e-caption">{d.profile.job_title}</div>}
               </div>
             </div>
-            <ImagePick label="Sua foto" value={d.profile.avatar_url ?? null} folder={`profiles/${session?.userId ?? "demo"}`} round hint="Imagem de até 2 MB." onChange={async (avatar_url) => {
+            <ImagePick label="Sua foto" value={d.profile.avatar_url ?? null} folder={`profiles/${session?.userId ?? "demo"}`} round hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." onChange={async (avatar_url) => {
               if (!session?.userId) { toast("Foto disponível no perfil conectado."); return; }
               const { error } = await supabase.from("profiles").update({ avatar_url }).eq("id", session.userId);
               if (error) toast.error("Não foi possível salvar sua foto."); else { await q.refetch(); toast.success("Foto atualizada"); }

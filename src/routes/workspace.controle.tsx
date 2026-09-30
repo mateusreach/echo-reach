@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Field, Segmented, Select } from "@/components/echo/controls";
-import { Drawer } from "@/components/echo/overlays";
+import { FrontDrawer } from "@/components/echo/front-drawer";
 import {
   ActiveFilters,
   CoverageGantt,
@@ -395,93 +395,7 @@ function CoverageControl() {
         <Icon name="info" size="sm" />A faixa indica até quando há conteúdo aprovado; o losango
         marca quando começar a produzir. As situações refletem hoje, mesmo ao consultar outro mês.
       </p>
-      <Drawer
-        open={!!active}
-        onClose={() => setSelected(null)}
-        title={active ? `${active.brand.name} · ${active.front.name}` : "Cobertura"}
-        eyebrow="Controle de cobertura"
-        footer={
-          active && (
-            <Link
-              to="/workspace/cliente/$brandSlug"
-              params={{ brandSlug: active.brand.slug }}
-              className="e-btn secondary"
-            >
-              Abrir operação do cliente
-              <Icon name="arrowUpRight" />
-            </Link>
-          )
-        }
-      >
-        {active && (
-          <>
-            <div className="coverage-detail-summary">
-              <Badge tone={TONES[active.level]} dot>
-                {RISK_LABELS[active.level]}
-              </Badge>
-              <p>
-                {riskHint(active)}.{" "}
-                {active.level === "red"
-                  ? "Priorize a próxima entrega para retomar a cobertura."
-                  : active.level === "orange"
-                    ? "A janela de produção já começou. Organize a próxima entrega."
-                    : "Acompanhe o início da produção para manter o cliente coberto."}
-              </p>
-            </div>
-            <DetailFacts
-              items={[
-                { label: "Aprovado até", value: shortDate(active.front.approved_until) },
-                { label: "Começar a produzir", value: shortDate(productionDate(active)) },
-                {
-                  label: "Antecedência",
-                  value: `${active.front.lead_days} dias`,
-                  hint: "Antes de terminar a cobertura",
-                },
-                { label: "Recorrência", value: recurrence(active.front.recurrence) },
-              ]}
-            />
-            <section className="coverage-cycle">
-              <span className="e-label">Próximo ciclo</span>
-              <h4>
-                {shortDate(active.period.start)} — {shortDate(active.period.end)}
-              </h4>
-              <p>
-                Crie a entrega para organizar as tarefas desse período. Se ela já existir, o sistema
-                mantém a mesma entrega.
-              </p>
-              <Button
-                variant="primary"
-                icon={created.includes(cycleKey(active)) ? "check" : "plus"}
-                loading={busy === active.front.id}
-                disabled={!!busy || created.includes(cycleKey(active))}
-                onClick={() => createCycle(active.front.id)}
-              >
-                {created.includes(cycleKey(active))
-                  ? "Entrega do ciclo criada"
-                  : "Criar entrega do ciclo"}
-              </Button>
-            </section>
-            {isDemoMode() && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="refresh"
-                onClick={() => {
-                  const base = active.front.approved_until
-                    ? localDate(active.front.approved_until)
-                    : today();
-                  demoApprove(active.front.id, toISO(addDays(base, 7)));
-                  qc.invalidateQueries({ queryKey: ["ops-fronts"] });
-                  pulse(active.front.id);
-                  toast.success("Cobertura de exemplo atualizada em 7 dias");
-                }}
-              >
-                Simular aprovação (+7 dias)
-              </Button>
-            )}
-          </>
-        )}
-      </Drawer>
+      <FrontDrawer frontId={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

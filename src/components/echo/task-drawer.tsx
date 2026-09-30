@@ -69,32 +69,34 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       <ol className="flow-steps" aria-label="Etapas">
         {WORK_STATUSES.map((s, i) => <li key={s} className={i < idx ? "done" : i === idx ? "now" : ""} title={s}><i />{i === idx && <span>{s}</span>}</li>)}
       </ol>
-      <Field label="Nome da etapa" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
-      <Field label="Setor" value={d.sector} onChange={(e) => setD({ ...d, sector: e.target.value })} />
+      <Field label="Nome da etapa" value={d.title} onChange={(e) => setD((d) => d && ({ ...d, title: e.target.value }))} />
+      <Field label="Setor" value={d.sector} onChange={(e) => setD((d) => d && ({ ...d, sector: e.target.value }))} />
       <div className="grid-2" style={{ gap: 12 }}>
-        <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD({ ...d, owner: v })} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
-        <Field label="Prazo" type="date" value={d.due} onChange={(e) => setD({ ...d, due: e.target.value })} />
+        <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD((d) => d && ({ ...d, owner: v }))} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
+        <div className="e-row" style={{ gap: 8, alignItems: "flex-start" }}>
+          <div className="e-grow"><Field label="Prazo" type="date" value={d.due} onChange={(e) => setD((d) => d && ({ ...d, due: e.target.value }))} /></div>
+          <div style={{ width: 120 }}><Field label="Hora" type="time" optional value={d.time} onChange={(e) => setD((d) => d && ({ ...d, time: e.target.value }))} /></div>
+        </div>
       </div>
       {t.sector && <span className="e-caption"><Icon name="grid" size="sm" /> Setor: {t.sector}</span>}
-      <Switch label="Preparar material para aprovação no Like" checked={!!d.likeMaterial} onChange={(v) => setD({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview })} />
-      {!!d.likeMaterial && <Select label="Tipo de material" value={d.likeMaterial} onChange={(v) => setD({ ...d, likeMaterial: v })} options={MATERIAL_TYPES.map((m) => ({ value: m.value, label: m.label }))} />}
-      <TextArea label="Observações" optional rows={3} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
+      <Switch label="Preparar material para aprovação no Like" checked={!!d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview }))} />
+      {!!d.likeMaterial && <Select label="Tipo de material" value={d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v }))} options={MATERIAL_TYPES.map((m) => ({ value: m.value, label: m.label }))} />}
+      <TextArea label="Observações" optional rows={3} value={d.note} onChange={(e) => setD((d) => d && ({ ...d, note: e.target.value }))} />
       <button type="button" className="plan-toggle" aria-expanded={more} onClick={() => setMore(!more)} style={{ justifySelf: "start" }}><Icon name={more ? "chevUp" : "chevDown"} size="sm" /> Mais detalhes</button>
       {more && <div className="e-stack" style={{ gap: 12 }}>
         <div className="grid-2" style={{ gap: 12 }}>
-          <Field label="Horário" type="time" optional value={d.time} onChange={(e) => setD({ ...d, time: e.target.value })} />
-          <Field label="Local" optional icon="pin" value={d.location} onChange={(e) => setD({ ...d, location: e.target.value })} />
-          <Select label="Urgência" value={d.urgency} placeholder="Normal" onChange={(v) => setD({ ...d, urgency: v })} options={[{ value: "", label: "Normal" }, { value: "alta", label: "Alta" }, { value: "urgente", label: "Urgente" }]} />
+          <Field label="Local" optional icon="pin" value={d.location} onChange={(e) => setD((d) => d && ({ ...d, location: e.target.value }))} />
+          <Select label="Urgência" value={d.urgency} placeholder="Normal" onChange={(v) => setD((d) => d && ({ ...d, urgency: v }))} options={[{ value: "", label: "Normal" }, { value: "alta", label: "Alta" }, { value: "urgente", label: "Urgente" }]} />
         </div>
         <div className="e-row wrap" style={{ gap: 16 }}>
-          <Switch checked={d.highlighted} onChange={(v) => setD({ ...d, highlighted: v })} label="Destacar" />
-          <Switch checked={d.pinned} onChange={(v) => setD({ ...d, pinned: v })} label="Fixar no topo" />
-          <Switch checked={d.requiresReview} onChange={(v) => setD({ ...d, requiresReview: v })} label="Requer avaliação" />
+          <Switch checked={d.highlighted} onChange={(v) => setD((d) => d && ({ ...d, highlighted: v }))} label="Destacar" />
+          <Switch checked={d.pinned} onChange={(v) => setD((d) => d && ({ ...d, pinned: v }))} label="Fixar no topo" />
+          <Switch checked={d.requiresReview} onChange={(v) => setD((d) => d && ({ ...d, requiresReview: v }))} label="Requer avaliação" />
         </div>
         {d.requiresReview && <>
-          <TextArea label="Checklist da avaliação" optional rows={3} help="Um item por linha. Aparece para quem avalia." value={d.reviewChecklist} onChange={(e) => setD({ ...d, reviewChecklist: e.target.value })} />
+          <TextArea label="Checklist da avaliação" optional rows={3} help="Um item por linha. Aparece para quem avalia." value={d.reviewChecklist} onChange={(e) => setD((d) => d && ({ ...d, reviewChecklist: e.target.value }))} />
           {checklist.length > 0 && <div className="e-stack" style={{ gap: 4 }}>{checklist.map((c) => <Checkbox key={c} checked={checked.includes(c)} onChange={(v) => setChecked(v ? [...checked, c] : checked.filter((x) => x !== c))} label={c} />)}</div>}
-          <TextArea label="Texto da avaliação" optional rows={2} value={d.reviewText} onChange={(e) => setD({ ...d, reviewText: e.target.value })} />
+          <TextArea label="Texto da avaliação" optional rows={2} value={d.reviewText} onChange={(e) => setD((d) => d && ({ ...d, reviewText: e.target.value }))} />
         </>}
         {(t.attachments ?? []).length > 0 && <div className="e-row wrap" style={{ gap: 6 }}>{t.attachments!.map((a) => <a key={a.url} className="e-chip" href={a.url} target="_blank" rel="noreferrer"><Icon name="paperclip" size="sm" /> {a.name}</a>)}</div>}
       </div>}

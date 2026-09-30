@@ -135,7 +135,7 @@ function IdentityTab({ s, canEdit }: { s: AgencySettings; canEdit: boolean }) {
 
       <Section title="Marca da plataforma" desc="O Echo mantém o próprio logo na barra superior. O logo da agência aparece em convites, relatórios e na tela de acesso.">
         <div className="grid-2" style={{ gap: 16 }}>
-          <ImagePick label="Logo da agência" value={d.logo_url} disabled={ro} onChange={(v) => draft.set({ logo_url: v })} hint="PNG ou SVG com fundo transparente, até 2 MB." />
+          <ImagePick label="Logo da agência" value={d.logo_url} disabled={ro} onChange={(v) => draft.set({ logo_url: v })} hint="PNG ou SVG com fundo transparente. Arquivos grandes são ajustados automaticamente." />
           <ImagePick label="Favicon" value={d.favicon_url} disabled={ro} round onChange={(v) => draft.set({ favicon_url: v })} hint="Quadrado, 64 × 64 px ou maior." />
         </div>
       </Section>

@@ -17,8 +17,7 @@ const PRIMARY = [
   { to: "/workspace/clientes", label: "Clientes" },
   { to: "/workspace/rotinas", label: "Rotinas" },
   { to: "/workspace/metas", label: "Metas" },
-  { to: "/workspace/agenda", label: "Minha agenda" },
-  { to: "/workspace/cronograma", label: "Calendário" },
+  { to: "/workspace/agenda", label: "Agenda" },
 ] as const;
 
 /** Ações secundárias: continuam acessíveis, sem disputar a navegação principal. */

@@ -1108,15 +1108,31 @@ button.member-card:focus-visible { outline: none; box-shadow: var(--e-ring); }
 }
 
 /* Persistent environment navigation, within reach on desktop and mobile. */
-.echo-dock { position: fixed; z-index: 95; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; border-radius: 24px; max-width: calc(100vw - 20px); backdrop-filter: blur(24px); }
-.echo-dock-link { border: 0; background: transparent; color: var(--ink-3); text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 16px; border-radius: 18px; font: inherit; font-size: 11px; white-space: nowrap; }
-.echo-dock-link.on, .echo-dock-link:hover { background: var(--hover); color: var(--ink); }
-.echo-dock-link:focus-visible { outline: 2px solid var(--e-accent); }
+/* Menu inferior (referência do anexo 30/09): o item ativo sobe num círculo de
+   vidro com anel na cor do ambiente; os demais ficam discretos. */
+.echo-dock { position: fixed; z-index: 95; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 7px; border-radius: 26px; max-width: calc(100vw - 20px); overflow: visible; backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--glass-inset), var(--sh-3); }
+.echo-dock-link { --c: var(--e-accent); position: relative; border: 0; background: transparent; color: var(--ink-3); text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 12px; min-width: 64px; font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dock-ic { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; transition: transform var(--dur-3) var(--ease-out), background var(--dur-2) ease, box-shadow var(--dur-2) ease, color var(--dur-2) ease; }
+.dock-lbl { transition: color var(--dur-2) ease, font-weight var(--dur-2) ease; }
+.echo-dock-link:hover .dock-ic { background: var(--hover); color: var(--ink); }
+.echo-dock-link.on { color: var(--ink); }
+.echo-dock-link.on .dock-lbl { font-weight: 650; }
+.echo-dock-link.on .dock-ic {
+  transform: translateY(-18px) scale(1.1);
+  color: var(--c);
+  background: linear-gradient(160deg, var(--solid), color-mix(in oklab, var(--c) 10%, var(--solid)));
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--c) 16%, transparent), inset 0 1px 0 rgba(255, 255, 255, .7), 0 12px 22px -10px color-mix(in oklab, var(--c) 70%, transparent);
+}
+.echo-dock-link.on .dock-ic svg { filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--c) 35%, transparent)); }
+.echo-dock-link.on .dock-lbl { margin-top: -14px; }
+.echo-dock-link:focus-visible { outline: none; }
+.echo-dock-link:focus-visible .dock-ic { box-shadow: var(--e-ring); }
+@media (prefers-reduced-motion: reduce) { .dock-ic, .dock-lbl { transition: none; } }
 .echo-quick-idea { position: fixed; z-index: 94; right: 20px; bottom: 105px; box-shadow: var(--sh-2); }
 .echo-app { padding-bottom: 88px; }
 .home-hero { padding-top: 22px; padding-bottom: 16px; }
 .home-title { font-size: clamp(32px, 4vw, 50px); }
-@media (max-width: 600px) { .echo-dock { width: calc(100vw - 20px); justify-content: space-around; gap: 0; } .echo-dock-link { padding: 8px 5px; font-size: 10px; flex: 1; } .echo-quick-idea { bottom: 95px; right: 12px; } }
+@media (max-width: 600px) { .echo-dock { width: calc(100vw - 20px); justify-content: space-around; gap: 0; padding: 8px 4px 7px; } .echo-dock-link { padding: 2px 2px; min-width: 0; font-size: 10px; flex: 1; } .dock-ic { width: 36px; height: 36px; } .echo-quick-idea { bottom: 100px; right: 12px; } }
 @media print { .echo-dock, .echo-quick-idea { display: none; } }
 
 .home-operation { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
@@ -1130,3 +1146,29 @@ button.member-card:focus-visible { outline: none; box-shadow: var(--e-ring); }
 .compact-work small { color: var(--ink-3); }
 .compact-goal { display: grid; gap: 7px; padding: 9px 0; font-size: 13px; }
 @media (max-width: 760px) { .home-operation { grid-template-columns: 1fr; } .home-operation > :first-child { grid-row: auto; } }
+
+/* ---------- Agenda: dia, 3 dias e semana (colunas por dia) ---------- */
+.cal-days { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); gap: 6px; padding: 8px; border-radius: var(--r-2xl); }
+.cal-daycol { display: grid; align-content: start; gap: 6px; min-height: 360px; min-width: 0; padding: 8px; border-radius: 16px; background: var(--hover); }
+.cal-daycol.today { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--e-accent) 55%, transparent); }
+.cal-daycol.past { opacity: .78; }
+.cal-daycol header { display: flex; align-items: baseline; gap: 6px; }
+.cal-dayname { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.cal-daycol header b { font-size: 18px; }
+.cal-daycol.today header b { color: var(--e-accent); }
+.cal-add { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 9px; display: grid; place-items: center; background: var(--solid); color: var(--ink-3); cursor: pointer; }
+.cal-add:hover { color: var(--ink); }
+.cal-allday, .cal-timed { display: grid; gap: 4px; min-width: 0; }
+.cal-allday { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.cal-chip em { font-style: normal; font-weight: 700; margin-right: 4px; color: var(--ink-2); }
+.cal-empty { border: 1px dashed var(--line-2); background: transparent; border-radius: 12px; padding: 10px; font: inherit; font-size: 12px; color: var(--ink-3); cursor: pointer; }
+.cal-empty:hover { color: var(--ink); border-color: var(--ink-3); }
+@media (max-width: 900px) { .cal-days { grid-template-columns: 1fr; } .cal-daycol { min-height: 0; } }
+
+/* ---------- Edição rápida da frente (Controle e Home) ---------- */
+.front-task { align-items: center; }
+.front-task-date { width: 138px; flex: none; padding: 6px 8px; border: 0; border-radius: 10px; background: var(--solid); color: var(--ink); font: inherit; font-size: 12.5px; box-shadow: inset 0 0 0 1px var(--line); }
+.front-task-date:focus-visible { outline: none; box-shadow: var(--e-ring); }
+.t-late { color: var(--danger); }
+button.now-row { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 560px) { .front-task { flex-wrap: wrap; } .front-task-date { width: 100%; } }

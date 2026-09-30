@@ -12,6 +12,11 @@ function useLayer(open: boolean, onClose: () => void, exitMs: number) {
   const [closing, setClosing] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
+  // onClose chega como função nova a cada render (a cada letra digitada nos
+  // formulários). Guardá-la numa ref impede que o foco inicial rode de novo e
+  // roube o cursor do campo em que a pessoa está escrevendo.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (open) { back.current = document.activeElement as HTMLElement; setMounted(true); setClosing(false); return; }
     if (!mounted) return;
@@ -24,7 +29,7 @@ function useLayer(open: boolean, onClose: () => void, exitMs: number) {
     if (!mounted || closing) return;
     const t = window.setTimeout(() => (panel.current?.querySelector<HTMLElement>("[autofocus], input, textarea, select, button:not([data-x])") ?? panel.current)?.focus(), 30);
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); }
       if (e.key !== "Tab" || !panel.current) return;
       const f = [...panel.current.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])")].filter((x) => !(x as HTMLButtonElement).disabled && x.offsetParent);
       if (!f.length) return;
@@ -33,7 +38,7 @@ function useLayer(open: boolean, onClose: () => void, exitMs: number) {
     };
     document.addEventListener("keydown", key);
     return () => { window.clearTimeout(t); document.removeEventListener("keydown", key); };
-  }, [mounted, closing, onClose]);
+  }, [mounted, closing]);
   return { mounted, closing, panel };
 }
 

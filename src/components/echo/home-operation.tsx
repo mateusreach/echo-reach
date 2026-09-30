@@ -28,7 +28,7 @@ export function HomeOperation() {
   const owners = [...new Set(open.map((t) => t.owner || "Sem responsável"))].map((name) => ({ name, tasks: open.filter((t) => (t.owner || "Sem responsável") === name) })).sort((a, b) => b.tasks.length - a.tasks.length);
   const link = (to: string, text: string) => <Link to={to as never} className="e-link">{text} <Icon name="arrowRight" size="sm" /></Link>;
   return <div className="home-operation">
-    <Panel title="Agenda rápida" icon="calendar" action={link("/workspace/cronograma", "Abrir agenda")}>
+    <Panel title="Agenda rápida" icon="calendar" action={link("/workspace/agenda", "Abrir agenda")}>
       <div className="home-agenda">
         <div>
           <div className="e-row between"><Button variant="ghost" size="sm" icon="chevLeft" aria-label="Mês anterior" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} /><b>{month.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</b><Button variant="ghost" size="sm" icon="chevRight" aria-label="Próximo mês" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} /></div>

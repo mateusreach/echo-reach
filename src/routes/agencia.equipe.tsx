@@ -217,7 +217,7 @@ function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }
 
         {tab === "perfil" && (
           <div className="e-stack" style={{ gap: 14 }}>
-            <ImagePick label="Foto de perfil" value={d.avatarUrl} onChange={(avatarUrl) => setD({ ...d, avatarUrl })} disabled={!canEdit} round folder={`profiles/${p.id}`} hint="Imagem de até 2 MB." />
+            <ImagePick label="Foto de perfil" value={d.avatarUrl} onChange={(avatarUrl) => setD({ ...d, avatarUrl })} disabled={!canEdit} round folder={`profiles/${p.id}`} hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." />
             <Field label="Nome" value={d.name} disabled={!canEdit} onChange={(e) => setD({ ...d, name: e.target.value })} />
             <Field label="Função" value={d.jobTitle} disabled={!canEdit} optional placeholder="Ex.: Diretora de Arte" onChange={(e) => setD({ ...d, jobTitle: e.target.value })} />
             <div className="e-field">

@@ -4,13 +4,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Avatar, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
+import { Segmented, Switch } from "@/components/echo/controls";
+import { ScheduleView, type ScheduleMode } from "@/components/echo/schedule-view";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { toISO, today } from "@/lib/workspace-data";
 import { DONE, googleCalendarLink, isLateTask, listOpsTasks, myName, type OpsTask } from "@/lib/ops-data";
 
 export const Route = createFileRoute("/workspace/agenda")({
-  head: () => ({ meta: [{ title: "Minha agenda · Workspace · Echo" }, { name: "description", content: "Tudo o que está sob a sua responsabilidade." }] }),
+  head: () => ({ meta: [{ title: "Agenda · Workspace · Echo" }, { name: "description", content: "Sua agenda e o calendário da equipe: dia, 3 dias, semana e mês." }] }),
   component: MyAgenda,
 });
 
@@ -27,6 +29,9 @@ function MyAgenda() {
   const [ready, setReady] = useState(false);
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [view, setView] = useState<"lista" | ScheduleMode>("semana");
+  const [onlyMine, setOnlyMine] = useState(true);
+  const [createDate, setCreateDate] = useState<string | undefined>(undefined);
   useEffect(() => setReady(true), []);
   const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: ready, staleTime: Infinity });
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
@@ -34,7 +39,8 @@ function MyAgenda() {
   if (!ready || q.isLoading || me.isLoading) return <div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={320} r={22} /></div>;
   const todayISO = toISO(today());
   // Só o que é de quem está logado e ainda não terminou.
-  const mine = (q.data ?? []).filter((t) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === me.data) && t.status !== DONE);
+  const isMine = (t: OpsTask) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === me.data);
+  const mine = (q.data ?? []).filter((t) => isMine(t) && t.status !== DONE);
   const dated = mine.filter((t) => t.due).sort((a, b) => a.due!.localeCompare(b.due!));
   const undated = mine.filter((t) => !t.due);
   const days = new Map<string, OpsTask[]>();
@@ -58,11 +64,15 @@ function MyAgenda() {
   return (
     <div className="stack-lg">
       <div className="e-row wrap" style={{ gap: 12 }}>
-        <Button icon="plus" onClick={() => setCreating(true)}>Adicionar trabalho</Button>
+        <Button icon="plus" onClick={() => { setCreateDate(todayISO); setCreating(true); }}>Adicionar trabalho</Button>
         {me.data && <Avatar name={me.data} size="lg" />}
-        <div><h2 className="e-h3" style={{ margin: 0 }}>Agenda de {me.data || "você"}</h2><span className="e-caption">{mine.length} {mine.length === 1 ? "item" : "itens"} sob sua responsabilidade · {dated.filter((t) => t.due! < todayISO).length} atrasados</span></div>
+        <div className="e-grow"><h2 className="e-h3" style={{ margin: 0 }}>Agenda de {me.data || "você"}</h2><span className="e-caption">{mine.length} {mine.length === 1 ? "item" : "itens"} sob sua responsabilidade · {dated.filter((t) => t.due! < todayISO).length} atrasados</span></div>
+        <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "lista", label: "Lista", icon: "list" }, { value: "dia", label: "Dia" }, { value: "3dias", label: "3 dias" }, { value: "semana", label: "Semana" }, { value: "mes", label: "Mês", icon: "calendar" }]} />
+        {view !== "lista" && <Switch label="Só as minhas" checked={onlyMine} onChange={setOnlyMine} />}
       </div>
-      {mine.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada com você agora" text="Quando alguém atribuir uma tarefa a você, ela aparece aqui." /></div> : (
+      {view !== "lista" ? (
+        <ScheduleView mode={view} tasks={q.data ?? []} mine={onlyMine ? isMine : null} onOpen={setOpen} onChanged={refresh} onCreate={(d) => { setCreateDate(d); setCreating(true); }} />
+      ) : mine.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada com você agora" text="Quando alguém atribuir uma tarefa a você, ela aparece aqui." /></div> : (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <section className="now-panel e-glass" style={{ ["--c" as string]: "var(--env-workspace)" }}>
             <header><span className="now-ic"><Icon name="calendar" size="sm" /></span><h3>Com prazo</h3><span className="e-badge glass tnum">{dated.length}</span></header>
@@ -82,7 +92,7 @@ function MyAgenda() {
           </section>
         </div>
       )}
-      <WorkComposer open={creating} onClose={() => setCreating(false)} date={todayISO} owner={me.data} initialKind="tarefa" />
+      <WorkComposer open={creating} onClose={() => setCreating(false)} date={createDate ?? todayISO} owner={onlyMine || view === "lista" ? me.data : undefined} initialKind="tarefa" />
       <TaskDrawer task={(q.data ?? []).find((t) => t.id === open) ?? null} onClose={() => setOpen(null)} onChanged={refresh} />
       {q.isError && <Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>}
     </div>

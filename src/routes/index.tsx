@@ -1,5 +1,8 @@
 import { RequestInbox } from "@/components/echo/request-inbox";
 import { HomeOperation } from "@/components/echo/home-operation";
+import { TaskDrawer } from "@/components/echo/task-drawer";
+import { FrontDrawer } from "@/components/echo/front-drawer";
+import { listOpsTasks } from "@/lib/ops-data";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { goToLogin } from "@/lib/login-redirect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -209,7 +212,7 @@ function Panel({ title, icon, count, children, foot, wide, tone }: { title: stri
   );
 }
 
-function Row({ it }: { it: HomeItem }) {
+function Row({ it, onSelect }: { it: HomeItem; onSelect?: (id: string) => void }) {
   const inner = (
     <>
       <span className={`now-dot ${it.tone ?? "ok"}`} aria-hidden="true" />
@@ -223,16 +226,27 @@ function Row({ it }: { it: HomeItem }) {
       </span>
     </>
   );
+  if (onSelect) return <button type="button" className="now-row" onClick={() => onSelect(it.id)}>{inner}</button>;
   return it.href ? <Link to={it.href as never} className="now-row">{inner}</Link> : <div className="now-row">{inner}</div>;
 }
 
-function List({ items, empty }: { items: HomeItem[]; empty: ReactNode }) {
+function List({ items, empty, onSelect }: { items: HomeItem[]; empty: ReactNode; onSelect?: (id: string) => void }) {
   if (!items.length) return <>{empty}</>;
-  return <div className="now-list">{items.map((it) => <Row key={it.id} it={it} />)}</div>;
+  return <div className="now-list">{items.map((it) => <Row key={it.id} it={it} onSelect={onSelect} />)}</div>;
 }
 
 function TeamNow({ data }: { data: HomeData }) {
   const t = data.team!;
+  // Editar sem sair da Home: tarefa abre o painel da tarefa; frente abre a edição rápida.
+  const qc = useQueryClient();
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const [frontId, setFrontId] = useState<string | null>(null);
+  const opsTasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: !!taskId });
+  const refresh = () => { for (const k of ["ops-tasks", "echo-home", "ops-fronts"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const editors = <>
+    <TaskDrawer task={(opsTasks.data ?? []).find((x) => x.id === taskId) ?? null} onClose={() => setTaskId(null)} onChanged={refresh} />
+    <FrontDrawer frontId={frontId} onClose={() => { setFrontId(null); refresh(); }} />
+  </>;
   const all = t.myTasks.length + t.waitingClient.length + t.coverage.length;
   if (!all)
     return (
@@ -244,7 +258,7 @@ function TeamNow({ data }: { data: HomeData }) {
     <div className="home-now">
       <Panel title="Minhas para hoje" icon="checkCircle" count={t.myTasksTotal} tone="var(--env-workspace)"
         foot={<Link to={"/workspace/agenda" as never} className="e-link">Abrir minha agenda <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.myTasks} empty={<EmptyState kind="ok" compact title="Nada vencendo hoje" text="Suas próximas tarefas estão na Minha agenda." />} />
+        <List items={t.myTasks} onSelect={setTaskId} empty={<EmptyState kind="ok" compact title="Nada vencendo hoje" text="Suas próximas tarefas estão na Minha agenda." />} />
       </Panel>
       <Panel title="Aguardando o cliente" icon="heart" count={t.waitingClient.length} tone="var(--env-like)"
         foot={<Link to={"/like" as never} className="e-link">Abrir o Like <Icon name="arrowRight" size="sm" /></Link>}>
@@ -252,8 +266,9 @@ function TeamNow({ data }: { data: HomeData }) {
       </Panel>
       <Panel title="Cobertura em risco" icon="feed" count={t.coverage.length} tone="var(--danger)"
         foot={<Link to={"/workspace/controle" as never} className="e-link">Abrir controle de cobertura <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.coverage} empty={<EmptyState kind="ok" compact title="Todas as frentes cobertas" text="Nenhum cliente sem post à vista." />} />
+        <List items={t.coverage} onSelect={setFrontId} empty={<EmptyState kind="ok" compact title="Todas as frentes cobertas" text="Nenhum cliente sem post à vista." />} />
       </Panel>
+      {editors}
     </div>
   );
 }

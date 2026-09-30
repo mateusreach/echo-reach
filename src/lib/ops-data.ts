@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 import { supabase } from "@/integrations/supabase/client";
 import { ROSTER } from "@/lib/clients-data";
-import { addDays, frontPeriod, frontRisk, listFrontsWithRisk, toISO, today, updateTask, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
+import { addDays, frontPeriod, frontRisk, listFrontsWithRisk, toISO, today, updateFront, updateTask, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
 import { ensureFrontWorkOrder } from "@/lib/work-orders";
 import { isDemoMode } from "@/lib/home-data";
 
@@ -172,6 +172,16 @@ export async function patchTask(id: string, patch: TaskPatch) {
 }
 
 /** Cria (ou devolve) a entrega do próximo ciclo da frente — nunca duplica. */
+/** Edição rápida da frente (Controle e Home): último aprovado e antecedência. */
+export async function patchFront(id: string, patch: { approved_until?: string | null; lead_days?: number }) {
+  if (isDemoMode()) {
+    const f = demo().fronts.find((x) => x.front.id === id);
+    if (f) { Object.assign(f.front, patch); Object.assign(f, frontRisk(f.front), { period: frontPeriod(f.front) }); }
+    return;
+  }
+  await updateFront(id, patch);
+}
+
 export async function ensureCycle(f: FrontWithRisk): Promise<{ created: boolean; workOrderId: string }> {
   if (isDemoMode()) {
     const d = demo();
@@ -223,13 +233,13 @@ async function resolveOwnerId(name: string | null): Promise<string | null> {
   return matches[0]?.id ?? null;
 }
 
-export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; note?: string | null }) {
+export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null }) {
   if (isDemoMode()) {
-    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, sector: input.sector, note: input.note ?? null, requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null });
+    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null });
     return;
   }
   const ownerId = await resolveOwnerId(input.owner);
-  const { error } = await db.from("workspace_tasks").insert({ owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, note: input.note ?? null, status: "Parada" });
+  const { error } = await db.from("workspace_tasks").insert({ owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, event_time: input.time || null, note: input.note ?? null, status: "Parada" });
   if (error) throw error;
 }
 
