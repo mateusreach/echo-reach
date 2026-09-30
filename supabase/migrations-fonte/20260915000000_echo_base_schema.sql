@@ -1088,3 +1088,13 @@ SELECT 'Reach', 'reach' WHERE NOT EXISTS (SELECT 1 FROM public.organizations);
 INSERT INTO public.app_settings (organization_id, agency_name, default_theme)
 SELECT o.id, 'Reach', 'light' FROM public.organizations o
 WHERE NOT EXISTS (SELECT 1 FROM public.app_settings) ORDER BY o.created_at LIMIT 1;
+
+-- ---------------------------------------------------------------------------
+-- Primeiro acesso: a tela de login pergunta se já existe administrador.
+-- Responde só verdadeiro/falso; não expõe nenhum dado.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.echo_needs_first_admin() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM user_roles WHERE role = 'agency_admin');
+$$;
+GRANT EXECUTE ON FUNCTION public.echo_needs_first_admin() TO anon, authenticated;

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-type ViewMode = "login" | "forgot" | "reset";
+type ViewMode = "login" | "forgot" | "reset" | "setup";
 
 /**
  * Um link de convite ou de recuperação cria uma sessão temporária. Ela nunca
@@ -78,6 +78,9 @@ function AuthPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [activeSession, setActiveSession] = useState<{ email: string } | null>(null);
   const [demo, setDemo] = useState(false);
+  // Banco novo, sem nenhum administrador: libera o "Primeiro acesso".
+  const [needsFirstAdmin, setNeedsFirstAdmin] = useState(false);
+  const [name, setName] = useState("");
   const navigate = useNavigate();
   const logo = useRef<EchoLogoHandle>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -97,6 +100,7 @@ function AuthPage() {
       setMode("reset");
     }
     if (isDemoMode()) return;
+    (supabase as any).rpc("echo_needs_first_admin").then(({ data }: { data: boolean | null }) => setNeedsFirstAdmin(data === true)).catch(() => undefined);
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         setPasswordFlow((current) => current ?? "recovery");
@@ -134,6 +138,16 @@ function AuthPage() {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth?recovery=1` });
         if (resetError) throw resetError;
         setSuccess("Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Confira também a caixa de spam.");
+      } else if (mode === "setup") {
+        if (name.trim().length < 2) throw new Error("Informe seu nome.");
+        if (password.length < 8) throw new Error("A senha precisa ter pelo menos 8 caracteres.");
+        if (password !== passwordConfirmation) throw new Error("As senhas não coincidem.");
+        const { data, error: signUpError } = await supabase.auth.signUp({ email, password, options: { data: { display_name: name.trim() }, emailRedirectTo: `${window.location.origin}/auth` } });
+        if (signUpError) throw signUpError;
+        setNeedsFirstAdmin(false);
+        if (data.session) { navigate({ to: "/" as never }); return; }
+        setSuccess("Conta criada. Confirme o e-mail que enviamos e depois entre com sua senha.");
+        setMode("login");
       } else if (mode === "reset") {
         if (password.length < 8) throw new Error("A senha precisa ter pelo menos 8 caracteres.");
         if (password !== passwordConfirmation) throw new Error("As senhas não coincidem.");
@@ -162,9 +176,10 @@ function AuthPage() {
   }
 
   const strength = passwordStrength(password);
-  const title = mode === "login" ? "Entrar" : mode === "forgot" ? "Recuperar senha" : passwordFlow === "invite" ? "Criar sua senha" : "Definir nova senha";
-  const lead =
-    mode === "login"
+  const title = mode === "setup" ? "Primeiro acesso" : mode === "login" ? "Entrar" : mode === "forgot" ? "Recuperar senha" : passwordFlow === "invite" ? "Criar sua senha" : "Definir nova senha";
+  const lead = mode === "setup"
+    ? "Este Echo ainda não tem administrador. Crie a conta de quem vai administrar a agência; depois, a equipe e os clientes entram por convite."
+    : mode === "login"
       ? "O acesso ao Echo é por convite da Reach ou do administrador do seu cliente."
       : mode === "forgot"
         ? "Informe o e-mail da sua conta. Enviaremos um link para criar uma nova senha."
@@ -206,6 +221,9 @@ function AuthPage() {
               </Alert>
             )}
 
+            {mode === "setup" && (
+              <Field label="Seu nome" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome e sobrenome" icon="user" />
+            )}
             {mode !== "reset" && (
               <Field label="E-mail" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@empresa.com.br" icon="at" />
             )}
@@ -213,23 +231,23 @@ function AuthPage() {
               <Field
                 label={mode === "reset" ? "Nova senha" : "Senha"}
                 type="password"
-                autoComplete={mode === "reset" ? "new-password" : "current-password"}
+                autoComplete={mode === "reset" || mode === "setup" ? "new-password" : "current-password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                help={mode === "reset" ? "Mínimo de 8 caracteres. Misture letras, números e símbolos." : undefined}
+                help={mode === "reset" || mode === "setup" ? "Mínimo de 8 caracteres. Misture letras, números e símbolos." : undefined}
               />
             )}
-            {mode === "reset" && password && (
+            {(mode === "reset" || mode === "setup") && password && (
               <div className="auth-strength" aria-live="polite">
                 <span className="bars">{[1, 2, 3].map((i) => <i key={i} className={strength.score >= i ? `on s${strength.score}` : ""} />)}</span>
                 <span className="e-caption">{strength.label}</span>
               </div>
             )}
-            {mode === "reset" && (
+            {(mode === "reset" || mode === "setup") && (
               <Field
-                label="Confirmar nova senha"
+                label={mode === "setup" ? "Confirmar senha" : "Confirmar nova senha"}
                 type="password"
                 autoComplete="new-password"
                 required
@@ -244,11 +262,19 @@ function AuthPage() {
             {success && <Alert kind="ok" title="Pronto">{success}</Alert>}
 
             <Button size="lg" block type="submit" loading={loading} iconRight={mode === "login" ? "arrowRight" : undefined}>
-              {mode === "login" ? "Entrar" : mode === "forgot" ? "Enviar link" : passwordFlow === "invite" ? "Criar senha e entrar" : "Salvar nova senha"}
+              {mode === "setup" ? "Criar conta de administrador" : mode === "login" ? "Entrar" : mode === "forgot" ? "Enviar link" : passwordFlow === "invite" ? "Criar senha e entrar" : "Salvar nova senha"}
             </Button>
 
             {mode === "login" && (
               <button type="button" className="e-link auth-alt" onClick={() => { setMode("forgot"); setError(null); setSuccess(null); }}>Esqueci minha senha</button>
+            )}
+            {mode === "login" && needsFirstAdmin && (
+              <Alert kind="accent" title="Primeiro acesso" actions={<Button size="sm" variant="secondary" onClick={() => { setMode("setup"); setError(null); setSuccess(null); }}>Criar conta de administrador</Button>}>
+                Este Echo ainda não tem administrador.
+              </Alert>
+            )}
+            {mode === "setup" && (
+              <button type="button" className="e-link auth-alt" onClick={() => { setMode("login"); setError(null); }}><Icon name="chevLeft" size="sm" /> Voltar para entrar</button>
             )}
             {mode === "forgot" && (
               <button type="button" className="e-link auth-alt" onClick={() => { setMode("login"); setError(null); setSuccess(null); }}><Icon name="chevLeft" size="sm" /> Voltar para entrar</button>
