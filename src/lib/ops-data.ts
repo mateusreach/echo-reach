@@ -100,15 +100,20 @@ export async function listOpsFronts(): Promise<FrontWithRisk[]> {
 
 export async function listOpsTasks(): Promise<OpsTask[]> {
   if (isDemoMode()) return structuredClone(demo().tasks);
-  const { data, error } = await db
-    .from("workspace_tasks")
-    .select("id, title, status, owner_name, due_date, sector, note, requires_review, front_id, work_order_id, updated_at, started_at, event_time, location, urgency, highlighted, pinned, review_checklist, review_text, attachments, completed_at, owner_id, brands!inner(id, name, slug), workspace_fronts(name)")
-    .order("due_date", { ascending: true, nullsFirst: false });
-  if (error) throw error;
+  const data: any[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await db.from("workspace_tasks")
+      .select("*, brands!inner(id, name, slug), workspace_fronts(name)")
+      .order("due_date", { ascending: true, nullsFirst: false }).order("id")
+      .range(offset, offset + 499);
+    if (page.error) throw page.error;
+    data.push(...(page.data ?? []));
+    if ((page.data?.length ?? 0) < 500) break;
+  }
   return ((data ?? []) as any[]).map((t) => ({
     id: t.id, title: t.title, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
-    since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: null,
+    since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
     time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id,
   }));
 }
@@ -132,21 +137,24 @@ export async function setTaskStatus(id: string, status: WorkStatus, opts: { from
   if (isDemoMode()) {
     const t = demo().tasks.find((x) => x.id === id);
     if (t && t.status === EXTERNAL && status === DONE && !opts.override) throw new ClientDecisionRequired();
-    if (t) { t.status = status; t.since = nowISO(); if (status === DONE) t.completedAt = toISO(today()); }
+    if (t) { t.status = status; t.since = nowISO(); t.completedAt = status === DONE ? toISO(today()) : null; }
     return;
   }
   if (!opts.override && status === DONE) {
     const cur = opts.from ?? ((await db.from("workspace_tasks").select("status").eq("id", id).maybeSingle()).data?.status as WorkStatus | undefined);
     if (cur === EXTERNAL) throw new ClientDecisionRequired();
   }
-  await updateTask(id, { status, ...(status === DONE ? { completed_at: nowISO() } : {}), ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
+  await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
 }
 
-export type TaskPatch = Partial<Pick<OpsTask, "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText">>;
+export type TaskPatch = Partial<Pick<OpsTask, "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
 export async function patchTask(id: string, patch: TaskPatch) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); return; }
   const row: Record<string, unknown> = {};
-  if ("owner" in patch) row.owner_name = patch.owner;
+  if ("owner" in patch) {
+    row.owner_name = patch.owner;
+    row.owner_id = await resolveOwnerId(patch.owner ?? null);
+  }
   if ("due" in patch) row.due_date = patch.due;
   if ("note" in patch) row.note = patch.note;
   if ("sector" in patch) row.sector = patch.sector;
@@ -159,6 +167,7 @@ export async function patchTask(id: string, patch: TaskPatch) {
   if ("requiresReview" in patch) row.requires_review = patch.requiresReview;
   if ("reviewChecklist" in patch) row.review_checklist = patch.reviewChecklist;
   if ("reviewText" in patch) row.review_text = patch.reviewText;
+  if ("likeMaterial" in patch) { row.like_approval = !!patch.likeMaterial; row.material_type = patch.likeMaterial || null; }
   await updateTask(id, row as never);
 }
 
@@ -179,8 +188,9 @@ export async function ensureCycle(f: FrontWithRisk): Promise<{ created: boolean;
 /** Lembrete ao cliente sobre um material parado em Avaliação externa. */
 export async function remindClient(task: OpsTask) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === task.id); if (t) t.remindedAt = nowISO(); return; }
-  // O envio real (e-mail + notificação no Like) chega com a página 23; aqui registramos na tarefa.
-  await updateTask(task.id, { note: `${task.note ? `${task.note}\n` : ""}Lembrete enviado ao cliente em ${new Date().toLocaleDateString("pt-BR")}.` } as never);
+  const { data, error } = await db.rpc("echo_remind_task", { p_task: task.id });
+  if (error) throw error;
+  if (!data) throw new Error("Nenhuma nova notificação: não há material pendente vinculado, ou o lembrete de hoje já foi registrado.");
 }
 
 /** Tempo real: quando uma frente muda (ex.: aprovação no Like), avisa quem está vendo. */
@@ -199,12 +209,27 @@ export function demoApprove(frontId: string, until: string) {
 
 // ----- Demandas: criar, ações em massa (com desfazer) --------------------------------
 
-export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null }) {
+async function resolveOwnerId(name: string | null): Promise<string | null> {
+  if (!name) return null;
+  const [profiles, roles] = await Promise.all([
+    supabase.from("profiles").select("id, display_name, email").eq("active", true),
+    supabase.from("user_roles").select("user_id").in("role", ["agency_admin", "agency_member"]),
+  ]);
+  if (profiles.error) throw profiles.error;
+  if (roles.error) throw roles.error;
+  const agency = new Set((roles.data ?? []).map((r) => r.user_id));
+  const matches = (profiles.data ?? []).filter((p) => agency.has(p.id) && (p.display_name || p.email) === name);
+  if (matches.length > 1) throw new Error("Existem pessoas com o mesmo nome. Diferencie os nomes no cadastro da equipe.");
+  return matches[0]?.id ?? null;
+}
+
+export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; note?: string | null }) {
   if (isDemoMode()) {
-    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, sector: input.sector, note: null, requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null });
+    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, sector: input.sector, note: input.note ?? null, requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null });
     return;
   }
-  const { error } = await db.from("workspace_tasks").insert({ brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, status: "Parada" });
+  const ownerId = await resolveOwnerId(input.owner);
+  const { error } = await db.from("workspace_tasks").insert({ owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, note: input.note ?? null, status: "Parada" });
   if (error) throw error;
 }
 
@@ -346,8 +371,17 @@ export async function removeWeeklyGoal(id: string) {
 export const goalApplies = (g: Goal, week: string) => (g.recurring ? g.weekStart <= week : g.weekStart === week);
 export function weeklyProgress(g: Goal, week: string, tasks: OpsTask[]) {
   const end = toISO(addDays(new Date(`${week}T00:00:00`), 6));
-  const done = tasks.filter((t) => t.status === DONE && t.completedAt && t.completedAt.slice(0, 10) >= week && t.completedAt.slice(0, 10) <= end
-    && (g.scope !== "tarefa" || t.title.toLowerCase().startsWith((g.taskTitle ?? "").toLowerCase()))
-    && (!g.brandId || t.brand.id === g.brandId) && (!g.memberName || (t.owner ?? "").toLowerCase() === g.memberName.toLowerCase())).length;
+  const inScope = (t: OpsTask) => (g.scope !== "tarefa" || t.title.toLowerCase().startsWith((g.taskTitle ?? "").toLowerCase()))
+    && (!g.brandId || t.brand.id === g.brandId) && (!g.memberName || (t.owner ?? "").toLowerCase() === g.memberName.toLowerCase());
+  const inWeek = (date: string | null | undefined) => !!date && date.slice(0, 10) >= week && date.slice(0, 10) <= end;
+  let done = 0;
+  if (g.metric === "entregas") {
+    const ids = [...new Set(tasks.filter((t) => t.workOrderId && inScope(t)).map((t) => t.workOrderId!))];
+    done = ids.filter((id) => {
+      const stages = tasks.filter((t) => t.workOrderId === id);
+      const completed = stages.map((t) => t.completedAt ?? "").sort().at(-1);
+      return stages.length > 0 && stages.every((t) => t.status === DONE) && inWeek(completed);
+    }).length;
+  } else done = tasks.filter((t) => t.status === DONE && inScope(t) && inWeek(t.completedAt)).length;
   return { done, target: g.target, percent: Math.min(100, Math.round((done / Math.max(1, g.target)) * 100)), reached: done >= g.target };
 }

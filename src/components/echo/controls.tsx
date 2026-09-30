@@ -17,7 +17,7 @@ export function Field({ label, help, error, optional, icon, suffix, pill, loadin
   return (
     <div className={`e-field ${className}`}>
       {label && <label htmlFor={id}>{label}{optional && <span style={{ fontWeight: 500, color: "var(--ink-4)" }}>Opcional</span>}</label>}
-      <div className={`e-input${pill ? " pill" : ""}${error ? " is-error" : ""}${rest.disabled ? " is-disabled" : ""}`}>
+      <div className={`e-input${pill ? " pill" : ""}${error ? " is-error" : ""}${rest.disabled ? " is-disabled" : ""}${type !== "text" && type !== "search" ? ` type-${type}` : ""}`}>
         {lead && <Icon name={lead} size="md" />}
         <input id={id} type={isPass && show ? "text" : type} aria-invalid={error ? true : undefined} aria-describedby={error || help ? `${id}-h` : undefined} {...rest} />
         {loading && <span className="e-spin-sm" aria-label="Carregando" />}

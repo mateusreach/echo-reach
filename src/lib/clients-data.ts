@@ -19,6 +19,7 @@ export type ClientCard = {
   status: string;
   contract: string | null;
   logoUrl: string | null;
+  coverUrl?: string | null;
   primary: string | null;
   accent: string | null;
   contactName: string | null;
@@ -33,7 +34,7 @@ export type ClientCard = {
   members: string[];
   lastActivity: { text: string; at: string } | null;
 };
-export type ClientInput = { id?: string; name: string; slug: string; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; modules: BrandModules };
+export type ClientInput = { id?: string; name: string; slug: string; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; modules: BrandModules; logo_url?: string | null; cover_url?: string | null };
 
 const PALETTES = [["#6B4FE8", "#6FA9F5"], ["#DC3F88", "#B98CF2"], ["#2E7BE4", "#9C84F3"], ["#D8520C", "#E86AA0"], ["#1FA774", "#6FA9F5"], ["#8C6A4B", "#E3C39C"]];
 export function clientGradient(c: Pick<ClientCard, "primary" | "accent" | "name">) {
@@ -79,7 +80,7 @@ function demo(): ClientCard[] {
     const open = [7, 12, 4, 3, 6, 2, 5, 3, 9, 4, 8][i];
     return {
       id: `b-${slug}`, name, slug, segment: SEGMENTS[slug], status: i === 7 ? "onboarding" : "ativo", contract: i % 4 === 3 ? "projeto" : "recorrente",
-      logoUrl: null, primary: null, accent: null, contactName: null, contactEmail: null, description: null,
+      logoUrl: null, coverUrl: null, primary: null, accent: null, contactName: null, contactEmail: null, description: null,
       modules: { biblioteca: true, plano: has360, espaco360: has360, workspace: true, like: has360 },
       fronts: fronts.map(([fname, until, lead], k) => summarizeFront({ id: `${slug}-${k}`, name: fname, recurrence: fname === "Feed" ? "weekly" : "weekly", approved_until: until, lead_days: lead })),
       openTasks: open, lateTasks: [1, 2, 0, 0, 1, 0, 1, 0, 1, 0, 0][i], nextDue: toISO(addDays(today(), (i % 4))), awaitingClient: [0, 2, 1, 0, 0, 1, 0, 0, 1, 0, 1][i],
@@ -94,7 +95,7 @@ function demo(): ClientCard[] {
 
 function fromBrand(b: Brand, extra: Partial<ClientCard> = {}): ClientCard {
   return {
-    id: b.id, name: b.name, slug: b.slug, segment: b.segment, status: b.status ?? "ativo", contract: b.contract_type, logoUrl: b.logo_url,
+    id: b.id, name: b.name, slug: b.slug, segment: b.segment, status: b.status ?? "ativo", contract: b.contract_type, logoUrl: b.logo_url, coverUrl: b.cover_url ?? null,
     primary: b.primary_color, accent: b.accent_color, contactName: b.contact_name, contactEmail: b.contact_email, description: b.description,
     modules: brandModules(b), fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: null, ...extra,
   };
@@ -186,15 +187,15 @@ export async function saveClient(input: ClientInput): Promise<string> {
     const list = demo();
     if (list.some((c) => c.slug === slug && c.id !== input.id)) throw new Error("Já existe um cliente com este endereço. Escolha outro.");
     if (input.id) {
-      demoClients = list.map((c) => (c.id === input.id ? { ...c, name: input.name, slug, segment: input.segment || null, status: input.status, contract: input.contract_type, contactName: input.contact_name || null, contactEmail: input.contact_email || null, modules: input.modules } : c));
+      demoClients = list.map((c) => (c.id === input.id ? { ...c, name: input.name, slug, segment: input.segment || null, status: input.status, contract: input.contract_type, contactName: input.contact_name || null, contactEmail: input.contact_email || null, modules: input.modules, logoUrl: input.logo_url ?? null, coverUrl: input.cover_url ?? null } : c));
     } else {
-      demoClients = [...list, { id: `b-${slug}`, name: input.name, slug, segment: input.segment || null, status: input.status, contract: input.contract_type, logoUrl: null, primary: null, accent: null, contactName: input.contact_name || null, contactEmail: input.contact_email || null, description: null, modules: input.modules, fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: { text: "Cliente cadastrado", at: toISO(today()) } }];
+      demoClients = [...list, { id: `b-${slug}`, name: input.name, slug, segment: input.segment || null, status: input.status, contract: input.contract_type, logoUrl: input.logo_url ?? null, coverUrl: input.cover_url ?? null, primary: null, accent: null, contactName: input.contact_name || null, contactEmail: input.contact_email || null, description: null, modules: input.modules, fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: { text: "Cliente cadastrado", at: toISO(today()) } }];
     }
     return slug;
   }
   const { data: clash } = await supabase.from("brands").select("id").eq("slug", slug).maybeSingle();
   if (clash && clash.id !== input.id) throw new Error("Já existe um cliente com este endereço. Escolha outro.");
-  const patch = { name: input.name, slug, segment: input.segment || null, status: input.status, contract_type: input.contract_type, contact_name: input.contact_name || null, contact_email: input.contact_email || null, modules: input.modules as never };
+  const patch = { name: input.name, slug, segment: input.segment || null, status: input.status, contract_type: input.contract_type, contact_name: input.contact_name || null, contact_email: input.contact_email || null, modules: input.modules as never, ...(input.logo_url !== undefined ? { logo_url: input.logo_url } : {}), ...(input.cover_url !== undefined ? { cover_url: input.cover_url } : {}) };
   if (input.id) await updateBrand(input.id, patch);
   else await createBrand(patch as never);
   return slug;

@@ -45,11 +45,11 @@ export function Badge({ children, tone, dot, icon, className = "" }: { children:
   );
 }
 
-export function Avatar({ name, gradient, size, status }: { name: string; gradient?: string; size?: "xs" | "sm" | "lg" | "xl"; status?: "on" | "busy" | "away" | "off" }) {
+export function Avatar({ name, gradient, size, status, src }: { name: string; src?: string | null; gradient?: string; size?: "xs" | "sm" | "lg" | "xl"; status?: "on" | "busy" | "away" | "off" }) {
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
     <span className={`e-av ${size ?? ""}`} style={gradient ? ({ "--av": gradient } as React.CSSProperties) : undefined} role="img" aria-label={name} title={name}>
-      {initials}
+      {src ? <img src={src} alt="" /> : initials}
       {status && <i className={`dot ${status}`} />}
     </span>
   );

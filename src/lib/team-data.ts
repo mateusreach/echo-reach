@@ -49,7 +49,7 @@ export type TeamPerson = {
   history: { text: string; at: string }[];
 };
 export type TeamData = { people: TeamPerson[]; invites: AgencyInvite[]; sectors: string[]; unassigned: TeamItem[]; adminCount: number };
-export type PersonInput = { id: string; memberId: string | null; name: string; jobTitle: string; palette: PathKey; leader: boolean; active: boolean; role: AppRole; permissions: string[] };
+export type PersonInput = { avatarUrl?: string | null; id: string; memberId: string | null; name: string; jobTitle: string; palette: PathKey; leader: boolean; active: boolean; role: AppRole; permissions: string[] };
 export type InviteInput = { email: string; name: string; jobTitle: string; role: AppRole; permissions: string[] };
 
 export const PALETTE_FROM_DB: Record<string, PathKey> = { blue: "ceu", pink: "blush", purple: "iris", orange: "solar" };
@@ -183,18 +183,22 @@ export async function loadTeam(): Promise<TeamData> {
   const [profiles, roles, members, tasks, work, brands, invites, sectors] = await Promise.all([
     db.from("profiles").select("id, display_name, email, job_title, avatar_url, active"),
     db.from("user_roles").select("user_id, role"),
-    db.from("team_members").select("id, name, user_id, palette, is_leader, active, job_title").eq("kind", "agency"),
+    db.from("team_members").select("id, name, user_id, email, avatar_url, palette, is_leader, active, job_title").eq("kind", "agency"),
     db.from("workspace_tasks").select("id, title, brand_id, owner_id, owner_name, status, due_date, sector"),
     listWorkItems().catch(() => []),
     db.from("brands").select("id, name, slug"),
     listAgencyInvites().catch(() => []),
     db.from("workspace_sectors").select("name").order("order_index"),
   ]);
-  const roleOf = new Map<string, AppRole>(((roles.data ?? []) as any[]).map((r) => [r.user_id, r.role]));
+  for (const result of [profiles, roles, members, tasks, brands, sectors]) if (result.error) throw result.error;
+  const roleOf = new Map<string, AppRole>();
+  for (const r of (roles.data ?? []) as { user_id: string; role: AppRole }[]) {
+    if (r.role === "agency_admin" || !roleOf.has(r.user_id) || roleOf.get(r.user_id) === "client") roleOf.set(r.user_id, r.role);
+  }
   const brandName = new Map<string, string>(((brands.data ?? []) as any[]).map((b) => [b.id, b.name]));
   const brandSlug = new Map<string, string>(((brands.data ?? []) as any[]).map((b) => [b.id, b.slug]));
   const team = ((profiles.data ?? []) as any[]).filter((p) => (roleOf.get(p.id) ?? "client") !== "client");
-  const memberOf = (p: any) => ((members.data ?? []) as any[]).find((m) => m.user_id === p.id || (!m.user_id && p.display_name && m.name.toLowerCase() === String(p.display_name).toLowerCase()));
+  const memberOf = (p: any) => ((members.data ?? []) as any[]).find((m) => m.user_id === p.id || (!m.user_id && ((p.email && m.email?.toLowerCase() === String(p.email).toLowerCase()) || (p.display_name && m.name.toLowerCase() === String(p.display_name).toLowerCase()))));
   const people = team.map((p) => {
     const m = memberOf(p);
     return {
@@ -212,6 +216,10 @@ export async function loadTeam(): Promise<TeamData> {
       history: [],
     };
   });
+  for (const m of (members.data ?? []) as any[]) {
+    if (m.user_id || people.some((p) => p.memberId === m.id)) continue;
+    people.push({ id: `member:${m.id}`, memberId: m.id, name: m.name, email: m.email, jobTitle: m.job_title, avatarUrl: m.avatar_url, palette: PALETTE_FROM_DB[m.palette ?? "purple"] ?? "iris", leader: !!m.is_leader, active: m.active !== false, role: "agency_member", lastSeen: null, history: [] });
+  }
   const byName = new Map(people.map((p) => [p.name.toLowerCase(), p.id]));
   const items: (TeamItem & { owner: string | null })[] = [];
   for (const t of (tasks.data ?? []) as any[]) {
@@ -228,6 +236,7 @@ export async function loadTeam(): Promise<TeamData> {
 }
 
 export async function loadPermissions(userId: string): Promise<string[]> {
+  if (userId.startsWith("member:")) return [];
   if (isDemoMode()) return [...(demo().people.find((p) => p.id === userId)?.perms ?? [])];
   return (await listUserPermissions(userId)).map((r) => r.permission);
 }
@@ -247,10 +256,15 @@ export async function savePerson(input: PersonInput, before: TeamPerson, adminCo
   const perms = input.role === "agency_admin" ? [] : input.permissions;
   if (isDemoMode()) {
     const s = demo();
-    s.people = s.people.map((p) => (p.id === input.id ? { ...p, name: input.name, jobTitle: input.jobTitle || null, palette: input.palette, leader: input.leader, active: input.active, role: input.role, perms } : p));
+    s.people = s.people.map((p) => (p.id === input.id ? { ...p, avatarUrl: input.avatarUrl ?? p.avatarUrl, name: input.name, jobTitle: input.jobTitle || null, palette: input.palette, leader: input.leader, active: input.active, role: input.role, perms } : p));
     return;
   }
-  await updateProfileRow(input.id, { display_name: input.name.trim() || null, job_title: input.jobTitle.trim() || null, active: input.active });
+  if (input.id.startsWith("member:")) {
+    const { error } = await db.from("team_members").update({ name: input.name.trim(), job_title: input.jobTitle || null, avatar_url: input.avatarUrl, palette: PALETTE_TO_DB[input.palette], is_leader: input.leader, active: input.active }).eq("id", input.memberId);
+    if (error) throw error;
+    return;
+  }
+  await updateProfileRow(input.id, { ...(input.avatarUrl !== undefined ? { avatar_url: input.avatarUrl } : {}), display_name: input.name.trim() || null, job_title: input.jobTitle.trim() || null, active: input.active });
   const member = { name: input.name.trim(), job_title: input.jobTitle.trim() || null, palette: PALETTE_TO_DB[input.palette], is_leader: input.leader, active: input.active };
   if (input.memberId) await db.from("team_members").update(member).eq("id", input.memberId);
   else await db.from("team_members").insert({ ...member, kind: "agency", user_id: input.id, email: before.email });
@@ -265,7 +279,7 @@ export async function setPersonActive(person: TeamPerson, active: boolean, admin
     s.people = s.people.map((p) => (p.id === person.id ? { ...p, active } : p));
     return;
   }
-  await updateProfileRow(person.id, { active });
+  if (!person.id.startsWith("member:")) await updateProfileRow(person.id, { active });
   if (person.memberId) await db.from("team_members").update({ active }).eq("id", person.memberId);
 }
 

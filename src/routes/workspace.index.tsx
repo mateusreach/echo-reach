@@ -1,3 +1,4 @@
+import { RequestInbox } from "@/components/echo/request-inbox";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -63,6 +64,7 @@ function Overview() {
 
   return (
     <div className="stack-lg" ref={root}>
+      <RequestInbox />
       <div className="stat-row">
         <StatTile label="Minhas para hoje" value={mine.length} icon="user" tone="var(--env-workspace)" />
         <StatTile label="Atrasadas" value={late.length} icon="alert" tone="var(--danger)" />
@@ -78,7 +80,7 @@ function Overview() {
           {waiting.length ? <div className="now-list">{waiting.slice(0, 8).map((t) => row(t, (
             <span className="e-row" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
               <Badge tone="glass">há {daysSince(t.since)}d</Badge>
-              <Button size="sm" variant={t.remindedAt ? "ghost" : "secondary"} icon={t.remindedAt ? "check" : "bell"} disabled={!!t.remindedAt} onClick={async () => { await remindClient(t); toast.success("Lembrete enviado", { description: `${t.brand.name} · ${t.title}` }); refresh(); }}>{t.remindedAt ? "Lembrado" : "Lembrar"}</Button>
+              <Button size="sm" variant={t.remindedAt ? "ghost" : "secondary"} icon={t.remindedAt ? "check" : "bell"} disabled={!!t.remindedAt} onClick={async () => { try { await remindClient(t); toast.success("Notificação registrada no Like", { description: `${t.brand.name} · ${t.title}` }); refresh(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível lembrar o cliente."); } }}>{t.remindedAt ? "Lembrado" : "Lembrar"}</Button>
             </span>
           )))}</div> : <EmptyState compact icon="heart" title={`Nada com o cliente há ${threshold} dias ou mais`} />}
         </Panel>

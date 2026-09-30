@@ -1,19 +1,20 @@
+import { WorkComposer } from "@/components/echo/work-composer";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton, type Tone } from "@/components/echo/primitives";
-import { Chip, Field, LineTabs, Menu, Select } from "@/components/echo/controls";
+import { Chip, Field, LineTabs, Menu, Select, TextArea } from "@/components/echo/controls";
 import { Drawer, Modal } from "@/components/echo/overlays";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { CHANNEL_STATUSES } from "@/lib/reach-data";
 import { RECURRENCES, RISK_LABELS, type FrontWithRisk, type RiskLevel } from "@/lib/workspace-data";
 import { WORK_ORDER_KINDS } from "@/lib/work-orders";
-import { isLateTask, type OpsTask } from "@/lib/ops-data";
+import { createOpsTask, isLateTask, type OpsTask } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
 import { setClientContext } from "@/lib/ecosystem";
-import { addTask, applyExecTemplate, createOrder, loadClientOps, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
+import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, loadClientOps, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
 
 type Tab = "entregas" | "frentes" | "responsaveis" | "avulsas";
 export const Route = createFileRoute("/workspace/cliente/$brandSlug")({
@@ -35,9 +36,10 @@ function ClientOpsPage() {
   const qc = useQueryClient();
   const [ready, setReady] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
+  const [creatingTask, setCreatingTask] = useState(false);
   useEffect(() => { setReady(true); setClientContext(brandSlug); }, [brandSlug]);
   const q = useQuery({ queryKey: ["client-ops", brandSlug], queryFn: () => loadClientOps(brandSlug), enabled: ready });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["client-ops", brandSlug] }); qc.invalidateQueries({ queryKey: ["ops-tasks"] }); qc.invalidateQueries({ queryKey: ["ops-fronts"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["client-ops", brandSlug] }); qc.invalidateQueries({ queryKey: ["ops-tasks"] }); qc.invalidateQueries({ queryKey: ["work-orders"] }); qc.invalidateQueries({ queryKey: ["ops-fronts"] }); };
   const tab: Tab = (["entregas", "frentes", "responsaveis", "avulsas"] as Tab[]).includes(search.tab as Tab) ? (search.tab as Tab) : "entregas";
   const setTab = (t: Tab) => navigate({ to: "/workspace/cliente/$brandSlug", params: { brandSlug }, search: { tab: t }, replace: true });
 
@@ -60,6 +62,7 @@ function ClientOpsPage() {
           </div>
         </div>
         <div className="e-row wrap" style={{ gap: 6 }}>
+          <Button variant="secondary" icon="plus" onClick={() => setCreatingTask(true)}>Nova tarefa</Button>
           <Link to={`/b/${d.brand.slug}/biblioteca` as never} className="e-btn secondary sm"><Icon name="layers" size="sm" /> Consultar Brand</Link>
           <Link to={`/clientes/${d.brand.slug}` as never} className="e-btn ghost sm"><Icon name="briefcase" size="sm" /> Hub</Link>
         </div>
@@ -80,10 +83,11 @@ function ClientOpsPage() {
         { value: "avulsas", label: `Tarefas avulsas · ${d.loose.length}`, icon: "inbox" },
       ]} />
       {tab === "entregas" && <Orders d={d} onOpenTask={setOpenTask} onChanged={refresh} />}
-      {tab === "frentes" && <Fronts d={d} onChanged={refresh} />}
+      {tab === "frentes" && <Fronts d={d} onChanged={refresh} onCreateDelivery={async (frontId) => { try { await createDeliveryForFront(d, frontId); refresh(); toast.success("Entrega do ciclo pronta", { description: "Agora aplique um modelo ou adicione tarefas." }); setTab("entregas"); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível criar a entrega."); } }} />}
       {tab === "responsaveis" && <Owners d={d} onChanged={refresh} />}
       {tab === "avulsas" && <Loose d={d} onOpenTask={setOpenTask} onChanged={refresh} />}
       <TaskDrawer task={task} onClose={() => setOpenTask(null)} onChanged={refresh} />
+      <NewClientTask open={creatingTask} d={d} onClose={() => setCreatingTask(false)} onDone={refresh} />
     </div>
   );
 }
@@ -194,10 +198,11 @@ function TaskStep({ t, n, onOpen, onChanged }: { t: OpsTask; n: number; onOpen: 
 
 function AddTaskInline({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
   const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
-    <form className="e-row" style={{ gap: 4, flex: 1, minWidth: 220 }} onSubmit={async (e) => { e.preventDefault(); if (!v.trim()) return; await onAdd(v.trim()); setV(""); toast.success("Tarefa adicionada"); }}>
-      <input className="e-input sm e-grow" value={v} placeholder="Nova etapa" aria-label="Nova etapa" onChange={(e) => setV(e.target.value)} />
-      <Button size="sm" variant="ghost" icon="plus" type="submit" disabled={!v.trim()} aria-label="Adicionar etapa" />
+    <form className="e-row" style={{ gap: 4, flex: 1, minWidth: 220 }} onSubmit={async (e) => { e.preventDefault(); if (!v.trim() || busy) return; setBusy(true); try { await onAdd(v.trim()); setV(""); toast.success("Tarefa adicionada"); } catch { toast.error("Não foi possível adicionar a etapa."); } finally { setBusy(false); } }}>
+      <input className="e-input sm e-grow" value={v} disabled={busy} placeholder="Nova etapa" aria-label="Nova etapa" onChange={(e) => setV(e.target.value)} />
+      <Button size="sm" variant="ghost" icon="plus" type="submit" loading={busy} disabled={!v.trim()} aria-label="Adicionar etapa" />
     </form>
   );
 }
@@ -205,15 +210,15 @@ function AddTaskInline({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
 function ApplyModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order | null; onClose: () => void; onDone: () => void }) {
   const [id, setId] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (order) setId(d.templates.find((t) => t.name === "Feed")?.id ?? d.templates[0]?.id ?? ""); }, [order?.id]);
+  useEffect(() => { if (order) setId(d.fronts.find((f) => f.front.id === order.frontId)?.front.template_id ?? d.templates.find((t) => t.name === "Feed do Instagram")?.id ?? d.templates[0]?.id ?? ""); }, [order?.id]);
   const t = d.templates.find((x) => x.id === id);
   const rows = t && order ? previewTemplate(t, d.owners, order.due) : [];
   return (
     <Modal open={!!order} onClose={onClose} icon="layers" title="Aplicar modelo de execução" sub={order?.title}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={busy} disabled={!t} onClick={async () => { if (!t || !order) return; setBusy(true); try { const n = await applyExecTemplate(d, order, t); toast.success(`${n} ${n === 1 ? "etapa criada" : "etapas criadas"}`, { description: `${t.name} em ${order.title}` }); onDone(); onClose(); } catch { toast.error("Não foi possível aplicar."); } finally { setBusy(false); } }}>Criar {rows.length} etapas</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={busy} disabled={!t || busy} onClick={async () => { if (!t || !order) return; setBusy(true); try { const n = await applyExecTemplate(d, order, t); toast.success(n ? `${n} ${n === 1 ? "etapa criada" : "etapas criadas"}` : "Modelo já aplicado", { description: `${t.name} em ${order.title}` }); onDone(); onClose(); } catch { toast.error("Não foi possível aplicar."); } finally { setBusy(false); } }}>Criar {rows.length} etapas</Button></>}>
       <div className="e-stack" style={{ gap: 10 }}>
         <Select label="Modelo" value={id} onChange={setId} options={d.templates.map((x) => ({ value: x.id, label: `${x.name} · ${x.tasks.length} etapas` }))} />
-        {order?.tasks.length ? <p className="e-caption" style={{ margin: 0 }}>Esta entrega já tem {order.tasks.length} etapas; as novas entram depois delas.</p> : null}
+        {order?.tasks.length ? <p className="e-caption" style={{ margin: 0 }}>Esta entrega já tem {order.tasks.length} etapas; etapas deste modelo já aplicadas serão preservadas.</p> : null}
         <span className="e-label">Serão criadas</span>
         <ol className="preview-list">
           {rows.map((r, i) => (
@@ -227,25 +232,12 @@ function ApplyModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order 
 }
 
 function NewOrderModal({ open, d, onClose, onDone }: { open: boolean; d: ClientOps; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ title: "", due: "", kind: "manual" });
-  useEffect(() => { if (open) setF({ title: "", due: "", kind: "manual" }); }, [open]);
-  return (
-    <Modal open={open} onClose={onClose} icon="kanban" title="Nova entrega"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button disabled={!f.title.trim()} onClick={async () => { await createOrder(d, { title: f.title.trim(), due: f.due || null, kind: f.kind }); toast.success("Entrega criada"); onDone(); onClose(); }}>Criar</Button></>}>
-      <div className="e-stack" style={{ gap: 10 }}>
-        <Field label="Título" autoFocus value={f.title} placeholder="Ex.: Cartão de fim de ano" onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <div className="grid-2" style={{ gap: 10 }}>
-          <Select label="Origem" value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={Object.entries(WORK_ORDER_KINDS).filter(([k]) => k !== "content_cycle").map(([value, label]) => ({ value, label }))} />
-          <Field label="Prazo final" type="date" optional value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
-        </div>
-      </div>
-    </Modal>
-  );
+  return <WorkComposer open={open} brandSlug={d.brand.slug} onClose={() => { onDone(); onClose(); }} />;
 }
 
 // ----- Frentes --------------------------------------------------------------------------
 
-function Fronts({ d, onChanged }: { d: ClientOps; onChanged: () => void }) {
+function Fronts({ d, onChanged, onCreateDelivery }: { d: ClientOps; onChanged: () => void; onCreateDelivery: (frontId: string) => Promise<void> }) {
   const [edit, setEdit] = useState<{ id: string | null; f: FrontInput } | null>(null);
   const empty: FrontInput = { name: "", recurrence: "weekly", lead_days: 3, approved_until: null, pending_start: null, pending_end: null, one_off_date: null, template_id: null };
   return (
@@ -255,12 +247,15 @@ function Fronts({ d, onChanged }: { d: ClientOps; onChanged: () => void }) {
         {d.fronts.map((x: FrontWithRisk) => {
           const cover = Math.max(0, Math.min(100, ((x.diff + 1) / 14) * 100));
           return (
-            <button key={x.front.id} type="button" className="front-card e-glass" onClick={() => setEdit({ id: x.front.id, f: { name: x.front.name, recurrence: x.front.recurrence, lead_days: x.front.lead_days, approved_until: x.front.approved_until, pending_start: x.front.pending_start, pending_end: x.front.pending_end, one_off_date: x.front.one_off_date, template_id: x.front.template_id } })}>
+            <div key={x.front.id} className="front-card e-glass">
+              <button type="button" className="front-card-edit" onClick={() => setEdit({ id: x.front.id, f: { name: x.front.name, recurrence: x.front.recurrence, lead_days: x.front.lead_days, approved_until: x.front.approved_until, pending_start: x.front.pending_start, pending_end: x.front.pending_end, one_off_date: x.front.one_off_date, template_id: x.front.template_id } })}>
               <div className="e-row between" style={{ gap: 8 }}><b>{x.front.name}</b><Badge tone={RISK_TONE[x.level]} dot>{RISK_LABELS[x.level]}</Badge></div>
               <div className="e-bar sm"><i style={{ ["--v" as string]: `${cover}%`, background: RISK_COLOR[x.level] }} /></div>
               <span className="e-caption tnum">{(RECURRENCES as Record<string, string>)[x.front.recurrence] ?? x.front.recurrence} · aprovado até {ddmm(x.front.approved_until)} · antecedência {x.front.lead_days}d</span>
               <span className="e-caption tnum">Próxima pauta {ddmm(x.period.start)}–{ddmm(x.period.end)}{x.front.template_id ? ` · modelo ${d.templates.find((t) => t.id === x.front.template_id)?.name ?? ""}` : ""}</span>
-            </button>
+              </button>
+              <Button size="sm" variant="secondary" icon="plus" onClick={() => void onCreateDelivery(x.front.id)}>Criar entrega deste ciclo</Button>
+            </div>
           );
         })}
       </div>
@@ -283,6 +278,18 @@ function Fronts({ d, onChanged }: { d: ClientOps; onChanged: () => void }) {
       </Drawer>
     </div>
   );
+}
+
+function NewClientTask({ open, d, onClose, onDone }: { open: boolean; d: ClientOps; onClose: () => void; onDone: () => void }) {
+  const [form, setForm] = useState({ title: "", owner: "", due: "", sector: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: open, staleTime: 60_000 });
+  useEffect(() => { if (open) setForm({ title: "", owner: "", due: "", sector: "", note: "" }); }, [open]);
+  return <Drawer open={open} onClose={onClose} eyebrow={d.brand.name} title="Nova tarefa" footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="check" loading={busy} disabled={!form.title.trim()} onClick={async () => { setBusy(true); try { await createOpsTask({ brand: d.brand, workOrderId: null, title: form.title.trim(), owner: form.owner || null, due: form.due || null, sector: form.sector || null, note: form.note || null }); toast.success("Tarefa criada", { description: d.brand.name }); onDone(); onClose(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível criar a tarefa."); } finally { setBusy(false); } }}>Criar tarefa</Button></>}>
+    <Field label="Tarefa" autoFocus value={form.title} placeholder="Ex.: Revisar roteiro do vídeo" onChange={(e) => setForm({ ...form, title: e.target.value })} />
+    <div className="grid-2" style={{ gap: 12 }}><Select label="Responsável" value={form.owner} onChange={(owner) => setForm({ ...form, owner })} options={[{ value: "", label: "Sem responsável" }, ...(people.data ?? []).map((p) => ({ value: p.name, label: p.name }))]} /><Field label="Prazo" type="date" optional value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /><Field label="Setor" optional value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })} /></div>
+    <TextArea label="Observações" optional value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+  </Drawer>;
 }
 
 // ----- Responsáveis ------------------------------------------------------------------

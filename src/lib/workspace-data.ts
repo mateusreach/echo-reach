@@ -328,6 +328,8 @@ export async function deleteSector(id: string) {
 
 /** Item de um modelo de demanda: o que sempre precisa existir naquele ciclo. */
 export type TemplateTask = {
+  like_approval?: boolean;
+  material_type?: string | null;
   title: string;
   sector?: string | null;
   owner_name?: string | null;

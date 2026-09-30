@@ -1,3 +1,5 @@
+import { DemandList } from "@/components/echo/demand-list";
+import { WorkComposer } from "@/components/echo/work-composer";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +16,7 @@ import { listPortfolio } from "@/lib/clients-data";
 import { listSectorsFull } from "@/lib/settings-data";
 
 export const Route = createFileRoute("/workspace/demandas")({
-  head: () => ({ meta: [{ title: "Demandas · Workspace · Echo" }, { name: "description", content: "Todas as tarefas de todos os clientes." }] }),
+  head: () => ({ meta: [{ title: "Demandas · Workspace · Echo" }, { name: "description", content: "Demandas e tarefas de todos os clientes." }] }),
   component: Demands,
 });
 
@@ -25,6 +27,7 @@ const EMPTY = { q: "", brand: "", front: "", owner: "", status: "", sector: "", 
 
 function Demands() {
   const qc = useQueryClient();
+  const [mode, setMode] = useState<"demandas" | "tarefas">("demandas");
   const [ready, setReady] = useState(false);
   const [f, setF] = useState(EMPTY);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "due", dir: 1 });
@@ -87,22 +90,23 @@ function Demands() {
 
   if (!ready || q.isLoading) return <div className="stack-lg" aria-busy="true"><Skeleton h={120} r={22} /><Skeleton h={420} r={22} /></div>;
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as demandas" text="Verifique a conexão e tente de novo." actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
-  if (brands.length === 0) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="briefcase" title="Nenhum cliente ativo" text="Cadastre um cliente para começar a registrar demandas." actions={<Link to="/clientes" className="e-btn secondary">Abrir clientes</Link>} /></div>;
 
   return (
     <div className="stack-lg">
       <div className="e-row between wrap" style={{ gap: 10 }}>
         <div className="ops-kpis">
-          <span><b className="tnum">{all.filter((t) => t.status !== DONE).length}</b>abertas</span>
-          <span><b className="tnum" style={{ color: "var(--danger)" }}>{all.filter(isLateTask).length}</b>atrasadas</span>
+          <span><b className="tnum">{all.filter((t) => t.status !== DONE).length}</b>tarefas abertas</span>
+          <span><b className="tnum" style={{ color: "var(--danger)" }}>{all.filter(isLateTask).length}</b>tarefas atrasadas</span>
           <span><b className="tnum">{all.filter((t) => t.status !== DONE && !t.owner).length}</b>sem responsável</span>
         </div>
         <div className="e-row" style={{ gap: 8 }}>
-          <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "tabela", label: "Tabela", icon: "grid" }, { value: "lista", label: "Lista", icon: "list" }]} />
-          <Button icon="plus" onClick={() => setCreating(true)}>Nova demanda</Button>
+          {mode === "tarefas" && <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "tabela", label: "Tabela", icon: "grid" }, { value: "lista", label: "Lista", icon: "list" }]} />}
+          <Button icon="plus" onClick={() => setCreating(true)}>Criar demanda ou tarefa</Button>
         </div>
       </div>
 
+      <Segmented label="Tipo de trabalho" value={mode} onChange={setMode} items={[{ value: "demandas", label: "Demandas / entregas" }, { value: "tarefas", label: "Tarefas / etapas" }]} />
+      {mode === "demandas" ? <DemandList /> : <>
       <div className="filter-bar e-glass">
         <Field icon="search" placeholder="Buscar por título, responsável, setor ou cliente" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Buscar demandas" />
         <div className="filter-grid">
@@ -135,7 +139,7 @@ function Demands() {
       )}
 
       {shown.length === 0 ? (
-        <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Nenhuma demanda com esses filtros" actions={<Button variant="secondary" onClick={() => setF(EMPTY)}>Limpar filtros</Button>} /></div>
+        <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Nenhuma tarefa com esses filtros" actions={<Button variant="secondary" onClick={() => setF(EMPTY)}>Limpar filtros</Button>} /></div>
       ) : (
         <div className={`dm-table e-glass ${view}`} ref={body}>
           {view === "tabela" && (
@@ -156,39 +160,9 @@ function Demands() {
           ))}
         </div>
       )}
+      </>}
       <TaskDrawer task={all.find((t) => t.id === open) ?? null} onClose={() => setOpen(null)} onChanged={refresh} />
-      <NewDemand open={creating} owners={owners} sectors={(sectors.data ?? []).map((s) => s.name)} onClose={() => setCreating(false)} onDone={refresh} />
+      <WorkComposer open={creating} onClose={() => setCreating(false)} />
     </div>
   );
 }
-
-function NewDemand({ open, owners, sectors, onClose, onDone }: { open: boolean; owners: string[]; sectors: string[]; onClose: () => void; onDone: () => void }) {
-  const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, enabled: open });
-  const [d, setD] = useState({ brand: "", title: "", sector: "", owner: "", due: "" });
-  const [err, setErr] = useState<{ brand?: string; title?: string }>({});
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setD({ brand: "", title: "", sector: "", owner: "", due: "" }); setErr({}); } }, [open]);
-  return (
-    <Drawer open={open} onClose={onClose} eyebrow="Workspace" title="Nova demanda"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="check" loading={busy} onClick={async () => {
-        const e: typeof err = {};
-        if (!d.brand) e.brand = "Escolha o cliente.";
-        if (!d.title.trim()) e.title = "Descreva a demanda.";
-        setErr(e); if (Object.keys(e).length) return;
-        const b = clients.data?.find((c) => c.id === d.brand)!;
-        setBusy(true);
-        try { await createOpsTask({ brand: { id: b.id, name: b.name, slug: b.slug }, workOrderId: null, title: d.title.trim(), sector: d.sector || null, owner: d.owner || null, due: d.due || null }); toast.success("Demanda criada", { description: `${b.name} · ${d.title}` }); onDone(); onClose(); }
-        catch { toast.error("Não foi possível criar."); } finally { setBusy(false); }
-      }}>Criar demanda</Button></>}>
-      <Select label="Cliente" value={d.brand} error={err.brand} placeholder={clients.isLoading ? "Carregando…" : "Escolha o cliente"} onChange={(v) => setD({ ...d, brand: v })} options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.name }))} icon="briefcase" />
-      <Field label="Demanda" autoFocus value={d.title} error={err.title} placeholder="Ex.: Ajustar legenda do carrossel" onChange={(e) => setD({ ...d, title: e.target.value })} />
-      <div className="grid-2" style={{ gap: 12 }}>
-        <Select label="Setor" value={d.sector} placeholder="Sem setor" onChange={(v) => setD({ ...d, sector: v })} options={[{ value: "", label: "Sem setor" }, ...sectors.map((s) => ({ value: s, label: s }))]} />
-        <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD({ ...d, owner: v })} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} />
-        <Field label="Prazo" type="date" optional value={d.due} onChange={(e) => setD({ ...d, due: e.target.value })} />
-      </div>
-      <p className="e-caption" style={{ margin: 0 }}>A demanda entra como avulsa. Para ligá-la a uma entrega, abra a operação do cliente.</p>
-    </Drawer>
-  );
-}
-

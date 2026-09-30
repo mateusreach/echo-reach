@@ -1,3 +1,4 @@
+import { WorkComposer } from "@/components/echo/work-composer";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -38,6 +39,7 @@ function ClientHub() {
   const qc = useQueryClient();
   const { can, session } = useAccess();
   const [ready, setReady] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const [edit, setEdit] = useState(false);
   const [pending, setPending] = useState<{ key: keyof BrandModules; on: boolean } | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -76,8 +78,10 @@ function ClientHub() {
   return (
     <div className="stack-lg" ref={root}>
       <Link to="/clientes" className="e-link" style={{ fontSize: 13, fontWeight: 500, marginTop: 4 }}><Icon name="chevLeft" size="sm" /> Todos os clientes</Link>
+      {session?.role === "team" && c.modules.workspace && session.envs.workspace?.available && <Button icon="plus" onClick={() => setWorkOpen(true)}>Criar demanda ou tarefa</Button>}
+      <WorkComposer open={workOpen} brandSlug={brandSlug} onClose={() => setWorkOpen(false)} />
       <section className="hub-head e-glass">
-        <div className="hub-cover" style={{ background: clientGradient(c) }} />
+        <div className="hub-cover" style={{ background: c.coverUrl ? `center / cover no-repeat url("${c.coverUrl}")` : clientGradient(c) }} />
         <div className="hub-id">
           <span className="client-logo-wrap"><ClientLogo name={c.name} logoUrl={c.logoUrl} gradient={clientGradient(c)} size="lg" /></span>
           <div style={{ minWidth: 0 }}>

@@ -198,8 +198,11 @@ button { cursor: pointer; }
 .e-input input, .e-input textarea, .e-input select {
   flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14.5px; padding: 12px 0;
 }
+.e-input input[type="email"], .e-input input[type="password"], .e-input input[type="date"], .e-input input[type="time"], .e-input input[type="datetime-local"], .e-input input[type="number"] { appearance: none; -webkit-appearance: none; min-height: 44px; line-height: 20px; }
+
 .e-input textarea { resize: vertical; min-height: 110px; line-height: 1.55; }
 .e-input input::placeholder, .e-input textarea::placeholder { color: var(--ink-4); }
+.e-input.type-email, .e-input.type-date, .e-input.type-time, .e-input.type-datetime-local, .e-input.type-number { color: var(--ink); }
 .e-input:hover, .e-input.is-hover { box-shadow: inset 0 1px 2px rgba(20,24,45,.06), inset 0 0 0 1px var(--line-strong); }
 .e-input:focus-within, .e-input.is-focus { background: var(--glass-strong); box-shadow: inset 0 0 0 1.5px var(--e-accent), var(--e-ring); color: var(--accent-ink); }
 .e-input.is-error { box-shadow: inset 0 0 0 1.5px var(--danger), 0 0 0 3px var(--danger-soft); color: var(--danger); }
@@ -544,3 +547,12 @@ button { cursor: pointer; }
 :root[data-role="team"] [data-perm="client"] { display: none !important; }
 
 /* Movimento reduzido: ver css/motion.css */
+
+/* Autofill must fill the complete rounded field, preserving text contrast. */
+.e-input:has(input:-webkit-autofill) { background: var(--solid); }
+.e-input input:-webkit-autofill,
+.e-input input:-webkit-autofill:hover,
+.e-input input:-webkit-autofill:focus { -webkit-box-shadow: 0 0 0 1000px var(--solid) inset; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
+.e-input > .e-ic, .e-input > .e-inline-btn { flex-shrink: 0; }
+.front-card-edit { display: grid; gap: 10px; width: 100%; border: 0; background: transparent; color: inherit; padding: 0; text-align: left; font: inherit; }
+.e-av img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }

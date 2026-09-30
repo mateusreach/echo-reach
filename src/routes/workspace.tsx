@@ -25,6 +25,7 @@ const PRIMARY = [
 const SECONDARY = [
   { to: "/workspace/demandas", label: "Demandas" },
   { to: "/workspace/avaliacoes", label: "Avaliações" },
+  { to: "/workspace/configuracoes", label: "Modelos e processos" },
 ] as const;
 
 /**

@@ -1,3 +1,4 @@
+import { WorkComposer } from "@/components/echo/work-composer";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -29,6 +30,7 @@ function Schedule() {
   const [person, setPerson] = useState("");
   const [layers, setLayers] = useState({ tarefas: true, publicacoes: true, reunioes: true });
   const [day, setDay] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setReady(true), []);
   const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
@@ -64,7 +66,8 @@ function Schedule() {
     </span>
   );
 
-  if (!ready || tasks.isLoading) return <div className="stack-lg"><Skeleton h={56} r={18} /><Skeleton h={560} r={24} /></div>;
+  if (!ready || tasks.isLoading) return <div className="stack-lg">
+      <div><Button icon="plus" onClick={() => setCreating(true)}>Adicionar demanda ou tarefa</Button></div><Skeleton h={56} r={18} /><Skeleton h={560} r={24} /></div>;
   if (tasks.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar o calendário" actions={<Button variant="secondary" icon="refresh" onClick={() => tasks.refetch()}>Tentar novamente</Button>} /></div>;
 
   return (
@@ -125,6 +128,7 @@ function Schedule() {
           </div>
         ))}
       </Drawer>
+      <WorkComposer open={creating} onClose={() => setCreating(false)} date={day ?? todayISO} brandSlug={brand || undefined} />
       <TaskDrawer task={all.find((t) => t.id === open) ?? null} onClose={() => setOpen(null)} onChanged={refresh} />
     </div>
   );

@@ -1,3 +1,5 @@
+import { useEchoSession } from "@/components/echo/session";
+import { WorkComposer } from "@/components/echo/work-composer";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -20,8 +22,10 @@ const dayLabel = (iso: string, todayISO: string) => {
 };
 
 function MyAgenda() {
+  const { data: session } = useEchoSession();
   const qc = useQueryClient();
   const [ready, setReady] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setReady(true), []);
   const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: ready, staleTime: Infinity });
@@ -30,7 +34,7 @@ function MyAgenda() {
   if (!ready || q.isLoading || me.isLoading) return <div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={320} r={22} /></div>;
   const todayISO = toISO(today());
   // Só o que é de quem está logado e ainda não terminou.
-  const mine = (q.data ?? []).filter((t) => t.owner && t.owner === me.data && t.status !== DONE);
+  const mine = (q.data ?? []).filter((t) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === me.data) && t.status !== DONE);
   const dated = mine.filter((t) => t.due).sort((a, b) => a.due!.localeCompare(b.due!));
   const undated = mine.filter((t) => !t.due);
   const days = new Map<string, OpsTask[]>();
@@ -54,6 +58,7 @@ function MyAgenda() {
   return (
     <div className="stack-lg">
       <div className="e-row wrap" style={{ gap: 12 }}>
+        <Button icon="plus" onClick={() => setCreating(true)}>Adicionar trabalho</Button>
         {me.data && <Avatar name={me.data} size="lg" />}
         <div><h2 className="e-h3" style={{ margin: 0 }}>Agenda de {me.data || "você"}</h2><span className="e-caption">{mine.length} {mine.length === 1 ? "item" : "itens"} sob sua responsabilidade · {dated.filter((t) => t.due! < todayISO).length} atrasados</span></div>
       </div>
@@ -77,6 +82,7 @@ function MyAgenda() {
           </section>
         </div>
       )}
+      <WorkComposer open={creating} onClose={() => setCreating(false)} date={todayISO} owner={me.data} initialKind="tarefa" />
       <TaskDrawer task={(q.data ?? []).find((t) => t.id === open) ?? null} onClose={() => setOpen(null)} onChanged={refresh} />
       {q.isError && <Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>}
     </div>

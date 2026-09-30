@@ -9,6 +9,7 @@ import { Drawer, Modal } from "./overlays";
 import { Icon } from "./icon";
 import { CLIENT_STATUSES, CONTRACT_TYPES, DEFAULT_MODULES, type BrandModules } from "@/lib/reach-data";
 import { saveClient, slugify, type ClientCard } from "@/lib/clients-data";
+import { ImagePick } from "./image-pick";
 
 export const MODULE_ROWS: { key: keyof BrandModules; label: string; desc: string; color: string }[] = [
   { key: "biblioteca", label: "Brand · Biblioteca", desc: "Ideias, pilares, conteúdos e referências.", color: "var(--env-brand)" },
@@ -18,7 +19,7 @@ export const MODULE_ROWS: { key: keyof BrandModules; label: string; desc: string
   { key: "espaco360", label: "Espaço 360", desc: "Plano, campanhas e solicitações com o cliente.", color: "var(--env-360)" },
 ];
 
-type Draft = { name: string; slug: string; slugTouched: boolean; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; modules: BrandModules };
+type Draft = { name: string; slug: string; slugTouched: boolean; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; logo_url: string | null; cover_url: string | null; modules: BrandModules };
 
 export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; client?: ClientCard | null; onClose: () => void; onSaved: (slug: string) => void }) {
   const [d, setD] = useState<Draft | null>(null);
@@ -30,8 +31,8 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
     if (!open) return;
     setErr({});
     setD(client
-      ? { name: client.name, slug: client.slug, slugTouched: true, segment: client.segment ?? "", status: client.status, contract_type: client.contract ?? "recorrente", contact_name: client.contactName ?? "", contact_email: client.contactEmail ?? "", modules: { ...client.modules } }
-      : { name: "", slug: "", slugTouched: false, segment: "", status: "ativo", contract_type: "recorrente", contact_name: "", contact_email: "", modules: { ...DEFAULT_MODULES } });
+      ? { name: client.name, slug: client.slug, slugTouched: true, segment: client.segment ?? "", status: client.status, contract_type: client.contract ?? "recorrente", contact_name: client.contactName ?? "", contact_email: client.contactEmail ?? "", logo_url: client.logoUrl, cover_url: client.coverUrl ?? null, modules: { ...client.modules } }
+      : { name: "", slug: "", slugTouched: false, segment: "", status: "ativo", contract_type: "recorrente", contact_name: "", contact_email: "", logo_url: null, cover_url: null, modules: { ...DEFAULT_MODULES } });
   }, [open, client]);
 
   const turnedOff = () => (client && d ? MODULE_ROWS.filter((m) => client.modules[m.key] && !d.modules[m.key]).map((m) => m.label) : []);
@@ -48,7 +49,7 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
     if (off.length && !confirmed) { setConfirmOff(off); return; }
     setSaving(true);
     try {
-      const slug = await saveClient({ id: client?.id, name: d.name.trim(), slug: d.slug || d.name, segment: d.segment.trim(), status: d.status, contract_type: d.contract_type, contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), modules: d.modules });
+      const slug = await saveClient({ id: client?.id, name: d.name.trim(), slug: d.slug || d.name, segment: d.segment.trim(), status: d.status, contract_type: d.contract_type, contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), modules: d.modules, logo_url: d.logo_url, cover_url: d.cover_url });
       toast.success(client ? "Cliente atualizado" : "Cliente cadastrado", { description: client ? undefined : "Ele já aparece em todos os ambientes ativos." });
       setConfirmOff(null);
       onSaved(slug);
@@ -83,7 +84,11 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
             </div>
             <div className="grid-2" style={{ gap: 12 }}>
               <Field label="Contato principal" value={d.contact_name} optional icon="user" onChange={(e) => setD({ ...d, contact_name: e.target.value })} />
-              <Field label="E-mail do contato" type="email" value={d.contact_email} optional error={err.email} onChange={(e) => setD({ ...d, contact_email: e.target.value })} />
+            <Field label="E-mail do contato" type="email" value={d.contact_email} optional error={err.email} onChange={(e) => setD({ ...d, contact_email: e.target.value })} />
+            </div>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <ImagePick label="Logo do cliente" value={d.logo_url} onChange={(logo_url) => setD({ ...d, logo_url })} folder={`brands/${client?.id ?? d.slug}/logo`} hint="Imagem de até 2 MB." />
+              <ImagePick label="Capa do perfil" value={d.cover_url} onChange={(cover_url) => setD({ ...d, cover_url })} folder={`brands/${client?.id ?? d.slug}/cover`} hint="Imagem horizontal de até 2 MB." wide />
             </div>
             <div className="e-stack" style={{ gap: 8 }}>
               <span className="e-label">Ambientes contratados</span>

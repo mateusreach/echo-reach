@@ -1,3 +1,5 @@
+import { RequestInbox } from "@/components/echo/request-inbox";
+import { HomeOperation } from "@/components/echo/home-operation";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { goToLogin } from "@/lib/login-redirect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,9 +127,7 @@ function HomeContent({ data }: { data: HomeData }) {
         </span>
       </section>
 
-      <section className={`home-envs n-${data.envs.length}`} aria-label="Ambientes">
-        {data.envs.map((e) => <EnvCard key={e.id} env={e} />)}
-      </section>
+      {!isClient && <><HomeOperation /><div style={{ marginTop: 16 }}><RequestInbox /></div></>}
 
       <div className="home-section-head">
         <h2 className="e-h3">Agora</h2>
@@ -233,7 +233,7 @@ function List({ items, empty }: { items: HomeItem[]; empty: ReactNode }) {
 
 function TeamNow({ data }: { data: HomeData }) {
   const t = data.team!;
-  const all = t.myTasks.length + t.waitingClient.length + t.coverage.length + t.requests.length;
+  const all = t.myTasks.length + t.waitingClient.length + t.coverage.length;
   if (!all)
     return (
       <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}>
@@ -253,10 +253,6 @@ function TeamNow({ data }: { data: HomeData }) {
       <Panel title="Cobertura em risco" icon="feed" count={t.coverage.length} tone="var(--danger)"
         foot={<Link to={"/workspace/controle" as never} className="e-link">Abrir controle de cobertura <Icon name="arrowRight" size="sm" /></Link>}>
         <List items={t.coverage} empty={<EmptyState kind="ok" compact title="Todas as frentes cobertas" text="Nenhum cliente sem post à vista." />} />
-      </Panel>
-      <Panel title="Solicitações novas" icon="message" count={t.requests.length} tone="var(--env-360)"
-        foot={<Link to={"/e360" as never} className="e-link">Abrir Espaço 360 <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.requests} empty={<EmptyState kind="ok" compact title="Nenhuma solicitação nova" text="Os clientes não abriram pedidos desde a última triagem." />} />
       </Panel>
     </div>
   );

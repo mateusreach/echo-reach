@@ -1,3 +1,4 @@
+import { AGENCY_WORKFLOW_TEMPLATES } from "./agency-workflow-templates";
 // ---------------------------------------------------------------------------
 // AGÊNCIA — Modelos e Configurações (página 08)
 //
@@ -114,6 +115,7 @@ function exec() {
   const i = (title: string, sector: string, days_before: number, like?: MaterialType): ExecItem => ({ title, sector, days_before, like_approval: !!like, material_type: like ?? null });
   demoExec = {
     templates: [
+      ...AGENCY_WORKFLOW_TEMPLATES.map((t, i) => ({ ...t, id: `workflow-${i}`, updated_at: now })),
       { id: "wt-feed", name: "Feed", kind: "content_cycle", updated_at: now, tasks: [i("Estratégia", "Planejamento", 1), i("Roteiros", "Conteúdo", 0, "roteiro"), i("Pré produção", "Estratégia", 0), i("Briefing", "Criação / Entrega", 0), i("Artes", "Criação / Entrega", 0, "carrossel"), i("Vídeos", "Criação / Entrega", 0, "video"), i("Legendas", "Criação / Entrega", 0, "texto")] },
       { id: "wt-stories", name: "Stories da semana", kind: "content_cycle", updated_at: now, tasks: [i("Pauta", "Planejamento", 2), i("Artes", "Criação / Entrega", 1, "stories")] },
       { id: "wt-camp", name: "Campanha de lançamento", kind: "campaign", updated_at: now, tasks: [i("Conceito", "Estratégia", 10), i("Key visual", "Criação / Entrega", 7, "peca"), i("Peças de mídia", "Criação / Entrega", 4, "peca"), i("Relatório", "Planejamento", 0)] },

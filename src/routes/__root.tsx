@@ -1,3 +1,4 @@
+import { OperationalNav } from "@/components/echo/operational-nav";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -132,6 +133,7 @@ function RootComponent() {
       <AppearanceSync />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <OperationalNav />
       <Toaster />
     </QueryClientProvider>
   );

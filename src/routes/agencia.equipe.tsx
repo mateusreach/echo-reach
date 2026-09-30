@@ -1,3 +1,4 @@
+import { ImagePick } from "@/components/echo/image-pick";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -153,7 +154,7 @@ type Tab = "perfil" | "trabalho" | "permissoes" | "historico";
 
 function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }: { person: TeamPerson | null; adminCount: number; isAdmin: boolean; canEdit: boolean; onClose: () => void; onSaved: () => void }) {
   const [tab, setTab] = useState<Tab>("perfil");
-  const [d, setD] = useState<{ name: string; jobTitle: string; palette: PathKey; leader: boolean; active: boolean; role: AppRole } | null>(null);
+  const [d, setD] = useState<{ avatarUrl: string | null; name: string; jobTitle: string; palette: PathKey; leader: boolean; active: boolean; role: AppRole } | null>(null);
   const [perms, setPerms] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
@@ -165,7 +166,7 @@ function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }
   useEffect(() => {
     if (!person) return;
     setTab("perfil");
-    setD({ name: person.name, jobTitle: person.jobTitle ?? "", palette: person.palette, leader: person.leader, active: person.active, role: person.role });
+    setD({ avatarUrl: person.avatarUrl, name: person.name, jobTitle: person.jobTitle ?? "", palette: person.palette, leader: person.leader, active: person.active, role: person.role });
     setPerms(null);
   }, [person?.id]);
   useEffect(() => { if (permsQ.data && perms === null) setPerms(permsQ.data); }, [permsQ.data, perms]);
@@ -180,7 +181,7 @@ function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }
     if (p.active && !d.active && !confirmOff) { setConfirmOff(true); return; }
     setSaving(true);
     try {
-      await savePerson({ id: p.id, memberId: p.memberId, name: d.name.trim(), jobTitle: d.jobTitle, palette: d.palette, leader: d.leader, active: d.active, role: d.role, permissions: perms ?? permsQ.data ?? [] }, p, adminCount);
+      await savePerson({ avatarUrl: d.avatarUrl, id: p.id, memberId: p.memberId, name: d.name.trim(), jobTitle: d.jobTitle, palette: d.palette, leader: d.leader, active: d.active, role: d.role, permissions: perms ?? permsQ.data ?? [] }, p, adminCount);
       toast.success("Alterações salvas", { description: d.name });
       setConfirmOff(false);
       onSaved();
@@ -197,7 +198,7 @@ function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }
       <Drawer open={!!person} onClose={onClose} eyebrow={p.jobTitle ?? "Equipe"} title={p.name}
         footer={canEdit ? <><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="check" loading={saving} onClick={save}>Salvar</Button></> : undefined}>
         <div className="person-hero">
-          <Avatar name={d.name || p.name} size="xl" gradient={personGradient(d.palette)} status={!d.active ? "off" : p.late ? "busy" : "on"} />
+          <Avatar src={d.avatarUrl} name={d.name || p.name} size="xl" gradient={personGradient(d.palette)} status={!d.active ? "off" : p.late ? "busy" : "on"} />
           <div style={{ minWidth: 0 }}>
             <div className="e-row wrap" style={{ gap: 6 }}>
               <Badge tone="glass">{ROLE_LABELS[d.role]}</Badge>
@@ -210,17 +211,19 @@ function PersonDrawer({ person, adminCount, isAdmin, canEdit, onClose, onSaved }
         <LineTabs<Tab> value={tab} onChange={setTab} items={[
           { value: "perfil", label: "Perfil" },
           { value: "trabalho", label: `Trabalho · ${p.open}` },
-          { value: "permissoes", label: "Permissões" },
+          { value: "permissoes", label: "Permissões", disabled: p.id.startsWith("member:") },
           { value: "historico", label: "Histórico" },
         ]} />
 
         {tab === "perfil" && (
           <div className="e-stack" style={{ gap: 14 }}>
+            <ImagePick label="Foto de perfil" value={d.avatarUrl} onChange={(avatarUrl) => setD({ ...d, avatarUrl })} disabled={!canEdit} round folder={`profiles/${p.id}`} hint="Imagem de até 2 MB." />
             <Field label="Nome" value={d.name} disabled={!canEdit} onChange={(e) => setD({ ...d, name: e.target.value })} />
             <Field label="Função" value={d.jobTitle} disabled={!canEdit} optional placeholder="Ex.: Diretora de Arte" onChange={(e) => setD({ ...d, jobTitle: e.target.value })} />
             <div className="e-field">
               <span className="e-field-label">Papel</span>
-              <Segmented<AppRole> label="Papel" value={d.role} onChange={(v) => isAdmin && !lastAdmin && setD({ ...d, role: v })} items={[{ value: "agency_member", label: "Colaborador" }, { value: "agency_admin", label: "Administrador" }]} />
+              {p.id.startsWith("member:") && <span className="e-help">Cadastro operacional. Envie um convite para ativar o acesso por e-mail.</span>}
+              <Segmented<AppRole> label="Papel" value={d.role} onChange={(v) => isAdmin && !p.id.startsWith("member:") && !lastAdmin && setD({ ...d, role: v })} items={[{ value: "agency_member", label: "Colaborador" }, { value: "agency_admin", label: "Administrador" }]} />
               {!isAdmin && <span className="e-help">Só administradores mudam o papel.</span>}
               {isAdmin && lastAdmin && <span className="e-help">Esta é a única pessoa administradora ativa. Promova outra pessoa antes de mudar este papel.</span>}
             </div>
@@ -295,7 +298,7 @@ function InviteDrawer({ open, isAdmin, onClose, onDone }: { open: boolean; isAdm
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) { setErr({ email: "Informe um e-mail válido." }); return; }
     setSaving(true);
     try {
-      const r = await invitePerson({ ...f, permissions: perms });
+      const r = await invitePerson({ ...f, name: f.name.trim(), email: f.email.trim().toLowerCase(), jobTitle: f.jobTitle.trim(), permissions: perms });
       if (r.linked) toast.success("Conta vinculada à equipe", { description: `${f.email} já tinha conta no Echo.` });
       else if (r.sent) toast.success("Convite enviado", { description: f.email });
       else toast.warning("Convite registrado, mas o e-mail não saiu", { description: r.warning ?? "Use “Reenviar” na lista de convites." });

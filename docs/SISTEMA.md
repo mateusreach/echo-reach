@@ -1,6 +1,6 @@
 # Echo 1.0 · leia primeiro
 
-Guia para qualquer pessoa ou IA (ChatGPT, Claude, Lovable) entender o sistema como está **publicado hoje (30/09/2026)**. A pasta local é igual ao que está no ar.
+Guia da estrutura do Echo. **A pasta local contém ajustes de 30/09/2026 ainda não publicados pelo Codex.** Consulte `docs/ajustes-2026-09-30.md` e `docs/CLAUDE-PUBLICAR-AJUSTES.md` antes de publicar; o estado local não confirma o estado do site ou do banco remoto.
 
 ## 1. O que é
 

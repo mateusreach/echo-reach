@@ -1,3 +1,4 @@
+import { MATERIAL_TYPES } from "@/lib/settings-data";
 // ---------------------------------------------------------------------------
 // Echo · Tarefa do Workspace em Drawer (abre sem sair da página)
 // ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
 }
 
 export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null; onClose: () => void; onChanged: () => void }) {
-  type Draft = { owner: string; due: string; note: string; time: string; location: string; urgency: string; highlighted: boolean; pinned: boolean; requiresReview: boolean; reviewChecklist: string; reviewText: string };
+  type Draft = { likeMaterial: string; title: string; sector: string; owner: string; due: string; note: string; time: string; location: string; urgency: string; highlighted: boolean; pinned: boolean; requiresReview: boolean; reviewChecklist: string; reviewText: string };
   const [d, setD] = useState<Draft | null>(null);
   const [more, setMore] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
@@ -44,7 +45,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   const t = task ?? last;
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
   const reviews = useQuery({ queryKey: ["task-reviews", t?.id, t?.status], queryFn: () => listTaskReviews(t!.id), enabled: !!t });
-  const draftOf = (x: OpsTask): Draft => ({ owner: x.owner ?? "", due: x.due ?? "", note: x.note ?? "", time: x.time ?? "", location: x.location ?? "", urgency: x.urgency ?? "", highlighted: !!x.highlighted, pinned: !!x.pinned, requiresReview: !!x.requiresReview, reviewChecklist: x.reviewChecklist ?? "", reviewText: x.reviewText ?? "" });
+  const draftOf = (x: OpsTask): Draft => ({ likeMaterial: x.likeMaterial ?? "", title: x.title, sector: x.sector ?? "", owner: x.owner ?? "", due: x.due ?? "", note: x.note ?? "", time: x.time ?? "", location: x.location ?? "", urgency: x.urgency ?? "", highlighted: !!x.highlighted, pinned: !!x.pinned, requiresReview: !!x.requiresReview, reviewChecklist: x.reviewChecklist ?? "", reviewText: x.reviewText ?? "" });
   useEffect(() => { if (task) { setD(draftOf(task)); setMore(!!(task.time || task.location || task.requiresReview)); setChecked([]); } }, [task?.id]);
   if (!t || !d) return <Drawer open={false} onClose={onClose} title="" />;
   const dirty = !!task && JSON.stringify(d) !== JSON.stringify(draftOf(task));
@@ -54,9 +55,9 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   const owners = [...new Set([...(people.data ?? []).map((p) => p.name), ...(t.owner ? [t.owner] : [])])];
   return (
     <Drawer open={!!task} onClose={onClose} eyebrow={`${t.brand.name}${t.frontName ? ` · ${t.frontName}` : ""}`} title={t.title}
-      footer={<><Button variant="ghost" onClick={onClose}>Fechar</Button><Button icon="check" loading={saving} disabled={!dirty} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={onClose}>Fechar</Button><Button icon="check" loading={saving} disabled={!dirty || !d.title.trim()} onClick={async () => {
         setSaving(true);
-        try { const p: TaskPatch = { owner: d.owner || null, due: d.due || null, note: d.note || null, time: d.time || null, location: d.location || null, urgency: d.urgency || null, highlighted: d.highlighted, pinned: d.pinned, requiresReview: d.requiresReview, reviewChecklist: d.reviewChecklist || null, reviewText: d.reviewText || null }; await patchTask(t.id, p); toast.success("Tarefa atualizada"); onChanged(); onClose(); }
+        try { const p: TaskPatch = { likeMaterial: d.likeMaterial || null, title: d.title.trim(), sector: d.sector.trim() || null, owner: d.owner || null, due: d.due || null, note: d.note || null, time: d.time || null, location: d.location || null, urgency: d.urgency || null, highlighted: d.highlighted, pinned: d.pinned, requiresReview: d.requiresReview, reviewChecklist: d.reviewChecklist || null, reviewText: d.reviewText || null }; await patchTask(t.id, p); toast.success("Tarefa atualizada"); onChanged(); onClose(); }
         catch { toast.error("Não foi possível salvar."); } finally { setSaving(false); }
       }}>Salvar</Button></>}>
       <div className="drawer-actions">
@@ -68,11 +69,15 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       <ol className="flow-steps" aria-label="Etapas">
         {WORK_STATUSES.map((s, i) => <li key={s} className={i < idx ? "done" : i === idx ? "now" : ""} title={s}><i />{i === idx && <span>{s}</span>}</li>)}
       </ol>
+      <Field label="Nome da etapa" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
+      <Field label="Setor" value={d.sector} onChange={(e) => setD({ ...d, sector: e.target.value })} />
       <div className="grid-2" style={{ gap: 12 }}>
         <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD({ ...d, owner: v })} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
         <Field label="Prazo" type="date" value={d.due} onChange={(e) => setD({ ...d, due: e.target.value })} />
       </div>
       {t.sector && <span className="e-caption"><Icon name="grid" size="sm" /> Setor: {t.sector}</span>}
+      <Switch label="Preparar material para aprovação no Like" checked={!!d.likeMaterial} onChange={(v) => setD({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview })} />
+      {!!d.likeMaterial && <Select label="Tipo de material" value={d.likeMaterial} onChange={(v) => setD({ ...d, likeMaterial: v })} options={MATERIAL_TYPES.map((m) => ({ value: m.value, label: m.label }))} />}
       <TextArea label="Observações" optional rows={3} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
       <button type="button" className="plan-toggle" aria-expanded={more} onClick={() => setMore(!more)} style={{ justifySelf: "start" }}><Icon name={more ? "chevUp" : "chevDown"} size="sm" /> Mais detalhes</button>
       {more && <div className="e-stack" style={{ gap: 12 }}>
@@ -95,8 +100,8 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       </div>}
       {t.likeMaterial && <div className="like-send">
         <Icon name="heart" />
-        <span className="e-grow"><b>Material para aprovação</b><span className="e-caption" style={{ display: "block" }}>{canSendLike ? "Passou pela avaliação interna: pode seguir para o cliente." : "Fica disponível depois da avaliação interna."}</span></span>
-        {canSendLike ? <Link to={`/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Enviar para aprovação</Link> : <Tooltip text="Disponível depois da avaliação interna"><span><Button size="sm" icon="send" disabled>Enviar para aprovação</Button></span></Tooltip>}
+        <span className="e-grow"><b>Material para aprovação</b><span className="e-caption" style={{ display: "block" }}>{canSendLike ? "Prepare os arquivos no Like. O envio ao cliente depende da avaliação interna." : "Fica disponível depois da avaliação interna."}</span></span>
+        {canSendLike ? <Link to={`/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Preparar no Like</Link> : <Tooltip text="Disponível depois da avaliação interna"><span><Button size="sm" icon="send" disabled>Enviar para aprovação</Button></span></Tooltip>}
       </div>}
       {(reviews.data ?? []).length > 0 && <div className="e-stack" style={{ gap: 6 }}>
         <span className="e-label">Histórico de avaliações</span>

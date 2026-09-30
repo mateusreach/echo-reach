@@ -52,7 +52,7 @@ function Reviews() {
               <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><span className="e-caption">{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""} · no Like: aguardando decisão</span></span>
               <Badge tone={daysSince(t.since) >= 2 ? "late" : "review"}>há {daysSince(t.since)} {daysSince(t.since) === 1 ? "dia" : "dias"}</Badge>
               <span className="e-row" style={{ gap: 4 }} onClick={(e) => e.stopPropagation()}>
-                <Button size="sm" variant={t.remindedAt ? "ghost" : "secondary"} icon={t.remindedAt ? "check" : "bell"} disabled={!!t.remindedAt} onClick={async () => { await remindClient(t); toast.success("Lembrete enviado", { description: t.brand.name }); refresh(); }}>{t.remindedAt ? "Lembrado" : "Lembrar cliente"}</Button>
+                <Button size="sm" variant={t.remindedAt ? "ghost" : "secondary"} icon={t.remindedAt ? "check" : "bell"} disabled={!!t.remindedAt} onClick={async () => { try { await remindClient(t); toast.success("Notificação registrada no Like", { description: t.brand.name }); refresh(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível lembrar o cliente."); } }}>{t.remindedAt ? "Lembrado" : "Lembrar cliente"}</Button>
                 {session?.isAdmin && <Button size="sm" variant="ghost" icon="more" aria-label="Registrar aprovação por outro canal" title="Registrar aprovação por outro canal" onClick={() => setOutside(t)} />}
               </span>
             </div>

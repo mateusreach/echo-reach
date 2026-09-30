@@ -115,14 +115,17 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
 
   if (access.isAgency) {
     const [tasksRes, externalRes, fronts, reqRes, brandsRes, openTasks] = await Promise.all([
-      supabase.from("workspace_tasks").select("id,title,due_date,status,brands(name,slug)").eq("owner_id", access.userId!).neq("status", "Concluído").order("due_date", { ascending: true, nullsFirst: false }).limit(40),
+      Promise.all([
+        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug)").eq("owner_id", access.userId!).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
+        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug)").is("owner_id", null).eq("owner_name", name).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
+      ]).then(([assigned, legacy]) => { if (assigned.error) throw assigned.error; if (legacy.error) throw legacy.error; return { data: [...(assigned.data ?? []), ...(legacy.data ?? [])].sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "")) }; }),
       supabase.from("workspace_tasks").select("id,title,due_date,status,updated_at,brands(name,slug)").eq("status", "Avaliação externa").order("updated_at", { ascending: true }).limit(20),
       listFrontsWithRisk().catch(() => []),
       supabase.from("solicitacoes").select("id,title,due_date,status,created_at,brands(name,slug)").eq("status", "nova").order("created_at", { ascending: false }).limit(6),
       supabase.from("brands").select("id,modules,status"),
       count("workspace_tasks", (q) => q.neq("status", "Concluído")),
     ]);
-    const tasks = (tasksRes.data ?? []) as any[];
+    const tasks = ((tasksRes.data ?? []) as any[]).filter((t) => t.owner_id === access.userId || (!t.owner_id && t.owner_name === name));
     const dueNow = tasks.filter((t) => t.due_date && t.due_date <= todayISO);
     const brands = (brandsRes.data ?? []) as any[];
     const lateAll = await count("workspace_tasks", (q) => q.neq("status", "Concluído").lt("due_date", todayISO));
@@ -159,7 +162,7 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
         })),
         requests: ((reqRes.data ?? []) as any[]).map((r) => ({
           id: r.id, title: r.title, client: r.brands?.name, meta: `${r.brands?.name ?? ""} · ${relDay(r.created_at?.slice(0, 10))}`, due: r.due_date, tone: tone(r.due_date),
-          badge: { label: "Nova", tone: "todo" as const }, href: r.brands?.slug ? `/e360/${r.brands.slug}?tab=Solicitações` : "/e360",
+          badge: { label: "Nova", tone: "todo" as const }, href: r.brands?.slug ? `/workspace/cliente/${r.brands.slug}` : "/workspace/demandas",
         })),
       },
     };
@@ -170,11 +173,14 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
   const brand = mine.find((b) => brandModules(b).espaco360) ?? mine[0];
   if (!brand) return "unauthenticated";
   const has360 = brandModules(brand).espaco360;
-  const [eventsRes, reqRes, initRes] = await Promise.all([
+  const [eventsRes, reqRes, initRes, pendingRes] = await Promise.all([
     supabase.from("espaco360_calendar_events").select("id,title,event_date,start_time,event_type").eq("brand_id", brand.id).gte("event_date", todayISO).order("event_date").limit(5),
     supabase.from("solicitacoes").select("id,title,status,due_date").eq("brand_id", brand.id).not("status", "in", "(concluida,cancelada)").order("created_at", { ascending: false }).limit(5),
     supabase.from("espaco360_initiatives").select("status").eq("brand_id", brand.id),
+    supabase.from("like_items").select("id,title,due_at").eq("brand_id", brand.id).in("status", ["aguardando", "em_revisao", "nova_versao"]).eq("is_example", false),
   ]);
+  for (const result of [eventsRes, reqRes, initRes, pendingRes]) if (result.error) throw result.error;
+  const pending = (pendingRes.data ?? []).map((i) => ({ id: i.id, title: i.title, due: i.due_at?.slice(0, 10), meta: "Material aguardando sua avaliação", href: `/like/${brand.slug}/m/${i.id}` }));
   const prog = strategyProgress((initRes.data ?? []) as { status: string }[]);
   const REQ: Record<string, HomeItem["badge"]> = {
     nova: { label: "Nova", tone: "todo" }, em_analise: { label: "Em análise", tone: "review" }, aprovada: { label: "Aprovada", tone: "approved" },
@@ -190,13 +196,13 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
     isAdmin: false,
     person: { name, firstName: first(name) },
     envs: [
-      { id: "like", available: true, count: 0, label: "materiais para decidir", href: "/like" },
+      { id: "like", available: true, count: pending.length, label: "materiais para decidir", href: "/like" },
       { id: "e360", available: has360, reason: "Espaço 360 não contratado", count: (reqRes.data ?? []).length, label: "solicitações em andamento", href: `/e360/${brand.slug}` },
       { id: "brand", available: brandModules(brand).biblioteca, reason: "Biblioteca não contratada", count: prog.total, label: "estratégias no plano", href: `/b/${brand.slug}/biblioteca` },
     ],
     client: {
       brand: { name: brand.name, slug: brand.slug, logoUrl: brand.logo_url, segment: brand.segment },
-      toDecide: [],
+      toDecide: pending,
       upcoming,
       requests: ((reqRes.data ?? []) as any[]).map((r) => ({
         id: r.id, title: r.title, meta: r.due_date ? `Prazo ${relDay(r.due_date)}` : "Sem prazo", badge: REQ[r.status] ?? { label: r.status, tone: "todo" as const },

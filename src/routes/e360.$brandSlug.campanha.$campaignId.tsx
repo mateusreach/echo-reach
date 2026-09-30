@@ -38,7 +38,7 @@ function CampaignPage() {
   if (q.isError) return shell(<LoadFailed what="a campanha" onRetry={() => q.refetch()} />);
   if (!d) return shell(<div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Campanha não encontrada" actions={<Link to="/e360/$brandSlug" params={{ brandSlug }} search={{ tab: "campanhas", filtro: undefined }} className="e-btn secondary">Ver campanhas</Link>} /></div>);
   const { campaign: c, space: s, likeMaterials } = d;
-  const canEdit = s.canEdit && s.isTeam;
+  const canEdit = s.canEdit;
   const idx = CAMPAIGN_STAGES.findIndex((x) => x.key === c.stage);
   const tasks = s.tasks.filter((t) => t.campaign_id === c.id);
   const required = tasks.filter((t) => t.is_required);

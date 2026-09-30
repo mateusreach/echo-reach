@@ -1,9 +1,13 @@
+import { useEffect, useState } from "react";
+import { Field } from "@/components/echo/controls";
+import { ImagePick } from "@/components/echo/image-pick";
+import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { EchoLayout } from "@/components/echo/layout";
 import { useAccess } from "@/components/echo/session";
-import { Avatar, Badge, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
+import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Icon } from "@/components/echo/icon";
 import { PERMISSION_ACTIONS, PERMISSION_MODULES, CLIENT_PERMISSION_MODULES, ROLE_LABELS, modulePermissionKey } from "@/lib/agency-data";
 
@@ -22,7 +26,7 @@ const ACTION_HELP: Record<string, string> = {
   aprovar: "Aprovar materiais ou pedir ajustes no Like.",
 };
 
-type Profile = { display_name: string | null; email: string | null; job_title: string | null };
+type Profile = { avatar_url?: string | null; display_name: string | null; email: string | null; job_title: string | null };
 type Link_ = { name: string; slug: string; logo_url: string | null; is_admin: boolean; permissions: string[] };
 
 async function loadMine(userId: string | undefined, demo: boolean, role: "team" | "client") {
@@ -32,7 +36,7 @@ async function loadMine(userId: string | undefined, demo: boolean, role: "team" 
       : { profile: { display_name: "Carla Mendes", email: "carla@finafragrancia.com.br", job_title: "Marketing" }, roles: ["client"], links: [{ name: "Fina Fragrância", slug: "fina-fragrancia", logo_url: null, is_admin: true, permissions: ["espaco360.visualizar", "espaco360.criar", "like.visualizar", "like.comentar", "like.aprovar", "plano.visualizar"] }] };
   }
   const [p, r, m] = await Promise.all([
-    supabase.from("profiles").select("display_name, email, job_title").eq("id", userId).maybeSingle(),
+    supabase.from("profiles").select("display_name, email, job_title, avatar_url").eq("id", userId).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", userId),
     supabase.from("brand_members").select("is_admin, permissions, brands(name, slug, logo_url)").eq("user_id", userId),
   ]);
@@ -45,6 +49,9 @@ async function loadMine(userId: string | undefined, demo: boolean, role: "team" 
 
 function MyAccess() {
   const { session, can, isLoading } = useAccess();
+  const qc = useQueryClient();
+  const [profileDraft, setProfileDraft] = useState({ name: "", job: "" });
+  const [saving, setSaving] = useState(false);
   const q = useQuery({
     queryKey: ["echo-my-access", session?.userId, session?.mode, session?.role],
     enabled: !!session,
@@ -53,6 +60,7 @@ function MyAccess() {
   const d = q.data;
   const isTeam = session?.role === "team";
   const modules = isTeam ? PERMISSION_MODULES : CLIENT_PERMISSION_MODULES;
+  useEffect(() => { if (d) setProfileDraft({ name: d.profile.display_name ?? "", job: d.profile.job_title ?? "" }); }, [d?.profile.display_name, d?.profile.job_title]);
   const clientPerms = new Set(d?.links.flatMap((l) => (l.is_admin ? modules.flatMap((m) => m.actions.map((a) => modulePermissionKey(m.key, a))) : l.permissions)) ?? []);
   const has = (k: string) => (isTeam ? can(k) : clientPerms.has(k));
 
@@ -66,13 +74,31 @@ function MyAccess() {
         <div className="access-grid">
           <section className="e-glass access-card">
             <div className="e-row" style={{ gap: 14 }}>
-              <Avatar name={d.profile.display_name || d.profile.email || "?"} size="xl" />
+              <Avatar src={d.profile.avatar_url} name={d.profile.display_name || d.profile.email || "?"} size="xl" />
               <div style={{ minWidth: 0 }}>
                 <h2 className="e-h3" style={{ margin: 0 }}>{d.profile.display_name || "Sem nome"}</h2>
                 <div className="e-small e-ellipsis">{d.profile.email}</div>
                 {d.profile.job_title && <div className="e-caption">{d.profile.job_title}</div>}
               </div>
             </div>
+            <ImagePick label="Sua foto" value={d.profile.avatar_url ?? null} folder={`profiles/${session?.userId ?? "demo"}`} round hint="Imagem de até 2 MB." onChange={async (avatar_url) => {
+              if (!session?.userId) { toast("Foto disponível no perfil conectado."); return; }
+              const { error } = await supabase.from("profiles").update({ avatar_url }).eq("id", session.userId);
+              if (error) toast.error("Não foi possível salvar sua foto."); else { await q.refetch(); toast.success("Foto atualizada"); }
+            }} />
+            <Field label="Seu nome" value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} />
+            <Field label="Cargo" optional value={profileDraft.job} onChange={(e) => setProfileDraft({ ...profileDraft, job: e.target.value })} />
+            <Button loading={saving} disabled={!profileDraft.name.trim() || !session?.userId} onClick={async () => {
+              if (!session?.userId) return;
+              setSaving(true);
+              try {
+                const { error } = await supabase.from("profiles").update({ display_name: profileDraft.name.trim(), job_title: profileDraft.job.trim() || null }).eq("id", session.userId);
+                if (error) throw error;
+                await q.refetch();
+                for (const key of ["echo-session", "echo-home", "people-pickable", "ops-me", "ops-tasks", "team"]) void qc.invalidateQueries({ queryKey: [key] });
+                toast.success("Perfil atualizado");
+              } catch { toast.error("Não foi possível salvar seu perfil."); } finally { setSaving(false); }
+            }}>Salvar perfil</Button>
             <div className="e-row wrap" style={{ gap: 6 }}>
               {d.roles.map((r) => <Badge key={r} tone="glass" icon={r === "client" ? "user" : "users"}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS] ?? r}</Badge>)}
               {session?.isAdmin && <Badge tone="grad" icon="sparkle">Administração completa</Badge>}

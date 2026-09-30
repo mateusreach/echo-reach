@@ -169,7 +169,7 @@ export function MemberCard({ person: p, max, onOpen }: { person: import("@/lib/t
   const body = (
     <>
       <div className="member-top">
-        <Avatar name={p.name} size="lg" gradient={personGradient(p.palette)} status={status} />
+        <Avatar src={p.avatarUrl} name={p.name} size="lg" gradient={personGradient(p.palette)} status={status} />
         <div style={{ minWidth: 0 }}>
           <div className="e-row" style={{ gap: 6 }}>
             <b className="e-ellipsis member-name">{p.name}</b>

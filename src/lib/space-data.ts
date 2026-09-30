@@ -148,8 +148,9 @@ export async function loadSpace(slug: string): Promise<Space | null> {
   const [obj, ini, camp, tasks, sol, del, meet, mtt, notes, mon, ch, like] = await Promise.all([
     q("objectives", "order_index"), q("espaco360_initiatives", "order_index"), q("espaco360_campaigns"), q("espaco360_tasks"), q("solicitacoes"), q("deliveries"),
     q("espaco360_meetings", "meeting_date"), q("espaco360_meeting_tasks"), q("espaco360_notes"), q("espaco360_monthly_tracking", "month_ref"), q("espaco360_channels", "order_index"),
-    db.from("workspace_tasks").select("id", { count: "exact", head: true }).eq("brand_id", b.id).eq("status", "Avaliação externa"),
+    db.from("like_items").select("id", { count: "exact", head: true }).eq("brand_id", b.id).in("status", ["aguardando", "em_revisao", "nova_versao"]).eq("is_example", false),
   ]);
+  for (const result of [obj, ini, camp, tasks, sol, del, meet, mtt, notes, mon, ch, like]) if (result.error) throw result.error;
   const mTasks = (mtt.data ?? []) as any[];
   return {
     brand: { id: b.id, name: b.name, slug: b.slug, logoUrl: b.logo_url ?? null, coverUrl: b.cover_url ?? null, primary: b.primary_color ?? null, accent: b.accent_color ?? null },
@@ -175,6 +176,7 @@ export async function saveInitiativeS(slug: string, brandId: string, id: string 
 }
 
 export async function createCampaignS(slug: string, brandId: string, input: { title: string; initiative_id: string | null; start_date: string | null; end_date: string | null; description: string | null }) {
+  if (input.start_date && input.end_date && input.end_date < input.start_date) throw new Error("O fim da campanha deve ser posterior ao início.");
   if (isDemoMode()) { demoPlanStore(slug).campaigns.push({ id: uid("cp"), status: "planejada", stage: "planejamento", responsible: null, objective_id: null, ...input }); return; }
   await createCampaign({ brand_id: brandId, stage: "planejamento", status: "planejada", ...input } as never);
 }
@@ -207,7 +209,8 @@ export async function createRequest(slug: string, brandId: string, input: Omit<S
     if (!draft) d.tasks.push({ id, title: input.title, description: input.description, status: "a_fazer", owner_scope: "agencia", priority: input.priority, due_date: input.due_date, campaign_id: input.campaign_id, initiative_id: input.initiative_id, is_required: false, created_at: now() });
     return id;
   }
-  const { draft: _d, attachments: _a, ...row } = input;
+  const { draft: _d, attachments, ...row } = input;
+  if (attachments?.length) row.description = [row.description, "Links e anexos:", ...attachments].filter(Boolean).join("\n");
   const r = await createSolicitacao({ brand_id: brandId, ...row, status } as never);
   return (r as any).id as string;
 }
@@ -443,3 +446,21 @@ export function demoRemoveEvent(slug: string, likeItemId: string) {
   eventStore.set(slug, (eventStore.get(slug) ?? []).filter((x) => (x as AgendaItem & { likeItemId?: string }).likeItemId !== likeItemId));
 }
 export function demoEventsFor(slug: string, likeItemId: string) { return (eventStore.get(slug) ?? []).filter((x) => (x as AgendaItem & { likeItemId?: string }).likeItemId === likeItemId); }
+
+const demoDispatches = new Map<string, string>();
+/** Encaminha a origem uma única vez para a camada de demandas do Workspace. */
+export async function dispatchSpaceWork(input: { brand: { id: string; slug: string }; id: string; type: "tarefa" | "tarefa_reuniao"; title: string; description?: string | null; due?: string | null }) {
+  if (isDemoMode()) {
+    const key = `${input.brand.slug}:${input.type}:${input.id}`;
+    const existing = demoDispatches.get(key);
+    if (existing) return { workOrderId: existing, created: false };
+    const { loadClientOps, createOrder } = await import("./client-ops-data");
+    const client = await loadClientOps(input.brand.slug);
+    if (!client) throw new Error("Operação do cliente indisponível.");
+    const order = await createOrder(client, { title: input.title, due: input.due ?? null, kind: input.type === "tarefa_reuniao" ? "meeting_action" : "brand_request" });
+    demoDispatches.set(key, order.id);
+    return { workOrderId: order.id, created: true };
+  }
+  const { dispatchBrandItemToWorkOrder } = await import("./work-orders");
+  return dispatchBrandItemToWorkOrder({ brandId: input.brand.id, sourceModule: "espaco360", sourceType: input.type, sourceId: input.id, title: input.title, description: input.description, requestedDueDate: input.due, kind: input.type === "tarefa_reuniao" ? "meeting_action" : "brand_request", sourceUrl: `/e360/${input.brand.slug}?tab=${input.type === "tarefa" ? "tarefas" : "reunioes"}` });
+}

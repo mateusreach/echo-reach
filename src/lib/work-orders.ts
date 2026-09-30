@@ -54,12 +54,16 @@ export function workOrderProgress(tasks: Pick<WorkTask, "status">[]) {
 // ----- leituras -------------------------------------------------------------
 
 export async function listWorkOrders(filter: { brandId?: string; frontId?: string } = {}): Promise<WorkOrder[]> {
-  let q = supabase.from("workspace_work_orders").select("*");
-  if (filter.brandId) q = q.eq("brand_id", filter.brandId);
-  if (filter.frontId) q = q.eq("front_id", filter.frontId);
-  const { data, error } = await q.order("period_start", { ascending: false }).order("created_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  const rows: WorkOrder[] = [];
+  for (let offset = 0; ; offset += 500) {
+    let q = supabase.from("workspace_work_orders").select("*");
+    if (filter.brandId) q = q.eq("brand_id", filter.brandId);
+    if (filter.frontId) q = q.eq("front_id", filter.frontId);
+    const { data, error } = await q.order("period_start", { ascending: false }).order("created_at", { ascending: false }).order("id").range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < 500) return rows;
+  }
 }
 
 export async function getWorkOrder(id: string): Promise<WorkOrder | null> {
@@ -201,18 +205,23 @@ export async function applyTemplateToWorkOrder(
       brand_id: target.brandId,
       front_id: target.frontId ?? null,
       work_order_id: target.workOrderId,
+      source_template_id: template.id,
+      template_position: i,
       title: item.title,
       sector: item.sector ?? null,
       owner_name: ownerName,
       owner_id: cfg?.owner_id ?? member?.user_id ?? null,
       due_date: taskDueDate(target.dueDate ?? null, cfg?.days_before ?? item.days_before ?? null),
       status: "Parada",
+      requires_review: !!item.requires_review,
+      like_approval: !!item.like_approval,
+      material_type: item.like_approval ? item.material_type ?? "post" : null,
       priority: i + 1,
     };
   });
-  const { error } = await supabase.from("workspace_tasks").insert(rows);
+  const { data, error } = await supabase.from("workspace_tasks").upsert(rows, { onConflict: "work_order_id,source_template_id,template_position", ignoreDuplicates: true }).select("id");
   if (error) throw error;
-  return rows.length;
+  return data?.length ?? 0;
 }
 
 /** Prazo da etapa: prazo da entrega menos a antecedência prevista no modelo. */

@@ -1,3 +1,4 @@
+import { DispatchSpaceWork } from "@/components/echo/dispatch-space-work";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -52,7 +53,7 @@ function SpaceCenter() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["space", brandSlug], queryFn: () => loadSpace(brandSlug), enabled: ready });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["space", brandSlug] });
+  const refresh = () => { for (const key of ["space", "request-inbox", "work-orders", "client-ops", "echo-home", "plan"]) void qc.invalidateQueries({ queryKey: [key] }); };
   const raw = LEGACY[search.tab ?? ""] ?? search.tab;
   const tab: Tab = TABS.some((t) => t.value === raw) ? (raw as Tab) : "visao";
   const go = (t: Tab, filtro?: string) => navigate({ to: "/e360/$brandSlug", params: { brandSlug }, search: { tab: t, filtro }, replace: true });
@@ -145,6 +146,7 @@ function CampaignRow({ c, slug }: { c: Space["campaigns"][number]; slug: string 
 // ----- Estratégias --------------------------------------------------------------------
 
 function Strategies({ s, onChanged }: { s: Space; onChanged: () => void }) {
+  const [saving, setSaving] = useState(false);
   const [obj, setObj] = useState("");
   const [edit, setEdit] = useState<{ id: string | null; title: string; description: string; priority: string; status: string; objective_id: string } | null>(null);
   const list = s.initiatives.filter((i) => !obj || i.objective_id === obj);
@@ -152,7 +154,7 @@ function Strategies({ s, onChanged }: { s: Space; onChanged: () => void }) {
     <div className="stack">
       <div className="e-row between wrap" style={{ gap: 8 }}>
         <div style={{ width: 280 }}><Select value={obj} onChange={setObj} options={[{ value: "", label: "Todos os objetivos" }, ...s.objectives.map((o) => ({ value: o.id, label: o.title }))]} icon="target" /></div>
-        {s.canEdit && s.isTeam && <Button icon="plus" onClick={() => setEdit({ id: null, title: "", description: "", priority: "curto_prazo", status: "em_andamento", objective_id: obj })}>Nova estratégia</Button>}
+        {s.canEdit && <Button icon="plus" onClick={() => setEdit({ id: null, title: "", description: "", priority: "curto_prazo", status: "em_andamento", objective_id: obj })}>Nova estratégia</Button>}
       </div>
       {list.map((i) => {
         const tasks = s.tasks.filter((t) => t.initiative_id === i.id && t.is_required);
@@ -165,13 +167,13 @@ function Strategies({ s, onChanged }: { s: Space; onChanged: () => void }) {
               {i.description && <p className="e-small" style={{ margin: "4px 0 0" }}>{i.description}</p>}
               <span className="e-caption">{s.objectives.find((o) => o.id === i.objective_id)?.title ?? "Sem objetivo"} · {tasks.length} tarefas obrigatórias · {s.campaigns.filter((c) => c.initiative_id === i.id).length} campanhas</span>
             </div>
-            {s.canEdit && s.isTeam && <Button size="sm" variant="ghost" icon="edit" aria-label={`Editar ${i.title}`} onClick={() => setEdit({ id: i.id, title: i.title, description: i.description ?? "", priority: i.priority, status: i.status, objective_id: i.objective_id ?? "" })} />}
+            {s.canEdit && <Button size="sm" variant="ghost" icon="edit" aria-label={`Editar ${i.title}`} onClick={() => setEdit({ id: i.id, title: i.title, description: i.description ?? "", priority: i.priority, status: i.status, objective_id: i.objective_id ?? "" })} />}
           </article>
         );
       })}
       {list.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-xl)" }}><EmptyState compact icon="compass" title="Nenhuma estratégia" /></div>}
-      <Modal open={!!edit} onClose={() => setEdit(null)} icon="compass" title={edit?.id ? "Editar estratégia" : "Nova estratégia"}
-        footer={<><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button disabled={!edit?.title.trim()} onClick={async () => { if (!edit) return; await saveInitiativeS(s.brand.slug, s.brand.id, edit.id, { title: edit.title.trim(), description: edit.description || null, priority: edit.priority, status: edit.status, objective_id: edit.objective_id || null }); toast.success("Estratégia salva"); setEdit(null); onChanged(); }}>Salvar</Button></>}>
+      <Modal open={!!edit} onClose={() => !saving && setEdit(null)} icon="compass" title={edit?.id ? "Editar estratégia" : "Nova estratégia"}
+        footer={<><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button loading={saving} disabled={!edit?.title.trim() || saving} onClick={async () => { if (!edit || saving) return; setSaving(true); try { await saveInitiativeS(s.brand.slug, s.brand.id, edit.id, { title: edit.title.trim(), description: edit.description || null, priority: edit.priority, status: edit.status, objective_id: edit.objective_id || null }); toast.success("Estratégia salva"); setEdit(null); onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar. Tente novamente."); } finally { setSaving(false); } }}>Salvar</Button></>}>
         {edit && <div className="e-stack" style={{ gap: 10 }}>
           <Field label="Estratégia" autoFocus value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
           <TextArea label="Descrição" optional rows={2} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
@@ -189,10 +191,11 @@ function Strategies({ s, onChanged }: { s: Space; onChanged: () => void }) {
 // ----- Campanhas ------------------------------------------------------------------------
 
 function Campaigns({ s, onChanged }: { s: Space; onChanged: () => void }) {
+  const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState<{ title: string; initiative_id: string; start_date: string; end_date: string; description: string } | null>(null);
   return (
     <div className="stack">
-      {s.canEdit && s.isTeam && <div><Button icon="plus" onClick={() => setEdit({ title: "", initiative_id: "", start_date: "", end_date: "", description: "" })}>Nova campanha</Button></div>}
+      {s.canEdit && <div><Button icon="plus" onClick={() => setEdit({ title: "", initiative_id: "", start_date: "", end_date: "", description: "" })}>Nova campanha</Button></div>}
       <div className="camp-grid">
         {s.campaigns.map((c) => {
           const idx = CAMPAIGN_STAGES.findIndex((x) => x.key === c.stage);
@@ -208,8 +211,8 @@ function Campaigns({ s, onChanged }: { s: Space; onChanged: () => void }) {
         })}
       </div>
       {s.campaigns.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-xl)" }}><EmptyState compact icon="megaphone" title="Nenhuma campanha" /></div>}
-      <Modal open={!!edit} onClose={() => setEdit(null)} icon="megaphone" title="Nova campanha"
-        footer={<><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button disabled={!edit?.title.trim()} onClick={async () => { if (!edit) return; await createCampaignS(s.brand.slug, s.brand.id, { title: edit.title.trim(), initiative_id: edit.initiative_id || null, start_date: edit.start_date || null, end_date: edit.end_date || null, description: edit.description || null }); toast.success("Campanha criada", { description: "Começa em Planejamento." }); setEdit(null); onChanged(); }}>Criar</Button></>}>
+      <Modal open={!!edit} onClose={() => !saving && setEdit(null)} icon="megaphone" title="Nova campanha"
+        footer={<><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button loading={saving} disabled={!edit?.title.trim() || saving} onClick={async () => { if (!edit || saving) return; setSaving(true); try { await createCampaignS(s.brand.slug, s.brand.id, { title: edit.title.trim(), initiative_id: edit.initiative_id || null, start_date: edit.start_date || null, end_date: edit.end_date || null, description: edit.description || null }); toast.success("Campanha criada", { description: "Começa em Planejamento." }); setEdit(null); onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar. Tente novamente."); } finally { setSaving(false); } }}>Criar</Button></>}>
         {edit && <div className="e-stack" style={{ gap: 10 }}>
           <Field label="Campanha" autoFocus value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
           <Select label="Estratégia" value={edit.initiative_id} placeholder="Nenhuma" onChange={(v) => setEdit({ ...edit, initiative_id: v })} options={[{ value: "", label: "Nenhuma" }, ...s.initiatives.map((i) => ({ value: i.id, label: i.title }))]} />
@@ -260,7 +263,7 @@ function Tasks({ s, filtro, onChanged }: { s: Space; filtro?: string; onChanged:
                 </span>
                 <span className={`team-due tnum${late ? " late" : ""}`}>{ddmm(t.due_date)}</span>
                 {NEXT[t.status] && canAdvance(t) && <Button size="sm" variant="secondary" onClick={async () => { await saveTaskS(s.brand.slug, s.brand.id, t.id, { status: NEXT[t.status] }); toast.success(NEXT[t.status] === "concluida" ? "Tarefa concluída" : "Tarefa em andamento", { description: NEXT[t.status] === "concluida" ? "Registrada nas entregas." : undefined }); onChanged(); }}>{t.status === "a_fazer" ? "Começar" : "Concluir"}</Button>}
-                {s.isTeam && s.canEdit && t.status !== "concluida" && <Button size="sm" variant="ghost" onClick={() => toast.success("Enviada para execução", { description: "A tarefa entra na triagem do Workspace." })}>🚀</Button>}
+                {s.isTeam && s.canEdit && t.status !== "concluida" && <DispatchSpaceWork brand={s.brand} id={t.id} type="tarefa" title={t.title} description={t.description} due={t.due_date} />}
               </div>
             );
           })}
@@ -293,13 +296,14 @@ function NewTask({ open, s, onClose, onDone }: { open: boolean; s: Space; onClos
 // ----- Solicitações ---------------------------------------------------------------------
 
 function Requests({ s, onChanged }: { s: Space; onChanged: () => void }) {
+  const navigate = useNavigate();
   const [composing, setComposing] = useState(false);
   const deliveryOf = (r: SRequest) => s.deliveries.find((d) => d.task_id && d.task_id === r.task_id);
   const taskOf = (r: SRequest) => s.tasks.find((t) => t.id === r.task_id);
   return (
     <div className="stack">
       <div className="e-row between wrap" style={{ gap: 8 }}>
-        <p className="e-small" style={{ margin: 0 }}>Cada solicitação vira uma tarefa e, quando concluída, uma entrega.</p>
+        <p className="e-small" style={{ margin: 0 }}>Cada solicitação enviada entra como demanda no Workspace. A equipe define suas etapas e encaminha o material pronto para avaliação no Like.</p>
         <Button icon="send" onClick={() => setComposing(true)}>{s.isTeam ? "Nova solicitação" : "Enviar para a Reach"}</Button>
       </div>
       {s.requests.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-xl)" }}><EmptyState compact icon="inbox" title="Nenhuma solicitação" text="Peça conteúdos, ajustes ou novas ideias por aqui." /></div>}
@@ -315,7 +319,7 @@ function Requests({ s, onChanged }: { s: Space; onChanged: () => void }) {
                 {r.status === "rascunho" && <Button size="sm" icon="send" onClick={async () => { await sendDraft(s.brand.slug, r.id); toast.success("Solicitação enviada"); onChanged(); }}>Enviar</Button>}
                 {s.isTeam && s.canEdit && r.status !== "rascunho" && <Menu align="right" trigger={({ toggle }) => <Button size="sm" variant="secondary" onClick={toggle}>Triagem</Button>} items={[
                   { label: "Aprovar", icon: "check", onSelect: async () => { await setRequestStatus(s.brand.slug, r.id, "aprovada"); onChanged(); } },
-                  { label: "Pôr em execução", icon: "zap", onSelect: async () => { await setRequestStatus(s.brand.slug, r.id, "em_execucao"); onChanged(); } },
+                  { label: "Delegar no Workspace", icon: "zap", onSelect: () => { void navigate({ to: "/workspace" }); } },
                   { label: "Aguardar cliente", icon: "clock", onSelect: async () => { await setRequestStatus(s.brand.slug, r.id, "aguardando_cliente"); onChanged(); } },
                   "-",
                   { label: "Cancelar", icon: "x", danger: true, onSelect: async () => { await setRequestStatus(s.brand.slug, r.id, "cancelada"); onChanged(); } },
@@ -416,7 +420,7 @@ function Meetings({ s, onChanged }: { s: Space; onChanged: () => void }) {
                   <span className="e-grow e-ellipsis">{t.description}</span>
                   {t.assignee && <span className="e-caption">{t.assignee}</span>}
                   <span className="team-due tnum">{ddmm(t.due_date)}</span>
-                  {s.isTeam && t.status !== "concluida" && <Button size="sm" variant="ghost" onClick={() => toast.success("Enviada ao Workspace", { description: t.description })}>🚀</Button>}
+                  {s.isTeam && t.status !== "concluida" && <DispatchSpaceWork brand={s.brand} id={t.id} type="tarefa_reuniao" title={t.description} due={t.due_date} />}
                 </div>
               ))}
               {s.canEdit && <form className="e-row wrap" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!nt.description.trim()) return; await addMeetingTask(s.brand.slug, s.brand.id, m.id, { description: nt.description.trim(), assignee: nt.assignee || null, due_date: nt.due || null }); setTask({ ...task, [m.id]: { description: "", assignee: "", due: "" } }); onChanged(); }}>

@@ -7,7 +7,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { brandModules, createChannel, getBrandBySlug, updateChannel, type BrandModules } from "@/lib/reach-data";
 import { addDays, createFront, frontPeriod, frontRisk, localDate, saveClientTaskOwner, toISO, today, updateFront, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
-import { applyTemplateToWorkOrder, externalStatus, workOrderKindLabel } from "@/lib/work-orders";
+import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, workOrderKindLabel } from "@/lib/work-orders";
 import { demoOps, DONE, listOpsTasks, type OpsTask } from "@/lib/ops-data";
 import { listExecTemplates, type ExecItem, type ExecTemplate } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
@@ -43,7 +43,7 @@ function demoClient(slug: string, brandId: string, name: string): DemoClient {
   const fronts = ops.fronts.filter((f) => f.brand.slug === slug);
   const orders: DemoClient["orders"] = fronts.map((f) => {
     const p = frontPeriod(f.front);
-    return { id: `wo-${f.front.id}`, title: `${f.front.name} · ${p.start.slice(8, 10)}/${p.start.slice(5, 7)} a ${p.end.slice(8, 10)}/${p.end.slice(5, 7)}`, kind: "content_cycle", kindLabel: workOrderKindLabel("content_cycle"), frontId: f.front.id, periodStart: p.start, periodEnd: p.end, due: p.end, source: null };
+    return { id: `wo-${f.front.id}`, title: `${f.front.name} · ${p.start.slice(8, 10)}/${p.start.slice(5, 7)} a ${p.end.slice(8, 10)}/${p.end.slice(5, 7)}`, kind: "content_cycle", kindLabel: workOrderKindLabel("content_cycle"), frontId: f.front.id, periodStart: p.start, periodEnd: p.end, due: p.start, source: null };
   });
   const req = { id: `wo-${slug}-req`, title: "Fotos da coleção nova", kind: "brand_request", kindLabel: workOrderKindLabel("brand_request"), frontId: null, periodStart: null, periodEnd: null, due: iso(4), source: { module: "espaco360", type: "solicitacao", title: "Fotos da coleção nova", status: "Em execução", url: `/e360/${slug}` } };
   const manual = { id: `wo-${slug}-avulso`, title: "Cartão de fim de ano", kind: "manual", kindLabel: workOrderKindLabel("manual"), frontId: null, periodStart: null, periodEnd: null, due: iso(10), source: null };
@@ -72,9 +72,12 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
   if (isDemoMode()) {
     const ops = demoOps();
     const f0 = ops.fronts.find((f) => f.brand.slug === slug);
-    const name = f0?.brand.name ?? slug;
-    const brandId = f0?.brand.id ?? `b-${slug}`;
-    if (!f0) return null;
+    const { listPortfolio } = await import("./clients-data");
+    const registered = f0 ? null : (await listPortfolio()).find((c) => c.slug === slug);
+    const name = f0?.brand.name ?? registered?.name ?? slug;
+    const brandId = f0?.brand.id ?? registered?.id ?? `b-${slug}`;
+    if (!f0 && !registered) return null;
+    if (!f0 && !store.has(slug)) store.set(slug, { orders: [], owners: [], channels: [] });
     const c = demoClient(slug, brandId, name);
     const tasks = ops.tasks.filter((t) => t.brand.slug === slug);
     const orders = c.orders.map((o) => { const ts = tasks.filter((t) => t.workOrderId === o.id); return { ...o, tasks: ts, progress: progressOf(ts), external: externalStatus(ts) }; });
@@ -102,6 +105,7 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
     listExecTemplates(),
     listOpsTasks(),
   ]);
+  for (const result of [fr, wo, src, ch, ow]) if (result.error) throw result.error;
   const tasks = all.filter((t) => t.brand.id === b.id);
   const brand = { id: b.id, name: b.name, slug: b.slug, logo_url: b.logo_url ?? null };
   const sources = (src.data ?? []) as any[];
@@ -128,33 +132,59 @@ export function previewTemplate(template: ExecTemplate, owners: Owner[], due: st
   return template.tasks.map((item: ExecItem) => {
     const cfg = owners.find((o) => o.task_title.toLowerCase() === item.title.toLowerCase());
     const days = cfg?.days_before ?? item.days_before ?? 0;
-    return { title: item.title, sector: item.sector, owner: cfg?.owner_name ?? null, due: due ? toISO(addDays(localDate(due), -days)) : null, like: !!item.like_approval, material: item.material_type ?? null };
+    return { title: item.title, sector: item.sector, owner: cfg?.owner_name ?? null, due: due ? toISO(addDays(localDate(due), -days)) : null, review: !!item.requires_review, like: !!item.like_approval, material: item.like_approval ? item.material_type ?? "post" : null };
   });
 }
 
 // ----- escrita ----------------------------------------------------------------
 
+const appliedDemoTemplates = new Set<string>();
 export async function applyExecTemplate(d: ClientOps, order: Order, template: ExecTemplate) {
   if (isDemoMode()) {
+    const key = `${order.id}:${template.id}`;
+    if (appliedDemoTemplates.has(key)) return 0;
     const ops = demoOps();
     const rows = previewTemplate(template, d.owners, order.due);
     const front = d.fronts.find((f) => f.front.id === order.frontId);
-    for (const r of rows) ops.tasks.push({ id: uid("t"), title: r.title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: order.frontId, frontName: front?.front.name ?? null, workOrderId: order.id, status: "Parada", owner: r.owner, due: r.due, sector: r.sector, note: null, requiresReview: r.like, since: new Date().toISOString(), remindedAt: null, likeMaterial: r.material });
+    for (const r of rows) ops.tasks.push({ id: uid("t"), title: r.title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: order.frontId, frontName: front?.front.name ?? null, workOrderId: order.id, status: "Parada", owner: r.owner, due: r.due, sector: r.sector, note: null, requiresReview: r.review, since: new Date().toISOString(), remindedAt: null, likeMaterial: r.material });
+    appliedDemoTemplates.add(key);
     return rows.length;
   }
   return applyTemplateToWorkOrder(template as never, { brandId: d.brand.id, workOrderId: order.id, frontId: order.frontId, dueDate: order.due });
 }
 
-export async function createOrder(d: ClientOps, input: { title: string; due: string | null; kind: string }) {
-  if (isDemoMode()) { demoClient(d.brand.slug, d.brand.id, d.brand.name).orders.unshift({ id: uid("wo"), title: input.title, kind: input.kind, kindLabel: workOrderKindLabel(input.kind), frontId: null, periodStart: null, periodEnd: null, due: input.due, source: null }); return; }
-  const { error } = await db.from("workspace_work_orders").insert({ brand_id: d.brand.id, title: input.title, kind: input.kind, internal_due_date: input.due, status: "recebido" });
-  if (error) throw error;
+export async function createOrder(d: ClientOps, input: { title: string; due: string | null; kind: string }): Promise<Order> {
+  const id = uid("wo");
+  const base = { id, title: input.title, kind: input.kind, kindLabel: workOrderKindLabel(input.kind), frontId: null, periodStart: null, periodEnd: null, due: input.due, source: null };
+  if (isDemoMode()) demoClient(d.brand.slug, d.brand.id, d.brand.name).orders.unshift(base);
+  else {
+    const { data, error } = await db.from("workspace_work_orders").insert({ brand_id: d.brand.id, title: input.title, kind: input.kind, internal_due_date: input.due, status: "Aberta" }).select("id").single();
+    if (error) throw error;
+    base.id = data.id;
+  }
+  return { ...base, tasks: [], progress: { done: 0, total: 0, percent: 0 }, external: "Recebido" };
 }
 
 export async function addTask(d: ClientOps, orderId: string | null, title: string) {
   if (isDemoMode()) { demoOps().tasks.push({ id: uid("t"), title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: null, frontName: null, workOrderId: orderId, status: "Parada", owner: null, due: null, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null }); return; }
   const { error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: orderId, title, status: "Parada" });
   if (error) throw error;
+}
+
+export async function createDeliveryForFront(d: ClientOps, frontId: string) {
+  const front = d.fronts.find((x) => x.front.id === frontId);
+  if (!front) throw new Error("Frente não encontrada.");
+  const period = frontPeriod(front.front);
+  if (isDemoMode()) {
+    const client = demoClient(d.brand.slug, d.brand.id, d.brand.name);
+    const exists = client.orders.find((o) => o.frontId === frontId && o.periodStart === period.start && o.periodEnd === period.end);
+    if (exists) return exists.id;
+    const id = uid("wo");
+    client.orders.unshift({ id, title: `${front.front.name} · ${period.start.slice(8, 10)}/${period.start.slice(5, 7)} a ${period.end.slice(8, 10)}/${period.end.slice(5, 7)}`, kind: "content_cycle", kindLabel: workOrderKindLabel("content_cycle"), frontId, periodStart: period.start, periodEnd: period.end, due: period.start, source: null });
+    return id;
+  }
+  const result = await ensureFrontWorkOrder(front.front, period);
+  return result.workOrderId;
 }
 
 export type FrontInput = { name: string; recurrence: string; lead_days: number; approved_until: string | null; pending_start: string | null; pending_end: string | null; one_off_date: string | null; template_id: string | null };

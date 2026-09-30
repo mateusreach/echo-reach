@@ -43,7 +43,7 @@ function WorkspaceSettings() {
           {WORK_STATUSES.map((s, i) => (
             <li key={s} className={s === "Avaliação externa" ? "like" : undefined}>
               <span className="tnum">{i + 1}</span>{s}
-              {s === "Avaliação externa" && <small><Icon name="heart" size="sm" /> gera material no Like</small>}
+              {s === "Avaliação externa" && <small><Icon name="heart" size="sm" /> aguarda decisão do cliente no Like</small>}
             </li>
           ))}
         </ol>
@@ -51,7 +51,7 @@ function WorkspaceSettings() {
 
       <div className="grid-2 ws-settings">
         <Panel title="Modelos de execução" icon="kanban" count={templates.data?.length ?? 0} tone="var(--env-workspace)" action={canEdit ? <Button size="sm" icon="plus" onClick={() => setEditing("new")}>Novo modelo</Button> : undefined}>
-          {(templates.data ?? []).length === 0 ? <EmptyState compact icon="kanban" title="Nenhum modelo" text="Modelos criam de uma vez as demandas de um ciclo que se repete." /> : (
+          {(templates.data ?? []).length === 0 ? <EmptyState compact icon="kanban" title="Nenhum modelo" text="Modelos criam as tarefas de uma demanda, com prazos anteriores à entrega." /> : (
             <div className="now-list">
               {templates.data!.map((t) => {
                 const like = t.tasks.filter((x) => x.like_approval).length;
@@ -59,7 +59,7 @@ function WorkspaceSettings() {
                   <button key={t.id} type="button" className="exec-row" onClick={() => setEditing(t)}>
                     <span className="e-grow" style={{ minWidth: 0 }}>
                       <b className="e-ellipsis" style={{ display: "block" }}>{t.name}</b>
-                      <span className="e-caption">{kindLabel(t.kind)} · {t.tasks.length} {t.tasks.length === 1 ? "demanda" : "demandas"}</span>
+                      <span className="e-caption">{kindLabel(t.kind)} · {t.tasks.length} {t.tasks.length === 1 ? "etapa" : "etapas"}</span>
                     </span>
                     {like > 0 && <Badge tone="glass" icon="heart">{like} no Like</Badge>}
                     <Icon name="chevRight" size="sm" />
@@ -166,7 +166,7 @@ function ExecEditor({ template, sectors, canEdit, onClose, onSaved }: { template
           <Select label="Tipo" value={kind} disabled={ro} onChange={setKind} options={EXEC_KINDS} />
         </div>
         <div className="e-stack" style={{ gap: 8 }}>
-          <div className="e-row between"><span className="e-label">Demandas, na ordem</span><span className="e-caption">{items.filter((i) => i.like_approval).length} vão para o Like</span></div>
+          <div className="e-row between"><span className="e-label">Etapas, na ordem</span><span className="e-caption">{items.filter((i) => i.like_approval).length} vão para o Like</span></div>
           {items.map((it, i) => (
             <div key={i} className={`exec-item${it.like_approval ? " like" : ""}`}>
               <div className="exec-item-row">
@@ -191,7 +191,7 @@ function ExecEditor({ template, sectors, canEdit, onClose, onSaved }: { template
             </div>
           ))}
           {!ro && <button type="button" className="tpl-add" onClick={() => setItems((l) => [...l, { title: "", sector: sectors[0]?.name ?? null, days_before: 0 }])}><Icon name="plus" size="sm" /> Adicionar demanda</button>}
-          <p className="e-caption" style={{ margin: 0 }}>Demandas marcadas geram um material do tipo escolhido no Like quando chegam em <b>Avaliação externa</b>. {items.filter((i) => i.like_approval).map((i) => `${i.title || "…"} (${materialLabel(i.material_type)})`).join(", ")}</p>
+          <p className="e-caption" style={{ margin: 0 }}>Etapas marcadas habilitam o envio de material ao Like após a avaliação interna. O envio é feito pela equipe com os arquivos preparados. {items.filter((i) => i.like_approval).map((i) => `${i.title || "…"} (${materialLabel(i.material_type)})`).join(", ")}</p>
         </div>
       </Drawer>
       <Modal open={removing} onClose={() => setRemoving(false)} icon="trash" tone="danger" title="Excluir este modelo?" sub={t?.name}
