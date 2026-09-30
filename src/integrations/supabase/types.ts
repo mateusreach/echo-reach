@@ -4013,10 +4013,6 @@ export type Database = {
       }
       workspace_tasks: {
         Row: {
-          like_approval: boolean
-          source_template_id: string | null
-          template_position: number | null
-          material_type: string | null
           attachments: Json
           brand_id: string
           completed_at: string | null
@@ -4046,10 +4042,6 @@ export type Database = {
           work_order_id: string | null
         }
         Insert: {
-          like_approval?: boolean
-          source_template_id?: string | null
-          template_position?: number | null
-          material_type?: string | null
           attachments?: Json
           brand_id: string
           completed_at?: string | null
@@ -4079,10 +4071,6 @@ export type Database = {
           work_order_id?: string | null
         }
         Update: {
-          like_approval?: boolean
-          source_template_id?: string | null
-          template_position?: number | null
-          material_type?: string | null
           attachments?: Json
           brand_id?: string
           completed_at?: string | null
@@ -4326,14 +4314,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      echo_assign_request: {
-        Args: { p_request_id: string; p_owner_id: string | null; p_due_date?: string | null; p_member_id?: string | null }
-        Returns: string
-      }
-      echo_remind_task: {
-        Args: { p_task: string }
-        Returns: number
-      }
       brand_identity_channel_brand: {
         Args: { target_channel_id: string }
         Returns: string
