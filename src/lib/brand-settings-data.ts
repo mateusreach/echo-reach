@@ -109,7 +109,7 @@ export async function loadIdentity(slug: string, brandId: string): Promise<Ident
 export async function loadAccess(slug: string, brandId: string, agency: boolean): Promise<Access> {
   if (isDemoMode()) return clone(demo(slug).access);
   const [{ data }, invites, logs, profiles] = await Promise.all([
-    db.from("brand_members").select("user_id, member_role, is_admin, permissions, created_at, profiles!brand_members_user_id_profiles_fkey(display_name, email)").eq("brand_id", brandId),
+    db.from("brand_members").select("user_id, member_role, is_admin, permissions, created_at, profiles!brand_members_user_id_fkey(display_name, email)").eq("brand_id", brandId),
     listBrandInvites(brandId).catch(() => [] as BrandInvite[]),
     listBrandAccessLogs(brandId).catch(() => [] as BrandAccessLog[]),
     agency ? listClientProfiles().catch(() => []) : Promise.resolve([]),

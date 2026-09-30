@@ -1014,7 +1014,7 @@ export type BrandMemberRow = {
 export async function listBrandMembersFull(brandId: string): Promise<BrandMemberRow[]> {
   const { data, error } = await (supabase as any)
     .from("brand_members")
-    .select("brand_id, user_id, member_role, is_admin, permissions, created_at, profiles!brand_members_user_id_profiles_fkey(display_name, email, active)")
+    .select("brand_id, user_id, member_role, is_admin, permissions, created_at, profiles!brand_members_user_id_fkey(display_name, email, active)")
     .eq("brand_id", brandId)
     .order("created_at");
   if (error) throw error;

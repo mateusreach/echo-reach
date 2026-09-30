@@ -237,7 +237,7 @@ export async function listItems(filter: ItemFilter = {}): Promise<ItemFull[]> {
     return S().items.filter((i) => visibleTo(actor)(i) && (filter.includeExamples || !i.isExample) && (!filter.brandSlug || i.brandSlug === filter.brandSlug) && (!filter.roundId || i.roundId === filter.roundId)
       && (!filter.status || filter.status.includes(i.status)) && (!filter.pendingOnly || PENDING.includes(i.status))).sort((a, b) => a.orderIndex - b.orderIndex).map((i) => fullOf(i, actor));
   }
-  let q = db.from("like_items").select("*, brands!inner(name, slug), like_versions(*), like_comments(*), like_decisions(*), brand_identity_channels(name), brand_identity_presets(dimension), workspace_fronts(name)").order("order_index");
+  let q = db.from("like_items").select("*, brands!inner(name, slug), like_versions!like_versions_item_id_fkey(*), like_comments(*), like_decisions(*), brand_identity_channels(name), brand_identity_presets(dimension), workspace_fronts(name)").order("order_index");
   if (filter.brandSlug) q = q.eq("brands.slug", filter.brandSlug);
   if (filter.roundId) q = q.eq("round_id", filter.roundId);
   if (filter.status) q = q.in("status", filter.status);
@@ -250,7 +250,7 @@ export async function listItems(filter: ItemFilter = {}): Promise<ItemFull[]> {
 
 export async function getItem(id: string): Promise<ItemFull | null> {
   if (isDemoMode()) { const i = S().items.find((x) => x.id === id); return i && visibleTo(demoActor())(i) ? fullOf(i, demoActor()) : null; }
-  const { data } = await db.from("like_items").select("*, brands!inner(name, slug), like_versions(*), like_comments(*), like_decisions(*), brand_identity_channels(name), brand_identity_presets(dimension), workspace_fronts(name)").eq("id", id).maybeSingle();
+  const { data } = await db.from("like_items").select("*, brands!inner(name, slug), like_versions!like_versions_item_id_fkey(*), like_comments(*), like_decisions(*), brand_identity_channels(name), brand_identity_presets(dimension), workspace_fronts(name)").eq("id", id).maybeSingle();
   return data ? mapItemFull(data) : null;
 }
 
@@ -583,8 +583,13 @@ export async function remindApprovers(itemIds: string[], actor: Actor = demoActo
 
 export async function listApprovers(brandId: string): Promise<Approver[]> {
   if (isDemoMode()) return clone(S().approvers.get(brandId) ?? []);
-  const { data } = await db.from("like_approvers").select("*, profiles(display_name, email)").eq("brand_id", brandId).order("order_index");
-  return ((data ?? []) as any[]).map((a) => ({ userId: a.user_id, name: a.profiles?.display_name ?? a.profiles?.email ?? "Pessoa", email: a.profiles?.email ?? null, role: a.role, orderIndex: a.order_index }));
+  // Sem chave estrangeira entre like_approvers e profiles: busca os nomes numa segunda consulta.
+  const { data } = await db.from("like_approvers").select("*").eq("brand_id", brandId).order("order_index");
+  const rows = (data ?? []) as any[];
+  const ids = rows.map((a) => a.user_id);
+  const { data: people } = ids.length ? await db.from("profiles").select("id, display_name, email").in("id", ids) : { data: [] };
+  const byId = new Map(((people ?? []) as any[]).map((p) => [p.id, p]));
+  return rows.map((a) => { const p = byId.get(a.user_id); return { userId: a.user_id, name: p?.display_name ?? p?.email ?? "Pessoa", email: p?.email ?? null, role: a.role, orderIndex: a.order_index }; });
 }
 
 export async function saveApprovers(brandId: string, list: Approver[]) {
