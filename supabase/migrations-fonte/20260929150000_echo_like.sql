@@ -475,7 +475,8 @@ DROP TRIGGER IF EXISTS like_items_round_status ON public.like_items;
 CREATE TRIGGER like_items_round_status AFTER UPDATE OF status ON public.like_items FOR EACH ROW EXECUTE FUNCTION public.like_round_status();
 
 -- ----- Storage -----------------------------------------------------------------------
-INSERT INTO storage.buckets (id, name, public) VALUES ('like-assets', 'like-assets', false) ON CONFLICT (id) DO NOTHING;
+-- Pasta de arquivos 'like-assets' (privada): criada pelo painel do Lovable Cloud / Supabase Storage,
+-- porque o backend não aceita criar pastas de arquivos dentro de uma migração.
 DROP POLICY IF EXISTS like_assets_agency ON storage.objects;
 CREATE POLICY like_assets_agency ON storage.objects FOR ALL TO authenticated
   USING (bucket_id = 'like-assets' AND public.is_agency_for_brand(((storage.foldername(name))[1])::uuid))

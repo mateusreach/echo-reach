@@ -1080,7 +1080,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authentic
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 
 -- Arquivos (logos, capas, anexos): bucket privado usado por src/lib/storage.ts.
-INSERT INTO storage.buckets (id, name, public) VALUES ('reach-files', 'reach-files', false) ON CONFLICT (id) DO NOTHING;
+-- Pasta de arquivos 'reach-files' (privada): criada pelo painel do Lovable Cloud / Supabase Storage,
+-- porque o backend não aceita criar pastas de arquivos dentro de uma migração.
 CREATE POLICY reach_files_read ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'reach-files');
 CREATE POLICY reach_files_write ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'reach-files');
 CREATE POLICY reach_files_update ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'reach-files' AND owner = auth.uid());
