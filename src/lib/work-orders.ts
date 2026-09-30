@@ -28,7 +28,7 @@ export const WORK_ORDER_KINDS: Record<string, string> = {
   brand_request: "Solicitação do cliente",
   campaign: "Campanha",
   meeting_action: "Reunião",
-  manual: "Material avulso",
+  manual: "Demanda avulsa",
 };
 
 export function workOrderKindLabel(kind: string) {

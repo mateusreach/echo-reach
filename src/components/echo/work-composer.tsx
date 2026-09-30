@@ -27,9 +27,10 @@ export function WorkComposer({ open, onClose, brandSlug, date, owner, initialKin
       const d = ops.data;
       if (kind === "tarefa") await createOpsTask({ brand: d.brand, title: f.title.trim(), workOrderId: f.order || null, due: f.due || null, owner: f.owner || null, sector: null, note: f.note || null });
       else {
-        const order = await createOrder(d, { title: f.title.trim(), due: f.due || null, kind: "manual" });
-        orderCreated = true;
+        // Com modelo, é uma pauta de conteúdo; sem modelo, uma demanda avulsa.
         const template = d.templates.find((t) => t.id === f.model);
+        const order = await createOrder(d, { title: f.title.trim(), due: f.due || null, kind: template ? "content_cycle" : "manual" });
+        orderCreated = true;
         if (template) await applyExecTemplate(d, order, template);
       }
       toast.success(kind === "demanda" ? "Demanda criada" : "Tarefa criada");
