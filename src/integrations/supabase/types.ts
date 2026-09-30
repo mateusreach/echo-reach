@@ -237,6 +237,8 @@ export type Database = {
           agency_phone: string | null
           agency_site: string | null
           created_at: string
+          default_base: string
+          default_path: string
           default_theme: string
           favicon_url: string | null
           icon_url: string | null
@@ -245,6 +247,7 @@ export type Database = {
           invite_cliente_subject: string | null
           invite_colaborador_body: string | null
           invite_colaborador_subject: string | null
+          like_defaults: Json
           loading_image_url: string | null
           logo_offset_x: number
           logo_offset_y: number
@@ -264,6 +267,8 @@ export type Database = {
           agency_phone?: string | null
           agency_site?: string | null
           created_at?: string
+          default_base?: string
+          default_path?: string
           default_theme?: string
           favicon_url?: string | null
           icon_url?: string | null
@@ -272,6 +277,7 @@ export type Database = {
           invite_cliente_subject?: string | null
           invite_colaborador_body?: string | null
           invite_colaborador_subject?: string | null
+          like_defaults?: Json
           loading_image_url?: string | null
           logo_offset_x?: number
           logo_offset_y?: number
@@ -291,6 +297,8 @@ export type Database = {
           agency_phone?: string | null
           agency_site?: string | null
           created_at?: string
+          default_base?: string
+          default_path?: string
           default_theme?: string
           favicon_url?: string | null
           icon_url?: string | null
@@ -299,6 +307,7 @@ export type Database = {
           invite_cliente_subject?: string | null
           invite_colaborador_body?: string | null
           invite_colaborador_subject?: string | null
+          like_defaults?: Json
           loading_image_url?: string | null
           logo_offset_x?: number
           logo_offset_y?: number
@@ -1079,6 +1088,105 @@ export type Database = {
           },
         ]
       }
+      brand_section_comments: {
+        Row: {
+          author_id: string | null
+          author_name: string | null
+          body: string
+          brand_id: string
+          created_at: string
+          id: string
+          section_id: string
+        }
+        Insert: {
+          author_id?: string | null
+          author_name?: string | null
+          body: string
+          brand_id: string
+          created_at?: string
+          id?: string
+          section_id: string
+        }
+        Update: {
+          author_id?: string | null
+          author_name?: string | null
+          body?: string
+          brand_id?: string
+          created_at?: string
+          id?: string
+          section_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_section_comments_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brand_section_comments_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "brand_home_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brand_section_versions: {
+        Row: {
+          after_value: string | null
+          author_id: string | null
+          author_name: string | null
+          before_value: string | null
+          brand_id: string
+          created_at: string
+          field_key: string
+          field_label: string | null
+          id: string
+          section_id: string
+        }
+        Insert: {
+          after_value?: string | null
+          author_id?: string | null
+          author_name?: string | null
+          before_value?: string | null
+          brand_id: string
+          created_at?: string
+          field_key: string
+          field_label?: string | null
+          id?: string
+          section_id: string
+        }
+        Update: {
+          after_value?: string | null
+          author_id?: string | null
+          author_name?: string | null
+          before_value?: string | null
+          brand_id?: string
+          created_at?: string
+          field_key?: string
+          field_label?: string | null
+          id?: string
+          section_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_section_versions_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brand_section_versions_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "brand_home_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           accent_color: string | null
@@ -1360,6 +1468,7 @@ export type Database = {
           event_date: string
           event_type: string
           id: string
+          like_item_id: string | null
           responsible: string | null
           start_time: string | null
           status: string
@@ -1377,6 +1486,7 @@ export type Database = {
           event_date: string
           event_type?: string
           id?: string
+          like_item_id?: string | null
           responsible?: string | null
           start_time?: string | null
           status?: string
@@ -1394,6 +1504,7 @@ export type Database = {
           event_date?: string
           event_type?: string
           id?: string
+          like_item_id?: string | null
           responsible?: string | null
           start_time?: string | null
           status?: string
@@ -1413,6 +1524,13 @@ export type Database = {
             columns: ["campaign_id"]
             isOneToOne: false
             referencedRelation: "espaco360_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "espaco360_calendar_events_like_item_id_fkey"
+            columns: ["like_item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
             referencedColumns: ["id"]
           },
         ]
@@ -1965,6 +2083,910 @@ export type Database = {
           },
         ]
       }
+      like_activity: {
+        Row: {
+          actor_id: string | null
+          actor_name: string | null
+          brand_id: string
+          created_at: string
+          event: string
+          id: string
+          item_id: string | null
+          payload: Json
+          round_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          actor_name?: string | null
+          brand_id: string
+          created_at?: string
+          event: string
+          id?: string
+          item_id?: string | null
+          payload?: Json
+          round_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          actor_name?: string | null
+          brand_id?: string
+          created_at?: string
+          event?: string
+          id?: string
+          item_id?: string | null
+          payload?: Json
+          round_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_activity_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_activity_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_activity_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "like_rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_approvers: {
+        Row: {
+          brand_id: string
+          created_at: string
+          id: string
+          order_index: number
+          role: string
+          user_id: string
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          id?: string
+          order_index?: number
+          role?: string
+          user_id: string
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          id?: string
+          order_index?: number
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_approvers_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_comments: {
+        Row: {
+          anchor: Json | null
+          author_id: string | null
+          author_kind: string
+          author_name: string | null
+          body: string
+          brand_id: string
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          guest_email: string | null
+          id: string
+          internal: boolean
+          item_id: string
+          mentions: string[]
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          version_id: string | null
+        }
+        Insert: {
+          anchor?: Json | null
+          author_id?: string | null
+          author_kind?: string
+          author_name?: string | null
+          body: string
+          brand_id: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          guest_email?: string | null
+          id?: string
+          internal?: boolean
+          item_id: string
+          mentions?: string[]
+          parent_id?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          version_id?: string | null
+        }
+        Update: {
+          anchor?: Json | null
+          author_id?: string | null
+          author_kind?: string
+          author_name?: string | null
+          body?: string
+          brand_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          guest_email?: string | null
+          id?: string
+          internal?: boolean
+          item_id?: string
+          mentions?: string[]
+          parent_id?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          version_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_comments_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_comments_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "like_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_comments_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "like_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_decisions: {
+        Row: {
+          brand_id: string
+          created_at: string
+          decided_by: string | null
+          decider_kind: string
+          decider_name: string | null
+          decision: string
+          guest_email: string | null
+          id: string
+          item_id: string
+          justification: string | null
+          note: string | null
+          phrases: string[]
+          prior_state: Json | null
+          undoes: string | null
+          version_id: string
+          via: string
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          decided_by?: string | null
+          decider_kind?: string
+          decider_name?: string | null
+          decision: string
+          guest_email?: string | null
+          id?: string
+          item_id: string
+          justification?: string | null
+          note?: string | null
+          phrases?: string[]
+          prior_state?: Json | null
+          undoes?: string | null
+          version_id: string
+          via?: string
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          decided_by?: string | null
+          decider_kind?: string
+          decider_name?: string | null
+          decision?: string
+          guest_email?: string | null
+          id?: string
+          item_id?: string
+          justification?: string | null
+          note?: string | null
+          phrases?: string[]
+          prior_state?: Json | null
+          undoes?: string | null
+          version_id?: string
+          via?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_decisions_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_decisions_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_decisions_undoes_fkey"
+            columns: ["undoes"]
+            isOneToOne: false
+            referencedRelation: "like_decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_decisions_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "like_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_items: {
+        Row: {
+          brand_id: string
+          campaign_id: string | null
+          channel_id: string | null
+          conteudo_id: string | null
+          cover_tone: string | null
+          created_at: string
+          created_by: string | null
+          current_version_id: string | null
+          decided_at: string | null
+          due_at: string | null
+          front_id: string | null
+          id: string
+          is_example: boolean
+          kind: string
+          order_index: number
+          organization_id: string | null
+          preset_id: string | null
+          priority: string
+          publish_at: string | null
+          published_link: string | null
+          round_id: string | null
+          sent_at: string | null
+          solicitacao_id: string | null
+          status: string
+          task_id: string | null
+          title: string
+          updated_at: string
+          work_order_id: string | null
+        }
+        Insert: {
+          brand_id: string
+          campaign_id?: string | null
+          channel_id?: string | null
+          conteudo_id?: string | null
+          cover_tone?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_version_id?: string | null
+          decided_at?: string | null
+          due_at?: string | null
+          front_id?: string | null
+          id?: string
+          is_example?: boolean
+          kind?: string
+          order_index?: number
+          organization_id?: string | null
+          preset_id?: string | null
+          priority?: string
+          publish_at?: string | null
+          published_link?: string | null
+          round_id?: string | null
+          sent_at?: string | null
+          solicitacao_id?: string | null
+          status?: string
+          task_id?: string | null
+          title: string
+          updated_at?: string
+          work_order_id?: string | null
+        }
+        Update: {
+          brand_id?: string
+          campaign_id?: string | null
+          channel_id?: string | null
+          conteudo_id?: string | null
+          cover_tone?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_version_id?: string | null
+          decided_at?: string | null
+          due_at?: string | null
+          front_id?: string | null
+          id?: string
+          is_example?: boolean
+          kind?: string
+          order_index?: number
+          organization_id?: string | null
+          preset_id?: string | null
+          priority?: string
+          publish_at?: string | null
+          published_link?: string | null
+          round_id?: string | null
+          sent_at?: string | null
+          solicitacao_id?: string | null
+          status?: string
+          task_id?: string | null
+          title?: string
+          updated_at?: string
+          work_order_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_items_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "espaco360_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "brand_identity_channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_conteudo_id_fkey"
+            columns: ["conteudo_id"]
+            isOneToOne: false
+            referencedRelation: "conteudos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_current_version_fk"
+            columns: ["current_version_id"]
+            isOneToOne: false
+            referencedRelation: "like_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_front_id_fkey"
+            columns: ["front_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_fronts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_preset_id_fkey"
+            columns: ["preset_id"]
+            isOneToOne: false
+            referencedRelation: "brand_identity_presets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "like_rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_solicitacao_id_fkey"
+            columns: ["solicitacao_id"]
+            isOneToOne: false
+            referencedRelation: "solicitacoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_items_work_order_id_fkey"
+            columns: ["work_order_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_work_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_link_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          link_id: string
+          sent_at: string | null
+          verified_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: string
+          link_id: string
+          sent_at?: string | null
+          verified_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          link_id?: string
+          sent_at?: string | null
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_link_codes_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "like_share_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_rounds: {
+        Row: {
+          brand_id: string
+          campaign_id: string | null
+          created_at: string
+          created_by: string | null
+          due_at: string | null
+          front_id: string | null
+          id: string
+          is_example: boolean
+          message: string | null
+          organization_id: string | null
+          period_end: string | null
+          period_start: string | null
+          sent_at: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          due_at?: string | null
+          front_id?: string | null
+          id?: string
+          is_example?: boolean
+          message?: string | null
+          organization_id?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          sent_at?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          due_at?: string | null
+          front_id?: string | null
+          id?: string
+          is_example?: boolean
+          message?: string | null
+          organization_id?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          sent_at?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_rounds_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_rounds_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "espaco360_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_rounds_front_id_fkey"
+            columns: ["front_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_fronts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_settings: {
+        Row: {
+          allow_download: boolean
+          allow_share_links: boolean
+          brand_id: string
+          decision_days: number
+          remind_before: boolean
+          remind_late: boolean
+          remind_on_day: boolean
+          require_comment_on_adjust: boolean
+          rule: string
+          timezone: string
+          updated_at: string
+          watermark: boolean
+        }
+        Insert: {
+          allow_download?: boolean
+          allow_share_links?: boolean
+          brand_id: string
+          decision_days?: number
+          remind_before?: boolean
+          remind_late?: boolean
+          remind_on_day?: boolean
+          require_comment_on_adjust?: boolean
+          rule?: string
+          timezone?: string
+          updated_at?: string
+          watermark?: boolean
+        }
+        Update: {
+          allow_download?: boolean
+          allow_share_links?: boolean
+          brand_id?: string
+          decision_days?: number
+          remind_before?: boolean
+          remind_late?: boolean
+          remind_on_day?: boolean
+          require_comment_on_adjust?: boolean
+          rule?: string
+          timezone?: string
+          updated_at?: string
+          watermark?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_settings_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: true
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_share_links: {
+        Row: {
+          brand_id: string
+          can_comment: boolean
+          can_decide: boolean
+          can_view: boolean
+          created_at: string
+          created_by: string | null
+          email: string | null
+          expires_at: string
+          failed_attempts: number
+          id: string
+          item_id: string | null
+          label: string | null
+          last_used_at: string | null
+          revoked_at: string | null
+          round_id: string | null
+          token_hash: string
+          uses: number
+        }
+        Insert: {
+          brand_id: string
+          can_comment?: boolean
+          can_decide?: boolean
+          can_view?: boolean
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          expires_at: string
+          failed_attempts?: number
+          id?: string
+          item_id?: string | null
+          label?: string | null
+          last_used_at?: string | null
+          revoked_at?: string | null
+          round_id?: string | null
+          token_hash: string
+          uses?: number
+        }
+        Update: {
+          brand_id?: string
+          can_comment?: boolean
+          can_decide?: boolean
+          can_view?: boolean
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          expires_at?: string
+          failed_attempts?: number
+          id?: string
+          item_id?: string | null
+          label?: string | null
+          last_used_at?: string | null
+          revoked_at?: string | null
+          round_id?: string | null
+          token_hash?: string
+          uses?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_share_links_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_share_links_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_share_links_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "like_rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_versions: {
+        Row: {
+          assets: Json
+          brand_id: string
+          caption: string | null
+          changes_note: string | null
+          created_at: string
+          created_by: string | null
+          cta: string | null
+          hashtags: string | null
+          id: string
+          item_id: string
+          number: number
+          script: Json
+          sent: boolean
+          text_body: string | null
+        }
+        Insert: {
+          assets?: Json
+          brand_id: string
+          caption?: string | null
+          changes_note?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          hashtags?: string | null
+          id?: string
+          item_id: string
+          number: number
+          script?: Json
+          sent?: boolean
+          text_body?: string | null
+        }
+        Update: {
+          assets?: Json
+          brand_id?: string
+          caption?: string | null
+          changes_note?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          hashtags?: string | null
+          id?: string
+          item_id?: string
+          number?: number
+          script?: Json
+          sent?: boolean
+          text_body?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_versions_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_versions_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      like_views: {
+        Row: {
+          brand_id: string
+          first_seen_at: string
+          item_id: string
+          last_seen_at: string
+          user_id: string
+          version_id: string
+        }
+        Insert: {
+          brand_id: string
+          first_seen_at?: string
+          item_id: string
+          last_seen_at?: string
+          user_id?: string
+          version_id: string
+        }
+        Update: {
+          brand_id?: string
+          first_seen_at?: string
+          item_id?: string
+          last_seen_at?: string
+          user_id?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "like_views_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_views_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "like_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "like_views_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "like_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_prefs: {
+        Row: {
+          daily_digest: boolean
+          email: boolean
+          events: Json
+          in_app: boolean
+          quiet_end: string | null
+          quiet_start: string | null
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          daily_digest?: boolean
+          email?: boolean
+          events?: Json
+          in_app?: boolean
+          quiet_end?: string | null
+          quiet_start?: string | null
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          daily_digest?: boolean
+          email?: boolean
+          events?: Json
+          in_app?: boolean
+          quiet_end?: string | null
+          quiet_start?: string | null
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string | null
+          brand_id: string | null
+          created_at: string
+          dedupe_key: string | null
+          email_status: string
+          id: string
+          kind: string
+          link: string | null
+          payload: Json
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string | null
+          brand_id?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          email_status?: string
+          id?: string
+          kind: string
+          link?: string | null
+          payload?: Json
+          read_at?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string | null
+          brand_id?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          email_status?: string
+          id?: string
+          kind?: string
+          link?: string | null
+          payload?: Json
+          read_at?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       objectives: {
         Row: {
           brand_id: string
@@ -2122,6 +3144,11 @@ export type Database = {
           job_title: string | null
           organization_id: string | null
           role: string
+          ui_angle: number
+          ui_aura: number
+          ui_base: string
+          ui_mix: string
+          ui_path: string
         }
         Insert: {
           active?: boolean
@@ -2133,6 +3160,11 @@ export type Database = {
           job_title?: string | null
           organization_id?: string | null
           role?: string
+          ui_angle?: number
+          ui_aura?: number
+          ui_base?: string
+          ui_mix?: string
+          ui_path?: string
         }
         Update: {
           active?: boolean
@@ -2144,6 +3176,11 @@ export type Database = {
           job_title?: string | null
           organization_id?: string | null
           role?: string
+          ui_angle?: number
+          ui_aura?: number
+          ui_base?: string
+          ui_mix?: string
+          ui_path?: string
         }
         Relationships: [
           {
@@ -3323,6 +4360,19 @@ export type Database = {
         }[]
       }
       echo_needs_first_admin: { Args: never; Returns: boolean }
+      echo_search: {
+        Args: { p_limit?: number; p_q: string }
+        Returns: {
+          at: string
+          brand_slug: string
+          href: string
+          id: string
+          kind: string
+          rank: number
+          sub: string
+          title: string
+        }[]
+      }
       ensure_front_work_order: {
         Args: {
           p_front_id: string
@@ -3365,6 +4415,132 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: boolean
       }
+      like_apply_approval: {
+        Args: { p_item: string; p_version: string }
+        Returns: undefined
+      }
+      like_client_can_see: { Args: { p_item: string }; Returns: boolean }
+      like_client_recipients: { Args: { p_brand: string }; Returns: string[] }
+      like_decide: {
+        Args: {
+          p_decision: string
+          p_item: string
+          p_justification?: string
+          p_note?: string
+          p_phrases?: string[]
+          p_version: string
+          p_via?: string
+        }
+        Returns: string
+      }
+      like_guest_comment: {
+        Args: {
+          p_anchor?: Json
+          p_body: string
+          p_code: string
+          p_email: string
+          p_item: string
+          p_name: string
+          p_token: string
+        }
+        Returns: string
+      }
+      like_guest_decide: {
+        Args: {
+          p_code: string
+          p_decision: string
+          p_email: string
+          p_item: string
+          p_name: string
+          p_note?: string
+          p_phrases?: string[]
+          p_token: string
+        }
+        Returns: string
+      }
+      like_in_quiet: { Args: { p_user: string }; Returns: boolean }
+      like_link_check: {
+        Args: { p_token: string }
+        Returns: {
+          brand_id: string
+          can_comment: boolean
+          can_decide: boolean
+          can_view: boolean
+          created_at: string
+          created_by: string | null
+          email: string | null
+          expires_at: string
+          failed_attempts: number
+          id: string
+          item_id: string | null
+          label: string | null
+          last_used_at: string | null
+          revoked_at: string | null
+          round_id: string | null
+          token_hash: string
+          uses: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "like_share_links"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      like_link_create: {
+        Args: {
+          p_brand: string
+          p_comment: boolean
+          p_days?: number
+          p_decide: boolean
+          p_email?: string
+          p_item: string
+          p_label?: string
+          p_round: string
+        }
+        Returns: Json
+      }
+      like_link_guest_ok: {
+        Args: {
+          l: Database["public"]["Tables"]["like_share_links"]["Row"]
+          p_code: string
+          p_email: string
+        }
+        Returns: boolean
+      }
+      like_link_open: { Args: { p_token: string }; Returns: Json }
+      like_link_request_code: {
+        Args: { p_email: string; p_token: string }
+        Returns: string
+      }
+      like_link_revoke: { Args: { p_id: string }; Returns: undefined }
+      like_mark_published: {
+        Args: { p_item: string; p_link: string }
+        Returns: undefined
+      }
+      like_notify: {
+        Args: {
+          p_body: string
+          p_brand: string
+          p_dedupe?: string
+          p_kind: string
+          p_link: string
+          p_payload?: Json
+          p_title: string
+          p_users: string[]
+        }
+        Returns: number
+      }
+      like_recompute_front: {
+        Args: { p_base: string; p_front: string }
+        Returns: undefined
+      }
+      like_send_items: { Args: { p_items: string[] }; Returns: number }
+      like_send_reminders: { Args: never; Returns: number }
+      like_team_recipients: { Args: { p_item: string }; Returns: string[] }
+      like_token_hash: { Args: { p_token: string }; Returns: string }
+      like_undo: { Args: { p_decision: string }; Returns: string }
+      like_wants: { Args: { p_kind: string; p_user: string }; Returns: boolean }
       provision_reach_client_roster: {
         Args: { p_organization_id: string }
         Returns: {
