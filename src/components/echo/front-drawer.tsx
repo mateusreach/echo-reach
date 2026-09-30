@@ -10,13 +10,16 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Drawer } from "./overlays";
 import { Badge, Button, ClientLogo, EmptyState } from "./primitives";
-import { Field } from "./controls";
+import { Field, Select } from "./controls";
 import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { DONE, ensureCycle, isLateTask, listOpsFronts, listOpsTasks, patchFront, patchTask } from "@/lib/ops-data";
-import { addDays, frontPeriod, frontRisk, RISK_LABELS, toISO } from "@/lib/workspace-data";
+import { addDays, frontPeriod, frontRisk, RECURRENCES, RISK_LABELS, toISO } from "@/lib/workspace-data";
 
 const TONES = { red: "late", orange: "adjust", yellow: "review", green: "done" } as const;
+// A frente tem ciclo definido à mão e ainda não coberto pelo último aprovado?
+const savedManual = (f: { pending_start: string | null; pending_end: string | null; approved_until: string | null }) =>
+  !!(f.pending_start || f.pending_end) && !(f.pending_end && f.approved_until && f.pending_end <= f.approved_until);
 const short = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
 
 export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onClose: () => void }) {
@@ -27,6 +30,11 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
   const x = raw ? { ...raw, ...frontRisk(raw.front), period: frontPeriod(raw.front) } : null;
   const [approved, setApproved] = useState("");
   const [lead, setLead] = useState("");
+  const [recurrence, setRecurrence] = useState("weekly");
+  // Ciclo manual: quando a pessoa mexe nas datas, elas deixam de seguir o cálculo automático.
+  const [manual, setManual] = useState(false);
+  const [cycStart, setCycStart] = useState("");
+  const [cycEnd, setCycEnd] = useState("");
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
@@ -37,30 +45,56 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
     loadedFor.current = x.front.id;
     setApproved(x.front.approved_until ?? "");
     setLead(String(x.front.lead_days ?? 0));
+    setRecurrence(x.front.recurrence ?? "weekly");
+    const isManual = savedManual(x.front);
+    setManual(isManual);
+    setCycStart(isManual ? x.period.start : "");
+    setCycEnd(isManual ? x.period.end : "");
   }, [x?.front.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!frontId) loadedFor.current = null; }, [frontId]);
 
   const refresh = () => { for (const k of ["ops-fronts", "ops-tasks", "echo-home", "client-ops", "work-orders"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const open = (tasks.data ?? []).filter((t) => t.frontId === frontId && t.status !== DONE).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
-  const dirty = !!x && ((approved || null) !== (x.front.approved_until ?? null) || Number(lead) !== (x.front.lead_days ?? 0));
-  const produce = x?.front.approved_until ? toISO(addDays(new Date(`${x.front.approved_until}T12:00:00`), -(x.front.lead_days ?? 0))) : null;
+  // Próximo ciclo calculado a partir do que está no formulário (aprovado até + ritmo).
+  const auto = x ? frontPeriod({ ...x.front, approved_until: approved || null, recurrence, pending_start: null, pending_end: null }) : null;
+  const period = manual ? { start: cycStart, end: cycEnd } : auto;
+  const cycleError = manual && (!cycStart || !cycEnd) ? "Informe o início e o fim do ciclo." : manual && cycEnd < cycStart ? "O fim do ciclo não pode ser antes do início." : undefined;
+  const patch = () => ({
+    approved_until: approved || null,
+    lead_days: Math.max(0, Number(lead) || 0),
+    recurrence,
+    pending_start: manual ? cycStart || null : null,
+    pending_end: manual ? cycEnd || null : null,
+  });
+  const saved = x && savedManual(x.front) ? x.period : null;
+  const dirty = !!x && ((approved || null) !== (x.front.approved_until ?? null) || Number(lead) !== (x.front.lead_days ?? 0) || recurrence !== x.front.recurrence
+    || manual !== !!saved || (manual && (cycStart !== saved?.start || cycEnd !== saved?.end)));
+  const produce = approved ? toISO(addDays(new Date(`${approved}T12:00:00`), -(Number(lead) || 0))) : null;
+  const editCycle = (which: "start" | "end", v: string) => {
+    if (!manual && auto) { setCycStart(auto.start); setCycEnd(auto.end); }
+    setManual(true);
+    if (which === "start") setCycStart(v); else setCycEnd(v);
+  };
 
   const save = async () => {
-    if (!x) return;
+    if (!x || cycleError) return;
     setSaving(true);
     try {
-      await patchFront(x.front.id, { approved_until: approved || null, lead_days: Math.max(0, Number(lead) || 0) });
+      await patchFront(x.front.id, patch());
       toast.success("Frente atualizada", { description: `${x.brand.name} · ${x.front.name}` });
       loadedFor.current = null;
       refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } finally { setSaving(false); }
   };
   const cycle = async () => {
-    if (!x) return;
+    if (!x || !period || cycleError) return;
     setCreating(true);
     try {
-      const r = await ensureCycle(x);
-      toast.success(r.created ? "Entrega do ciclo criada" : "A entrega deste ciclo já existe", { description: `${x.brand.name} · ${x.front.name} · ${short(x.period.start)}–${short(x.period.end)}` });
+      // Salva primeiro o que está na tela, para a entrega usar exatamente o ciclo mostrado.
+      if (dirty) { await patchFront(x.front.id, patch()); loadedFor.current = null; }
+      const current = { ...x, front: { ...x.front, ...patch() }, period };
+      const r = await ensureCycle(current);
+      toast.success(r.created ? "Entrega do ciclo criada" : "A entrega deste ciclo já existe", { description: `${x.brand.name} · ${x.front.name} · ${short(period.start)}–${short(period.end)}` });
       refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível criar a entrega."); } finally { setCreating(false); }
   };
@@ -74,17 +108,27 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
       {!x ? (fronts.isLoading ? <p className="e-caption">Carregando…</p> : <EmptyState compact kind="search" title="Frente não encontrada" actions={<Link to="/workspace/controle" className="e-btn secondary sm">Abrir o Controle</Link>} />) : <>
         <div className="coverage-detail-summary">
           <Badge tone={TONES[x.level]} dot>{RISK_LABELS[x.level]}</Badge>
-          <p>{x.front.approved_until ? `Conteúdo aprovado até ${short(x.front.approved_until)}. Começar a produzir em ${short(produce)}.` : "Ainda não há conteúdo aprovado para esta frente."}</p>
+          <p>{approved ? `Conteúdo aprovado até ${short(approved)}. Começar a produzir em ${short(produce)}.` : "Ainda não há conteúdo aprovado para esta frente."}</p>
         </div>
         <div className="e-row" style={{ gap: 10, alignItems: "flex-start" }}>
           <div className="e-grow"><Field label="Aprovado até (último aprovado)" type="date" value={approved} onChange={(e) => setApproved(e.target.value)} help="A data do último post aprovado pelo cliente." /></div>
           <div style={{ width: 150 }}><Field label="Antecedência" type="number" min={0} max={60} suffix="dias" value={lead} onChange={(e) => setLead(e.target.value)} /></div>
         </div>
 
-        <section className="coverage-cycle">
-          <span className="e-label">Próximo ciclo</span>
-          <h4>{short(x.period.start)} — {short(x.period.end)}</h4>
-          <Button variant="secondary" icon="plus" loading={creating} onClick={cycle}>Criar entrega do ciclo</Button>
+        <section className="coverage-cycle stack" style={{ gap: 12 }}>
+          <div className="e-row between" style={{ gap: 10, alignItems: "center" }}>
+            <span className="e-label">Próximo ciclo</span>
+            <Badge tone={manual ? "review" : "glass"}>{manual ? "Datas definidas à mão" : "Calculado pelo ritmo"}</Badge>
+          </div>
+          <Select label="Ritmo da frente" value={recurrence} onChange={setRecurrence} options={Object.entries(RECURRENCES).map(([value, label]) => ({ value, label }))} />
+          <div className="e-row" style={{ gap: 10, alignItems: "flex-start" }}>
+            <div className="e-grow"><Field label="Início do ciclo" type="date" value={period?.start ?? ""} onChange={(e) => editCycle("start", e.target.value)} /></div>
+            <div className="e-grow"><Field label="Fim do ciclo" type="date" value={period?.end ?? ""} min={period?.start} onChange={(e) => editCycle("end", e.target.value)} error={cycleError} /></div>
+          </div>
+          <div className="e-row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <Button variant="secondary" icon="plus" loading={creating} disabled={!!cycleError} onClick={cycle}>Criar entrega do ciclo</Button>
+            {manual && <Button variant="ghost" onClick={() => setManual(false)}>Voltar ao cálculo automático</Button>}
+          </div>
         </section>
 
         <div className="stack" style={{ gap: 6 }}>

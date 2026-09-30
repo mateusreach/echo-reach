@@ -101,9 +101,13 @@ export function frontRisk(front: Pick<Front, "approved_until" | "lead_days">) {
 /** Período pendente da frente — o ciclo que precisa ser trabalhado a seguir. */
 export function frontPeriod(front: Front): { start: string; end: string } {
   const base = front.approved_until ? localDate(front.approved_until) : today();
-  const start = front.pending_start ? localDate(front.pending_start) : addDays(base, 1);
+  // Datas definidas à mão valem até o ciclo ser coberto; depois, volta o cálculo pelo ritmo.
+  const stale = !!(front.pending_end && front.approved_until && front.pending_end <= front.approved_until);
+  const pendingStart = stale ? null : front.pending_start;
+  const pendingEnd = stale ? null : front.pending_end;
+  const start = pendingStart ? localDate(pendingStart) : addDays(base, 1);
   let end: Date;
-  if (front.pending_end) end = localDate(front.pending_end);
+  if (pendingEnd) end = localDate(pendingEnd);
   else if (front.recurrence === "weekly") end = addDays(base, 7);
   else if (front.recurrence === "biweekly") end = addDays(base, 14);
   else if (front.recurrence === "monthly") end = addMonths(base, 1);

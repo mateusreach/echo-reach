@@ -173,7 +173,7 @@ export async function patchTask(id: string, patch: TaskPatch) {
 
 /** Cria (ou devolve) a entrega do próximo ciclo da frente — nunca duplica. */
 /** Edição rápida da frente (Controle e Home): último aprovado e antecedência. */
-export async function patchFront(id: string, patch: { approved_until?: string | null; lead_days?: number }) {
+export async function patchFront(id: string, patch: { approved_until?: string | null; lead_days?: number; recurrence?: string; pending_start?: string | null; pending_end?: string | null }) {
   if (isDemoMode()) {
     const f = demo().fronts.find((x) => x.front.id === id);
     if (f) { Object.assign(f.front, patch); Object.assign(f, frontRisk(f.front), { period: frontPeriod(f.front) }); }
