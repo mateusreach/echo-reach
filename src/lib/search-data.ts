@@ -14,6 +14,7 @@ import { demoPlanStore } from "./plan-data";
 import { demoSpaceStore } from "./space-data";
 import { loadTeam } from "./team-data";
 import { listItems, STATUS_LABEL } from "./like-data";
+import { getModuleState } from "./modules";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -98,12 +99,15 @@ export async function searchAll(q: string, opts: { client?: boolean; limit?: num
   const limit = opts.limit ?? 40;
   if (isDemoMode()) {
     const client = opts.client ?? isViewingAsClient();
-    const ranked = (await demoDocs(client)).map((d) => ({ ...d, rank: score(term, d.title, d.sub) })).filter((d) => d.rank > 0).sort((a, b) => b.rank - a.rank || (b.at ?? "").localeCompare(a.at ?? ""));
+    const likeOff = (await getModuleState("like")).suspended;
+    const ranked = (await demoDocs(client)).filter((d) => !(likeOff && d.kind === "material")).map((d) => ({ ...d, rank: score(term, d.title, d.sub) })).filter((d) => d.rank > 0).sort((a, b) => b.rank - a.rank || (b.at ?? "").localeCompare(a.at ?? ""));
     return capPerKind(ranked, opts.perKind).slice(0, limit);
   }
   const { data, error } = await db.rpc("echo_search", { p_q: term, p_limit: opts.perKind ? 100 : limit });
   if (error) throw error;
-  const hits = ((data ?? []) as any[]).map((r) => ({ kind: r.kind, id: r.id, title: r.title, sub: r.sub, brandSlug: r.brand_slug, href: r.href, at: r.at, rank: r.rank }));
+  // Com o Like suspenso, materiais não aparecem na busca (não levam a uma tela indisponível).
+  const likeOff = (await getModuleState("like")).suspended;
+  const hits = ((data ?? []) as any[]).filter((r) => !(likeOff && (r.kind === "material" || String(r.href ?? "").startsWith("/like")))).map((r) => ({ kind: r.kind, id: r.id, title: r.title, sub: r.sub, brandSlug: r.brand_slug, href: r.href, at: r.at, rank: r.rank }));
   return capPerKind(hits, opts.perKind).slice(0, limit);
 }
 

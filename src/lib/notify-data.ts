@@ -4,6 +4,7 @@
 // gatilhos da migração echo_like_notify_links. No demo: memória, com as mesmas
 // regras (evento desligado não entra; 1 lembrete por pessoa por dia).
 // ---------------------------------------------------------------------------
+import { getModuleState } from "./modules";
 import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "./home-data";
 
@@ -76,10 +77,14 @@ export function demoNotify(userIds: string[], n: { brandSlug: string | null; kin
 export const demoPrefsOf = (userId: string) => demo.prefs.get(userId) ?? DEFAULT_PREFS;
 
 // ----- API ---------------------------------------------------------------------------------
+// Com o Like suspenso, avisos do Like não aparecem no sino (não convidam a usar o módulo).
+const isLikeNotice = (n: { kind: string; link?: string | null }) => n.kind.startsWith("like.") || (n.link ?? "").startsWith("/like") || (n.link ?? "").startsWith("/l/");
+
 export async function listNotifications(userId: string, limit = 30): Promise<Notification[]> {
-  if (isDemoMode()) { seedDemo(); return clone(demo.list.filter((n) => n.userId === userId).slice(0, limit)); }
+  const likeOff = (await getModuleState("like")).suspended;
+  if (isDemoMode()) { seedDemo(); return clone(demo.list.filter((n) => n.userId === userId && !(likeOff && isLikeNotice(n))).slice(0, limit)); }
   const { data } = await db.from("notifications").select("*, brands(slug)").eq("user_id", userId).order("created_at", { ascending: false }).limit(limit);
-  return ((data ?? []) as any[]).map((n) => ({ id: n.id, userId: n.user_id, brandSlug: n.brands?.slug ?? null, kind: n.kind, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at }));
+  return ((data ?? []) as any[]).filter((n) => !(likeOff && isLikeNotice(n))).map((n) => ({ id: n.id, userId: n.user_id, brandSlug: n.brands?.slug ?? null, kind: n.kind, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at }));
 }
 
 export async function markAllRead(userId: string) {

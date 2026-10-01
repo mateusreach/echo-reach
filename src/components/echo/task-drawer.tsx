@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useLikeSuspended } from "@/lib/modules";
 import { Badge, Button } from "./primitives";
 import { Checkbox, Field, Menu, Select, Switch, TextArea, Tooltip } from "./controls";
 import { Drawer } from "./overlays";
@@ -16,6 +17,7 @@ import { daysSince, isLateTask, listTaskReviews, patchTask, setTaskStatus, type 
 import { listPickable } from "@/lib/team-data";
 
 export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; onChanged: () => void; size?: "sm" | "md" }) {
+  const likeOff = useLikeSuspended();
   return (
     <Menu align="right" trigger={({ toggle }) => (
       <button type="button" className={`status-trigger ${size}`} onClick={(e) => { e.stopPropagation(); toggle(); }} aria-label={`Etapa: ${task.status}. Mudar etapa`}>
@@ -24,8 +26,12 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
     )} items={[
       { title: "Mover para" },
       ...WORK_STATUSES.map((s) => {
+        // A conclusão da avaliação externa é decisão do cliente. Com o Like em ajustes, a decisão
+        // fica pendente (nunca aprovada por aqui) e nenhuma etapa nova entra em avaliação externa.
         const blocked = task.status === "Avaliação externa" && s === "Concluído";
-        return { label: blocked ? "Concluído · decisão do cliente no Like" : s, icon: s === task.status ? ("check" as const) : blocked ? ("lock" as const) : undefined, disabled: s === task.status || blocked, onSelect: async () => {
+        const toExternal = likeOff && s === "Avaliação externa" && task.status !== s;
+        const label = blocked ? (likeOff ? "Concluído · aguarda o cliente (Like em ajustes)" : "Concluído · decisão do cliente no Like") : toExternal ? "Avaliação externa · Like em ajustes" : s;
+        return { label, icon: s === task.status ? ("check" as const) : blocked || toExternal ? ("lock" as const) : undefined, disabled: s === task.status || blocked || toExternal, onSelect: async () => {
           try { await setTaskStatus(task.id, s as WorkStatus, { from: task.status }); toast.success(`Movida para ${s}`, { description: task.title }); onChanged(); }
           catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível mudar a etapa."); }
         } };
@@ -50,7 +56,8 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   if (!t || !d) return <Drawer open={false} onClose={onClose} title="" />;
   const dirty = !!task && JSON.stringify(d) !== JSON.stringify(draftOf(task));
   const checklist = d.reviewChecklist.split("\n").map((x) => x.trim()).filter(Boolean);
-  const canSendLike = !!t.likeMaterial && ["Avaliação interna", "Ajuste", "Aguardando retorno externo"].includes(t.status);
+  const likeOff = useLikeSuspended();
+  const canSendLike = !likeOff && !!t.likeMaterial && ["Avaliação interna", "Ajuste", "Aguardando retorno externo"].includes(t.status);
   const idx = WORK_STATUSES.indexOf(t.status);
   const owners = [...new Set([...(people.data ?? []).map((p) => p.name), ...(t.owner ? [t.owner] : [])])];
   return (
@@ -64,6 +71,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
         <StatusMenu task={t} onChanged={onChanged} size="md" />
         {isLateTask(t) && <Badge tone="late" dot>Atrasada</Badge>}
         {t.status === "Avaliação externa" && <Badge tone="glass" icon="heart">Com o cliente há {daysSince(t.since)} {daysSince(t.since) === 1 ? "dia" : "dias"}</Badge>}
+        {t.status === "Avaliação externa" && likeOff && <Badge tone="review" icon="lock">Decisão pendente · Like em ajustes</Badge>}
         {t.likeMaterial && <Badge tone="glass" icon="heart">Vai para o Like · {t.likeMaterial}</Badge>}
       </div>
       <ol className="flow-steps" aria-label="Etapas">
@@ -79,7 +87,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
         </div>
       </div>
       {t.sector && <span className="e-caption"><Icon name="grid" size="sm" /> Setor: {t.sector}</span>}
-      <Switch label="Preparar material para aprovação no Like" checked={!!d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview }))} />
+      <Switch label={likeOff ? "Preparar material para aprovação no Like (em ajustes)" : "Preparar material para aprovação no Like"} disabled={likeOff && !d.likeMaterial} checked={!!d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview }))} />
       {!!d.likeMaterial && <Select label="Tipo de material" value={d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v }))} options={MATERIAL_TYPES.map((m) => ({ value: m.value, label: m.label }))} />}
       <TextArea label="Observações" optional rows={3} value={d.note} onChange={(e) => setD((d) => d && ({ ...d, note: e.target.value }))} />
       <button type="button" className="plan-toggle" aria-expanded={more} onClick={() => setMore(!more)} style={{ justifySelf: "start" }}><Icon name={more ? "chevUp" : "chevDown"} size="sm" /> Mais detalhes</button>
@@ -102,8 +110,8 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       </div>}
       {t.likeMaterial && <div className="like-send">
         <Icon name="heart" />
-        <span className="e-grow"><b>Material para aprovação</b><span className="e-caption" style={{ display: "block" }}>{canSendLike ? "Prepare os arquivos no Like. O envio ao cliente depende da avaliação interna." : "Fica disponível depois da avaliação interna."}</span></span>
-        {canSendLike ? <Link to={`/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Preparar no Like</Link> : <Tooltip text="Disponível depois da avaliação interna"><span><Button size="sm" icon="send" disabled>Enviar para aprovação</Button></span></Tooltip>}
+        <span className="e-grow"><b>Material para aprovação</b><span className="e-caption" style={{ display: "block" }}>{likeOff ? "O Like está em ajustes. A produção pode ser concluída normalmente; a aprovação do cliente fica pendente até a reativação." : canSendLike ? "Prepare os arquivos no Like. O envio ao cliente depende da avaliação interna." : "Fica disponível depois da avaliação interna."}</span></span>
+        {likeOff ? <Badge tone="review" icon="lock">Em ajustes</Badge> : canSendLike ? <Link to={`/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Preparar no Like</Link> : <Tooltip text="Disponível depois da avaliação interna"><span><Button size="sm" icon="send" disabled>Enviar para aprovação</Button></span></Tooltip>}
       </div>}
       {(reviews.data ?? []).length > 0 && <div className="e-stack" style={{ gap: 6 }}>
         <span className="e-label">Histórico de avaliações</span>

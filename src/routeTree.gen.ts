@@ -21,6 +21,7 @@ import { Route as Espaco360RouteImport } from './routes/espaco-360'
 import { Route as EspecialistasIaRouteImport } from './routes/especialistas-ia'
 import { Route as EstruturaRouteImport } from './routes/estrutura'
 import { Route as EvolucaoRouteImport } from './routes/evolucao'
+import { Route as LikeRouteImport } from './routes/like'
 import { Route as MercadoRouteImport } from './routes/mercado'
 import { Route as MeuAcessoRouteImport } from './routes/meu-acesso'
 import { Route as PesquisaRouteImport } from './routes/pesquisa'
@@ -139,6 +140,11 @@ const EvolucaoRoute = EvolucaoRouteImport.update({
   path: '/evolucao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LikeRoute = LikeRouteImport.update({
+  id: '/like',
+  path: '/like',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MercadoRoute = MercadoRouteImport.update({
   id: '/mercado',
   path: '/mercado',
@@ -240,19 +246,19 @@ const LTokenRoute = LTokenRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const LikeIndexRoute = LikeIndexRouteImport.update({
-  id: '/like/',
-  path: '/like/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeDiagnosticoRoute = LikeDiagnosticoRouteImport.update({
-  id: '/like/diagnostico',
-  path: '/like/diagnostico',
-  getParentRoute: () => rootRouteImport,
+  id: '/diagnostico',
+  path: '/diagnostico',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikePainelRoute = LikePainelRouteImport.update({
-  id: '/like/painel',
-  path: '/like/painel',
-  getParentRoute: () => rootRouteImport,
+  id: '/painel',
+  path: '/painel',
+  getParentRoute: () => LikeRoute,
 } as any)
 const WorkspaceIndexRoute = WorkspaceIndexRouteImport.update({
   id: '/',
@@ -371,35 +377,35 @@ const E360BrandSlugResultadosRoute = E360BrandSlugResultadosRouteImport.update({
   getParentRoute: () => E360BrandSlugRoute,
 } as any)
 const LikeBrandSlugIndexRoute = LikeBrandSlugIndexRouteImport.update({
-  id: '/like/$brandSlug/',
-  path: '/like/$brandSlug/',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/',
+  path: '/$brandSlug/',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeBrandSlugCalendarioRoute = LikeBrandSlugCalendarioRouteImport.update({
-  id: '/like/$brandSlug/calendario',
-  path: '/like/$brandSlug/calendario',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/calendario',
+  path: '/$brandSlug/calendario',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeBrandSlugConfiguracoesRoute =
   LikeBrandSlugConfiguracoesRouteImport.update({
-    id: '/like/$brandSlug/configuracoes',
-    path: '/like/$brandSlug/configuracoes',
-    getParentRoute: () => rootRouteImport,
+    id: '/$brandSlug/configuracoes',
+    path: '/$brandSlug/configuracoes',
+    getParentRoute: () => LikeRoute,
   } as any)
 const LikeBrandSlugEnviarRoute = LikeBrandSlugEnviarRouteImport.update({
-  id: '/like/$brandSlug/enviar',
-  path: '/like/$brandSlug/enviar',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/enviar',
+  path: '/$brandSlug/enviar',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeBrandSlugGradeRoute = LikeBrandSlugGradeRouteImport.update({
-  id: '/like/$brandSlug/grade',
-  path: '/like/$brandSlug/grade',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/grade',
+  path: '/$brandSlug/grade',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeBrandSlugHistoricoRoute = LikeBrandSlugHistoricoRouteImport.update({
-  id: '/like/$brandSlug/historico',
-  path: '/like/$brandSlug/historico',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/historico',
+  path: '/$brandSlug/historico',
+  getParentRoute: () => LikeRoute,
 } as any)
 const WorkspaceClienteBrandSlugRoute =
   WorkspaceClienteBrandSlugRouteImport.update({
@@ -420,15 +426,15 @@ const E360BrandSlugCampanhaCampaignIdRoute =
     getParentRoute: () => E360BrandSlugRoute,
   } as any)
 const LikeBrandSlugMItemIdRoute = LikeBrandSlugMItemIdRouteImport.update({
-  id: '/like/$brandSlug/m/$itemId',
-  path: '/like/$brandSlug/m/$itemId',
-  getParentRoute: () => rootRouteImport,
+  id: '/$brandSlug/m/$itemId',
+  path: '/$brandSlug/m/$itemId',
+  getParentRoute: () => LikeRoute,
 } as any)
 const LikeBrandSlugRodadaRoundIdRoute =
   LikeBrandSlugRodadaRoundIdRouteImport.update({
-    id: '/like/$brandSlug/rodada/$roundId',
-    path: '/like/$brandSlug/rodada/$roundId',
-    getParentRoute: () => rootRouteImport,
+    id: '/$brandSlug/rodada/$roundId',
+    path: '/$brandSlug/rodada/$roundId',
+    getParentRoute: () => LikeRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -444,6 +450,7 @@ export interface FileRoutesByFullPath {
   '/especialistas-ia': typeof EspecialistasIaRoute
   '/estrutura': typeof EstruturaRoute
   '/evolucao': typeof EvolucaoRoute
+  '/like': typeof LikeRouteWithChildren
   '/mercado': typeof MercadoRoute
   '/meu-acesso': typeof MeuAcessoRoute
   '/pesquisa': typeof PesquisaRoute
@@ -583,6 +590,7 @@ export interface FileRoutesById {
   '/especialistas-ia': typeof EspecialistasIaRoute
   '/estrutura': typeof EstruturaRoute
   '/evolucao': typeof EvolucaoRoute
+  '/like': typeof LikeRouteWithChildren
   '/mercado': typeof MercadoRoute
   '/meu-acesso': typeof MeuAcessoRoute
   '/pesquisa': typeof PesquisaRoute
@@ -656,6 +664,7 @@ export interface FileRouteTypes {
     | '/especialistas-ia'
     | '/estrutura'
     | '/evolucao'
+    | '/like'
     | '/mercado'
     | '/meu-acesso'
     | '/pesquisa'
@@ -794,6 +803,7 @@ export interface FileRouteTypes {
     | '/especialistas-ia'
     | '/estrutura'
     | '/evolucao'
+    | '/like'
     | '/mercado'
     | '/meu-acesso'
     | '/pesquisa'
@@ -866,6 +876,7 @@ export interface RootRouteChildren {
   EspecialistasIaRoute: typeof EspecialistasIaRoute
   EstruturaRoute: typeof EstruturaRoute
   EvolucaoRoute: typeof EvolucaoRoute
+  LikeRoute: typeof LikeRouteWithChildren
   MercadoRoute: typeof MercadoRoute
   MeuAcessoRoute: typeof MeuAcessoRoute
   PesquisaRoute: typeof PesquisaRoute
@@ -875,25 +886,14 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   WorkspaceRoute: typeof WorkspaceRouteWithChildren
   LTokenRoute: typeof LTokenRoute
-  LikeDiagnosticoRoute: typeof LikeDiagnosticoRoute
-  LikePainelRoute: typeof LikePainelRoute
-  LikeIndexRoute: typeof LikeIndexRoute
   BBrandSlugAgendaRoute: typeof BBrandSlugAgendaRoute
   BBrandSlugBibliotecaRoute: typeof BBrandSlugBibliotecaRoute
   BBrandSlugConfiguracoesRoute: typeof BBrandSlugConfiguracoesRoute
   BBrandSlugEspaco360Route: typeof BBrandSlugEspaco360Route
   BBrandSlugPlanoRoute: typeof BBrandSlugPlanoRoute
   BBrandSlugResultadosRoute: typeof BBrandSlugResultadosRoute
-  LikeBrandSlugCalendarioRoute: typeof LikeBrandSlugCalendarioRoute
-  LikeBrandSlugConfiguracoesRoute: typeof LikeBrandSlugConfiguracoesRoute
-  LikeBrandSlugEnviarRoute: typeof LikeBrandSlugEnviarRoute
-  LikeBrandSlugGradeRoute: typeof LikeBrandSlugGradeRoute
-  LikeBrandSlugHistoricoRoute: typeof LikeBrandSlugHistoricoRoute
   BBrandSlugIndexRoute: typeof BBrandSlugIndexRoute
-  LikeBrandSlugIndexRoute: typeof LikeBrandSlugIndexRoute
   BBrandSlugCampanhaCampaignIdRoute: typeof BBrandSlugCampanhaCampaignIdRoute
-  LikeBrandSlugMItemIdRoute: typeof LikeBrandSlugMItemIdRoute
-  LikeBrandSlugRodadaRoundIdRoute: typeof LikeBrandSlugRodadaRoundIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -980,6 +980,13 @@ declare module '@tanstack/react-router' {
       path: '/evolucao'
       fullPath: '/evolucao'
       preLoaderRoute: typeof EvolucaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/like': {
+      id: '/like'
+      path: '/like'
+      fullPath: '/like'
+      preLoaderRoute: typeof LikeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mercado': {
@@ -1124,24 +1131,24 @@ declare module '@tanstack/react-router' {
     }
     '/like/': {
       id: '/like/'
-      path: '/like'
+      path: '/'
       fullPath: '/like/'
       preLoaderRoute: typeof LikeIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/diagnostico': {
       id: '/like/diagnostico'
-      path: '/like/diagnostico'
+      path: '/diagnostico'
       fullPath: '/like/diagnostico'
       preLoaderRoute: typeof LikeDiagnosticoRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/painel': {
       id: '/like/painel'
-      path: '/like/painel'
+      path: '/painel'
       fullPath: '/like/painel'
       preLoaderRoute: typeof LikePainelRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/workspace/': {
       id: '/workspace/'
@@ -1306,45 +1313,45 @@ declare module '@tanstack/react-router' {
     }
     '/like/$brandSlug/': {
       id: '/like/$brandSlug/'
-      path: '/like/$brandSlug'
+      path: '/$brandSlug'
       fullPath: '/like/$brandSlug/'
       preLoaderRoute: typeof LikeBrandSlugIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/calendario': {
       id: '/like/$brandSlug/calendario'
-      path: '/like/$brandSlug/calendario'
+      path: '/$brandSlug/calendario'
       fullPath: '/like/$brandSlug/calendario'
       preLoaderRoute: typeof LikeBrandSlugCalendarioRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/configuracoes': {
       id: '/like/$brandSlug/configuracoes'
-      path: '/like/$brandSlug/configuracoes'
+      path: '/$brandSlug/configuracoes'
       fullPath: '/like/$brandSlug/configuracoes'
       preLoaderRoute: typeof LikeBrandSlugConfiguracoesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/enviar': {
       id: '/like/$brandSlug/enviar'
-      path: '/like/$brandSlug/enviar'
+      path: '/$brandSlug/enviar'
       fullPath: '/like/$brandSlug/enviar'
       preLoaderRoute: typeof LikeBrandSlugEnviarRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/grade': {
       id: '/like/$brandSlug/grade'
-      path: '/like/$brandSlug/grade'
+      path: '/$brandSlug/grade'
       fullPath: '/like/$brandSlug/grade'
       preLoaderRoute: typeof LikeBrandSlugGradeRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/historico': {
       id: '/like/$brandSlug/historico'
-      path: '/like/$brandSlug/historico'
+      path: '/$brandSlug/historico'
       fullPath: '/like/$brandSlug/historico'
       preLoaderRoute: typeof LikeBrandSlugHistoricoRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/workspace/cliente/$brandSlug': {
       id: '/workspace/cliente/$brandSlug'
@@ -1369,17 +1376,17 @@ declare module '@tanstack/react-router' {
     }
     '/like/$brandSlug/m/$itemId': {
       id: '/like/$brandSlug/m/$itemId'
-      path: '/like/$brandSlug/m/$itemId'
+      path: '/$brandSlug/m/$itemId'
       fullPath: '/like/$brandSlug/m/$itemId'
       preLoaderRoute: typeof LikeBrandSlugMItemIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
     '/like/$brandSlug/rodada/$roundId': {
       id: '/like/$brandSlug/rodada/$roundId'
-      path: '/like/$brandSlug/rodada/$roundId'
+      path: '/$brandSlug/rodada/$roundId'
       fullPath: '/like/$brandSlug/rodada/$roundId'
       preLoaderRoute: typeof LikeBrandSlugRodadaRoundIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof LikeRoute
     }
   }
 }
@@ -1453,6 +1460,36 @@ const E360RouteChildren: E360RouteChildren = {
 
 const E360RouteWithChildren = E360Route._addFileChildren(E360RouteChildren)
 
+interface LikeRouteChildren {
+  LikeDiagnosticoRoute: typeof LikeDiagnosticoRoute
+  LikePainelRoute: typeof LikePainelRoute
+  LikeIndexRoute: typeof LikeIndexRoute
+  LikeBrandSlugCalendarioRoute: typeof LikeBrandSlugCalendarioRoute
+  LikeBrandSlugConfiguracoesRoute: typeof LikeBrandSlugConfiguracoesRoute
+  LikeBrandSlugEnviarRoute: typeof LikeBrandSlugEnviarRoute
+  LikeBrandSlugGradeRoute: typeof LikeBrandSlugGradeRoute
+  LikeBrandSlugHistoricoRoute: typeof LikeBrandSlugHistoricoRoute
+  LikeBrandSlugIndexRoute: typeof LikeBrandSlugIndexRoute
+  LikeBrandSlugMItemIdRoute: typeof LikeBrandSlugMItemIdRoute
+  LikeBrandSlugRodadaRoundIdRoute: typeof LikeBrandSlugRodadaRoundIdRoute
+}
+
+const LikeRouteChildren: LikeRouteChildren = {
+  LikeDiagnosticoRoute: LikeDiagnosticoRoute,
+  LikePainelRoute: LikePainelRoute,
+  LikeIndexRoute: LikeIndexRoute,
+  LikeBrandSlugCalendarioRoute: LikeBrandSlugCalendarioRoute,
+  LikeBrandSlugConfiguracoesRoute: LikeBrandSlugConfiguracoesRoute,
+  LikeBrandSlugEnviarRoute: LikeBrandSlugEnviarRoute,
+  LikeBrandSlugGradeRoute: LikeBrandSlugGradeRoute,
+  LikeBrandSlugHistoricoRoute: LikeBrandSlugHistoricoRoute,
+  LikeBrandSlugIndexRoute: LikeBrandSlugIndexRoute,
+  LikeBrandSlugMItemIdRoute: LikeBrandSlugMItemIdRoute,
+  LikeBrandSlugRodadaRoundIdRoute: LikeBrandSlugRodadaRoundIdRoute,
+}
+
+const LikeRouteWithChildren = LikeRoute._addFileChildren(LikeRouteChildren)
+
 interface WorkspaceRouteChildren {
   WorkspaceAgendaRoute: typeof WorkspaceAgendaRoute
   WorkspaceAvaliacoesRoute: typeof WorkspaceAvaliacoesRoute
@@ -1502,6 +1539,7 @@ const rootRouteChildren: RootRouteChildren = {
   EspecialistasIaRoute: EspecialistasIaRoute,
   EstruturaRoute: EstruturaRoute,
   EvolucaoRoute: EvolucaoRoute,
+  LikeRoute: LikeRouteWithChildren,
   MercadoRoute: MercadoRoute,
   MeuAcessoRoute: MeuAcessoRoute,
   PesquisaRoute: PesquisaRoute,
@@ -1511,25 +1549,14 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
   LTokenRoute: LTokenRoute,
-  LikeDiagnosticoRoute: LikeDiagnosticoRoute,
-  LikePainelRoute: LikePainelRoute,
-  LikeIndexRoute: LikeIndexRoute,
   BBrandSlugAgendaRoute: BBrandSlugAgendaRoute,
   BBrandSlugBibliotecaRoute: BBrandSlugBibliotecaRoute,
   BBrandSlugConfiguracoesRoute: BBrandSlugConfiguracoesRoute,
   BBrandSlugEspaco360Route: BBrandSlugEspaco360Route,
   BBrandSlugPlanoRoute: BBrandSlugPlanoRoute,
   BBrandSlugResultadosRoute: BBrandSlugResultadosRoute,
-  LikeBrandSlugCalendarioRoute: LikeBrandSlugCalendarioRoute,
-  LikeBrandSlugConfiguracoesRoute: LikeBrandSlugConfiguracoesRoute,
-  LikeBrandSlugEnviarRoute: LikeBrandSlugEnviarRoute,
-  LikeBrandSlugGradeRoute: LikeBrandSlugGradeRoute,
-  LikeBrandSlugHistoricoRoute: LikeBrandSlugHistoricoRoute,
   BBrandSlugIndexRoute: BBrandSlugIndexRoute,
-  LikeBrandSlugIndexRoute: LikeBrandSlugIndexRoute,
   BBrandSlugCampanhaCampaignIdRoute: BBrandSlugCampanhaCampaignIdRoute,
-  LikeBrandSlugMItemIdRoute: LikeBrandSlugMItemIdRoute,
-  LikeBrandSlugRodadaRoundIdRoute: LikeBrandSlugRodadaRoundIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

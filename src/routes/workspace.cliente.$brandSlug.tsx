@@ -14,6 +14,7 @@ import { WORK_ORDER_KINDS } from "@/lib/work-orders";
 import { createOpsTask, isLateTask, type OpsTask } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
 import { setClientContext } from "@/lib/ecosystem";
+import { useLikeSuspended } from "@/lib/modules";
 import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, loadClientOps, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
 
 type Tab = "entregas" | "frentes" | "responsaveis" | "avulsas";
@@ -123,6 +124,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
   const [open, setOpen] = useState<string[]>([]);
   const [applying, setApplying] = useState<Order | null>(null);
   const [creating, setCreating] = useState(false);
+  const likeOff = useLikeSuspended();
   const list = d.orders.filter((o) => filter === "todas" || (filter === "concluidas" ? o.external === "Concluído" && o.tasks.length > 0 : !(o.external === "Concluído" && o.tasks.length > 0)));
   const toggle = (id: string) => setOpen((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   useEffect(() => { if (!open.length && list[0]) setOpen([list[0].id]); }, []);
@@ -165,7 +167,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
                 )}
                 <div className="e-row wrap" style={{ gap: 6 }}>
                   <Button size="sm" variant="secondary" icon="layers" onClick={() => setApplying(o)}>Aplicar modelo</Button>
-                  {o.tasks.some((t) => t.likeMaterial && t.status !== "Concluído") && <Link to={`/like/${d.brand.slug}/enviar?entrega=${o.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar entrega ao Like</Link>}
+                  {!likeOff && o.tasks.some((t) => t.likeMaterial && t.status !== "Concluído") && <Link to={`/like/${d.brand.slug}/enviar?entrega=${o.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar entrega ao Like</Link>}
                   <AddTaskInline onAdd={async (title) => { await addTask(d, o.id, title); onChanged(); }} />
                 </div>
               </div>
@@ -211,8 +213,9 @@ function ApplyModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order 
   const [id, setId] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (order) setId(d.fronts.find((f) => f.front.id === order.frontId)?.front.template_id ?? d.templates.find((t) => t.name === "Feed do Instagram")?.id ?? d.templates[0]?.id ?? ""); }, [order?.id]);
+  const likeOff = useLikeSuspended();
   const t = d.templates.find((x) => x.id === id);
-  const rows = t && order ? previewTemplate(t, d.owners, order.due) : [];
+  const rows = t && order ? previewTemplate(t, d.owners, order.due, likeOff) : [];
   return (
     <Modal open={!!order} onClose={onClose} icon="layers" title="Aplicar modelo de execução" sub={order?.title}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={busy} disabled={!t || busy} onClick={async () => { if (!t || !order) return; setBusy(true); try { const n = await applyExecTemplate(d, order, t); toast.success(n ? `${n} ${n === 1 ? "etapa criada" : "etapas criadas"}` : "Modelo já aplicado", { description: `${t.name} em ${order.title}` }); onDone(); onClose(); } catch { toast.error("Não foi possível aplicar."); } finally { setBusy(false); } }}>Criar {rows.length} etapas</Button></>}>

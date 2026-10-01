@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useLikeSuspended } from "@/lib/modules";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
@@ -504,6 +505,7 @@ function ScriptBlock({ value, onChange, ro }: { value: string; onChange: (v: str
 }
 
 function ContentDrawer({ conteudo, d, canEdit, slug, onClose, onChanged, onOpenIdeia }: { conteudo: Conteudo | null; d: LibraryData; canEdit: boolean; slug: string; onClose: () => void; onChanged: () => void; onOpenIdeia: (id: string) => void }) {
+  const likeOff = useLikeSuspended();
   const [x, setX] = useState<Conteudo | null>(null);
   const [tab, setTab] = useState<CTab>("briefing");
   const [saving, setSaving] = useState(false);
@@ -531,9 +533,10 @@ function ContentDrawer({ conteudo, d, canEdit, slug, onClose, onChanged, onOpenI
       footer={canEdit ? <><Button variant="ghost" onClick={onClose}>Fechar</Button><Button icon="check" loading={saving} disabled={!dirty} onClick={save}>Salvar</Button></> : undefined}>
       <div className="drawer-actions">
         <Badge tone={CONT_TONE[cur.status]} dot>{label(CONTEUDO_STATUSES, cur.status)}</Badge>
-        {like && <Link to={"/like" as never} className="e-btn ghost sm"><Icon name="heart" size="sm" /> Ver no Like · {LIKE_LABEL[like.status]}{like.round > 1 ? ` · rodada ${like.round}` : ""}</Link>}
+        {like && likeOff && <Badge tone="review" icon="lock">Like em ajustes · {LIKE_LABEL[like.status]}</Badge>}
+        {like && !likeOff && <Link to={"/like" as never} className="e-btn ghost sm"><Icon name="heart" size="sm" /> Ver no Like · {LIKE_LABEL[like.status]}{like.round > 1 ? ` · rodada ${like.round}` : ""}</Link>}
         <span style={{ flex: 1 }} />
-        {canEdit && <Link to={`/like/${slug}/enviar?conteudo=${cur.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar para aprovação</Link>}
+        {canEdit && !likeOff && <Link to={`/like/${slug}/enviar?conteudo=${cur.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar para aprovação</Link>}
         <WorkspaceButton d={d} type="conteudo" id={cur.id} title={cur.title} description={cur.briefing} due={cur.publish_date} slug={slug} onChanged={onChanged} canEdit={canEdit} />
       </div>
       {origin && <button type="button" className="origin-link" onClick={() => onOpenIdeia(origin.id)}><Icon name="sparkle" size="sm" /> Nasceu da ideia <b>{origin.title}</b><Icon name="chevRight" size="sm" /></button>}

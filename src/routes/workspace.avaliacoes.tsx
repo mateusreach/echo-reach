@@ -83,7 +83,7 @@ function ReviewCard({ task: t, onOpen, onDone }: { task: OpsTask; onOpen: () => 
     setBusy(decision);
     try {
       const next = await submitInternalReview(t, { decision, phrases, comment, checklist: items.map((i) => ({ item: i.item, ok: checked.includes(i.item) })) });
-      if (decision === "aprovado" && t.likeMaterial) { toast.success("Aprovado internamente", { description: "Agora é só montar o envio para o cliente." }); navigate({ to: `/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never }); return; }
+      if (decision === "aprovado" && next === "Avaliação externa") { toast.success("Aprovado internamente", { description: "Agora é só montar o envio para o cliente." }); navigate({ to: `/like/${t.brand.slug}/enviar?tarefa=${t.id}` as never }); return; }
       toast.success(decision === "ajuste" ? "Ajuste pedido" : "Aprovado e concluído", { description: t.title });
       onDone();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível registrar."); } finally { setBusy(null); }

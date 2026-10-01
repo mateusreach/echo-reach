@@ -7,7 +7,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { brandModules, createChannel, getBrandBySlug, updateChannel, type BrandModules } from "@/lib/reach-data";
 import { addDays, createFront, frontPeriod, frontRisk, localDate, saveClientTaskOwner, toISO, today, updateFront, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
-import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, workOrderKindLabel } from "@/lib/work-orders";
+import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, isExternalReview, workOrderKindLabel } from "@/lib/work-orders";
 import { demoOps, DONE, listOpsTasks, type OpsTask } from "@/lib/ops-data";
 import { listExecTemplates, type ExecItem, type ExecTemplate } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
@@ -128,11 +128,12 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
 }
 
 /** Prévia do modelo numa entrega: responsável e prazo pelo que o cliente definiu. */
-export function previewTemplate(template: ExecTemplate, owners: Owner[], due: string | null) {
-  return template.tasks.map((item: ExecItem) => {
+export function previewTemplate(template: ExecTemplate, owners: Owner[], due: string | null, likeSuspended = true) {
+  return template.tasks.filter((item: ExecItem) => !(likeSuspended && isExternalReview(item.title))).map((item: ExecItem) => {
+    const toLike = !!item.like_approval && !likeSuspended;
     const cfg = owners.find((o) => o.task_title.toLowerCase() === item.title.toLowerCase());
     const days = cfg?.days_before ?? item.days_before ?? 0;
-    return { title: item.title, sector: item.sector, owner: cfg?.owner_name ?? null, due: due ? toISO(addDays(localDate(due), -days)) : null, review: !!item.requires_review, like: !!item.like_approval, material: item.like_approval ? item.material_type ?? "post" : null };
+    return { title: item.title, sector: item.sector, owner: cfg?.owner_name ?? null, due: due ? toISO(addDays(localDate(due), -days)) : null, review: !!item.requires_review, like: toLike, material: toLike ? item.material_type ?? "post" : null };
   });
 }
 

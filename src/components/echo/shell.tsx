@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // Echo · Shell (barra superior, ambientes, ⌘K e aparência)
 // ---------------------------------------------------------------------------
+import { useLikeSuspended } from "@/lib/modules";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ROSTER } from "@/lib/clients-data";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -197,6 +198,7 @@ export function EchoTopbar({
     id: `cli-${c.slug}`, group: "Clientes", label: c.name, sub: c.segment ?? (isClient ? "Espaço 360" : "Hub do cliente"), icon: "briefcase",
     run: () => navigate({ to: (isClient ? `/e360/${c.slug}` : `/clientes/${c.slug}`) as never }),
   }));
+  const likeOff = useLikeSuspended();
   const envCommands: CommandItem[] = ENVS.filter((e) => e.href && (envAvailability ? envAvailability[e.id]?.available === true : true)).map((e) => ({
     id: `env-${e.id}`, group: "Ir para", label: e.name, sub: e.tagline, icon: e.icon, run: () => navigate({ to: e.href as never }),
   }));
@@ -206,14 +208,14 @@ export function EchoTopbar({
     { id: "sol", group: "Ações rápidas", label: "Nova solicitação", sub: "Espaço 360", icon: "message", run: () => navigate({ to: "/e360" as never }) },
     ...(isClient ? [] : [
       { id: "tarefa", group: "Ações rápidas", label: "Nova tarefa", sub: "Workspace · Demandas", icon: "plus" as IconName, run: () => navigate({ to: "/workspace/demandas" as never }) },
-      { id: "like", group: "Ações rápidas", label: "Enviar para aprovação", sub: "Like", icon: "send" as IconName, run: () => navigate({ to: "/like" as never }) },
+      ...(likeOff ? [] : [{ id: "like", group: "Ações rápidas", label: "Enviar para aprovação", sub: "Like", icon: "send" as IconName, run: () => navigate({ to: "/like" as never }) }]),
       { id: "busca", group: "Ações rápidas", label: "Pesquisa completa", sub: "Filtros por ambiente, cliente, tipo e período", icon: "search" as IconName, run: () => navigate({ to: "/pesquisa" as never }) },
     ]),
   ];
   // Equipe: "ver como cliente" direto do ⌘K.
   const viewAsCommands: CommandItem[] = isClient || !mounted || isViewingAsClient() ? [] : (clients.data ?? []).map((c) => ({
-    id: `va-${c.slug}`, group: "Ver como cliente", label: `Ver como ${c.name}`, sub: "Abre o Like como o cliente vê", icon: "eye",
-    run: () => { startViewAsClient(c.name); window.location.assign(`/like/${c.slug}`); },
+    id: `va-${c.slug}`, group: "Ver como cliente", label: `Ver como ${c.name}`, sub: likeOff ? "Abre o Espaço 360 como o cliente vê" : "Abre o Like como o cliente vê", icon: "eye",
+    run: () => { startViewAsClient(c.name); window.location.assign(likeOff ? `/e360/${c.slug}` : `/like/${c.slug}`); },
   }));
 
   return (

@@ -10,6 +10,8 @@ import { EchoLogo } from "@/components/echo/logo";
 import { MaterialFrame, ScriptView } from "@/components/echo/like-preview";
 import { LIKE_STATUS_TONE } from "@/components/echo/like-cards";
 import { KIND_LABEL, PENDING, STATUS_LABEL, guestComment, guestDecide, openLink, requestLinkCode, type Guest } from "@/lib/like-data";
+import { ModuleSuspended } from "@/components/echo/module-gate";
+import { useModuleState } from "@/lib/modules";
 
 // Link externo de aprovação: sem conta, sem dados pessoais na URL, sem indexação.
 export const Route = createFileRoute("/l/$token")({
@@ -25,7 +27,15 @@ const GONE: Record<string, { title: string; text: string }> = {
   invalido: { title: "Link não encontrado", text: "Confira se copiou o endereço inteiro ou peça um novo à Reach." },
 };
 
+// Com o Like suspenso, o link não chega a consultar nenhum material.
 function GuestLink() {
+  const mod = useModuleState("like");
+  if (!mod.data) return <div className="gl-page"><Skeleton h={80} r={20} /><Skeleton h={420} r={24} /></div>;
+  if (mod.data.suspended) return <div className="gl-page"><div className="gl-head"><EchoLogo size={24} /></div><ModuleSuspended module="like" reason={mod.data.reason} guest /></div>;
+  return <GuestLinkOpen />;
+}
+
+function GuestLinkOpen() {
   const { token } = Route.useParams();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -39,6 +49,7 @@ function GuestLink() {
 
   if (!ready || view.isLoading) return <div className="gl-page"><Skeleton h={80} r={20} /><Skeleton h={420} r={24} /></div>;
   const v = view.data;
+  if (v?.status === "like_suspenso") return <div className="gl-page"><div className="gl-head"><EchoLogo size={24} /></div><ModuleSuspended module="like" guest /></div>;
   if (!v || v.status !== "ok") {
     const m = GONE[v?.status ?? "invalido"] ?? GONE.invalido;
     return <div className="gl-page"><div className="gl-head"><EchoLogo size={24} /></div><div className="gl-state e-glass"><Icon name="lock" size="lg" /><h1 className="e-h2" style={{ margin: 0 }}>{m.title}</h1><p className="e-body" style={{ margin: 0 }}>{m.text}</p></div></div>;

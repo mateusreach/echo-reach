@@ -762,7 +762,7 @@ export function embedUrl(url: string): string | null {
 // ----- Links de aprovação externos (página 23) ------------------------------------------------
 
 export type ShareLink = { id: string; brandId: string; roundId: string | null; itemId: string | null; label: string | null; canComment: boolean; canDecide: boolean; email: string | null; expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; uses: number; createdAt: string };
-export type LinkStatus = "ok" | "invalido" | "revogado" | "expirado" | "bloqueado";
+export type LinkStatus = "ok" | "invalido" | "revogado" | "expirado" | "bloqueado" | "like_suspenso";
 export type GuestView = { status: LinkStatus; brand?: string; canComment?: boolean; canDecide?: boolean; needsCode?: boolean; expiresAt?: string; items?: { id: string; title: string; kind: ItemKind; status: ItemStatus; publishAt: string | null; presetDimension: string | null; version: Version | null; comments: { authorName: string; body: string; createdAt: string }[] }[] };
 export type Guest = { name: string; email: string; code?: string };
 

@@ -295,6 +295,15 @@ function demo(role: "team" | "client"): HomeData {
 }
 
 export async function loadHome(demoRole: "team" | "client"): Promise<HomeData | "unauthenticated"> {
-  if (isDemoMode()) return demo(demoRole);
-  return loadLive();
+  const data = isDemoMode() ? demo(demoRole) : await loadLive();
+  if (data === "unauthenticated") return data;
+  // Like suspenso: o cartão do ambiente aparece bloqueado e nada convida a decidir materiais.
+  const { getModuleState } = await import("./modules");
+  const like = await getModuleState("like");
+  if (!like.suspended) return data;
+  return {
+    ...data,
+    envs: data.envs.map((e) => (e.id === "like" ? { ...e, available: false, reason: like.reason, count: 0, sub: undefined } : e)),
+    ...(data.client ? { client: { ...data.client, toDecide: [] } } : {}),
+  } as HomeData;
 }

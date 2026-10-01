@@ -1,4 +1,5 @@
 import { RequestInbox } from "@/components/echo/request-inbox";
+import { useLikeSuspended } from "@/lib/modules";
 import { HomeOperation } from "@/components/echo/home-operation";
 import { TaskDrawer } from "@/components/echo/task-drawer";
 import { FrontDrawer } from "@/components/echo/front-drawer";
@@ -237,6 +238,7 @@ function List({ items, empty, onSelect }: { items: HomeItem[]; empty: ReactNode;
 
 function TeamNow({ data }: { data: HomeData }) {
   const t = data.team!;
+  const likeOff = useLikeSuspended();
   // Editar sem sair da Home: tarefa abre o painel da tarefa; frente abre a edição rápida.
   const qc = useQueryClient();
   const [taskId, setTaskId] = useState<string | null>(null);
@@ -261,7 +263,7 @@ function TeamNow({ data }: { data: HomeData }) {
         <List items={t.myTasks} onSelect={setTaskId} empty={<EmptyState kind="ok" compact title="Nada vencendo hoje" text="Suas próximas tarefas estão na Minha agenda." />} />
       </Panel>
       <Panel title="Aguardando o cliente" icon="heart" count={t.waitingClient.length} tone="var(--env-like)"
-        foot={<Link to={"/like" as never} className="e-link">Abrir o Like <Icon name="arrowRight" size="sm" /></Link>}>
+        foot={likeOff ? <span className="e-caption"><Icon name="lock" size="sm" /> Like em ajustes · as decisões continuam pendentes</span> : <Link to={"/like" as never} className="e-link">Abrir o Like <Icon name="arrowRight" size="sm" /></Link>}>
         <List items={t.waitingClient} empty={<EmptyState kind="ok" compact title="Nenhum material parado" text="Nada em avaliação externa há mais de 2 dias." />} />
       </Panel>
       <Panel title="Cobertura em risco" icon="feed" count={t.coverage.length} tone="var(--danger)"

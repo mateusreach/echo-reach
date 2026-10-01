@@ -7,6 +7,7 @@
 // solicitação, tarefa, reunião). A origem fica em `workspace_work_order_sources`
 // e é única por item: reenviar o mesmo item devolve sempre a mesma entrega.
 // ---------------------------------------------------------------------------
+import { getModuleState } from "@/lib/modules";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import {
@@ -189,6 +190,9 @@ export async function submitClientRequestToWorkspace(input: {
 }
 
 /** Cria as tarefas do modelo DENTRO de uma entrega (nunca soltas). */
+/** Etapa que só se conclui com a decisão do cliente no Like. */
+export const isExternalReview = (title: string) => title.trim().toLowerCase() === "avaliação externa";
+
 export async function applyTemplateToWorkOrder(
   template: WorkTemplate,
   target: { brandId: string; workOrderId: string; frontId?: string | null; dueDate?: string | null },
@@ -196,8 +200,11 @@ export async function applyTemplateToWorkOrder(
   const items = templateTasks(template);
   if (items.length === 0) return 0;
   // Responsável e antecedência configurados para ESTE cliente têm prioridade sobre o modelo.
-  const [owners, members] = await Promise.all([listClientTaskOwners(target.brandId), listAssignableMembers()]);
-  const rows = items.map((item, i) => {
+  const [owners, members, like] = await Promise.all([listClientTaskOwners(target.brandId), listAssignableMembers(), getModuleState("like")]);
+  // Com o Like suspenso, nenhuma etapa nova depende da aprovação do cliente: a avaliação externa
+  // não é criada e nenhuma etapa vira material do Like. A posição no modelo é mantida (idempotência).
+  const rows = items.map((item, i) => ({ item, i })).filter(({ item }) => !(like.suspended && isExternalReview(item.title))).map(({ item, i }) => {
+    const toLike = !!item.like_approval && !like.suspended;
     const cfg = owners.find((o) => o.task_title.toLowerCase() === item.title.toLowerCase());
     const ownerName = cfg?.owner_name ?? item.owner_name ?? null;
     const member = members.find((m) => m.name === ownerName);
@@ -214,8 +221,8 @@ export async function applyTemplateToWorkOrder(
       due_date: taskDueDate(target.dueDate ?? null, cfg?.days_before ?? item.days_before ?? null),
       status: "Parada",
       requires_review: !!item.requires_review,
-      like_approval: !!item.like_approval,
-      material_type: item.like_approval ? item.material_type ?? "post" : null,
+      like_approval: toLike,
+      material_type: toLike ? item.material_type ?? "post" : null,
       priority: i + 1,
     };
   });

@@ -18,8 +18,11 @@ Deno.serve(async () => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const now = new Date();
   const { data: pend } = await db.from("notifications").select("*").eq("email_status", "pendente").order("created_at").limit(500);
+  // Like suspenso: e-mails do Like ficam pendentes (não saem nem são descartados) até a reativação.
+  const { data: likeMod } = await db.from("platform_modules").select("status").eq("module", "like").maybeSingle();
+  const likeOff = !likeMod || likeMod.status === "suspended";
   const byUser = new Map<string, any[]>();
-  for (const n of pend ?? []) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
+  for (const n of (pend ?? []).filter((x) => !(likeOff && String(x.kind ?? "").startsWith("like.")))) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
   let sent = 0;
   for (const [userId, list] of byUser) {
     const { data: prefs } = await db.from("notification_prefs").select("*").eq("user_id", userId).maybeSingle();

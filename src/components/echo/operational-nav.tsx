@@ -34,6 +34,7 @@ export function OperationalNav() {
   return <>
     <nav className="echo-dock e-glass" aria-label="Navegação principal">
       <Link to="/" className={`echo-dock-link${path === "/" ? " on" : ""}`} aria-current={path === "/" ? "page" : undefined} style={{ ["--c" as string]: "var(--e-accent)" }}><span className="dock-ic"><Icon name="home" /></span><span className="dock-lbl">Início</span></Link>
+      {session.envs.like?.suspended && <span className="echo-dock-link off" aria-disabled="true" title={`Like · ${session.envs.like.reason ?? "Em ajustes"}`} style={{ ["--c" as string]: "var(--env-like)" }}><span className="dock-ic"><Icon name="lock" /></span><span className="dock-lbl">Like</span><small className="dock-note">{session.envs.like.reason ?? "Em ajustes"}</small></span>}
       {links.map((e) => { const on = path.startsWith(e.id === "brand" ? "/b/" : `/${e.id}`); return <Link key={e.id} to={e.href as never} className={`echo-dock-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined} style={{ ["--c" as string]: e.color }}><span className="dock-ic"><Icon name={e.icon} /></span><span className="dock-lbl">{e.name}</span></Link>; })}
       {team && session.envs.workspace?.available && <button type="button" className="echo-dock-link" onClick={() => setWorkOpen(true)} style={{ ["--c" as string]: "var(--e-accent)" }}><span className="dock-ic"><Icon name="plus" /></span><span className="dock-lbl">Criar</span></button>}
     </nav>

@@ -5,6 +5,7 @@
 // ciclo. Com Supabase, lê workspace_fronts / workspace_tasks e usa as RPCs
 // idempotentes; sem banco, usa o roster real de clientes em memória.
 // ---------------------------------------------------------------------------
+import { getModuleState } from "@/lib/modules";
 import { supabase } from "@/integrations/supabase/client";
 import { ROSTER } from "@/lib/clients-data";
 import { addDays, frontPeriod, frontRisk, listFrontsWithRisk, toISO, today, updateFront, updateTask, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
@@ -325,7 +326,8 @@ async function writeReview(task: OpsTask, r: Omit<TaskReview, "id" | "taskId" | 
 export async function submitInternalReview(task: OpsTask, input: { decision: "aprovado" | "ajuste"; phrases: string[]; comment: string; checklist: { item: string; ok: boolean }[] }): Promise<WorkStatus> {
   await writeReview(task, { scope: "interna", decision: input.decision, phrases: input.phrases, comment: input.comment.trim() || null, checklist: input.checklist });
   // Material do Like aprovado internamente segue para o envio ao cliente (que o leva a Avaliação externa).
-  if (input.decision === "aprovado" && task.likeMaterial) return EXTERNAL;
+  // Com o Like em ajustes, a produção é concluída normalmente: aprovação do cliente não é presumida.
+  if (input.decision === "aprovado" && task.likeMaterial && !(await getModuleState("like")).suspended) return EXTERNAL;
   const next: WorkStatus = input.decision === "ajuste" ? "Ajuste" : DONE;
   await setTaskStatus(task.id, next, { from: task.status });
   if (input.decision === "ajuste") await patchTask(task.id, { note: [task.note, `Ajuste pedido: ${[...input.phrases, input.comment.trim()].filter(Boolean).join(" · ")}`].filter(Boolean).join("\n") });

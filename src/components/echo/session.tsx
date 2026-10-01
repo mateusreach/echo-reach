@@ -11,9 +11,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { getFullAccess, WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
 import { brandModules, myBrands } from "@/lib/reach-data";
 import { isDemoMode } from "@/lib/home-data";
+import { getModuleState, type ModuleState } from "@/lib/modules";
 import { readAppearance, saveAppearance, type Appearance } from "./appearance";
 
-export type EnvAvailability = Partial<Record<"brand" | "workspace" | "like" | "e360", { available: boolean; reason?: string }>>;
+export type EnvAvailability = Partial<Record<"brand" | "workspace" | "like" | "e360", { available: boolean; reason?: string; suspended?: boolean }>>;
 
 export type EchoSession = {
   mode: "live" | "demo";
@@ -28,9 +29,11 @@ export type EchoSession = {
   appearance?: { base: string; path: string; mix: string; angle: number; aura: number } | null;
 };
 
-const LIKE_ON = { available: true };
+// O Like aparece na navegação, mas bloqueado, enquanto o módulo estiver suspenso.
+const likeEnv = (m: ModuleState) => (m.suspended ? { available: false, suspended: true, reason: m.reason } : { available: true });
 
 async function loadSession(): Promise<EchoSession> {
+  const LIKE_ON = likeEnv(await getModuleState("like"));
   if (isDemoMode()) {
     let role: "team" | "client" = "team";
     try { if (sessionStorage.getItem("echo.demo-role") === "client") role = "client"; } catch { /* ok */ }
