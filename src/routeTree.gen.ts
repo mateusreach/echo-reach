@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgenciaRouteImport } from './routes/agencia'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BrandRouteImport } from './routes/brand'
 import { Route as CanaisRouteImport } from './routes/canais'
 import { Route as ClientesRouteImport } from './routes/clientes'
+import { Route as ConviteRouteImport } from './routes/convite'
 import { Route as CriativaRouteImport } from './routes/criativa'
 import { Route as E360RouteImport } from './routes/e360'
 import { Route as EditorialRouteImport } from './routes/editorial'
@@ -95,6 +97,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BrandRoute = BrandRouteImport.update({
+  id: '/brand',
+  path: '/brand',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CanaisRoute = CanaisRouteImport.update({
   id: '/canais',
   path: '/canais',
@@ -103,6 +110,11 @@ const CanaisRoute = CanaisRouteImport.update({
 const ClientesRoute = ClientesRouteImport.update({
   id: '/clientes',
   path: '/clientes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConviteRoute = ConviteRouteImport.update({
+  id: '/convite',
+  path: '/convite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CriativaRoute = CriativaRouteImport.update({
@@ -441,8 +453,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agencia': typeof AgenciaRouteWithChildren
   '/auth': typeof AuthRoute
+  '/brand': typeof BrandRoute
   '/canais': typeof CanaisRoute
   '/clientes': typeof ClientesRouteWithChildren
+  '/convite': typeof ConviteRoute
   '/criativa': typeof CriativaRoute
   '/e360': typeof E360RouteWithChildren
   '/editorial': typeof EditorialRoute
@@ -512,7 +526,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/brand': typeof BrandRoute
   '/canais': typeof CanaisRoute
+  '/convite': typeof ConviteRoute
   '/criativa': typeof CriativaRoute
   '/editorial': typeof EditorialRoute
   '/espaco-360': typeof Espaco360Route
@@ -581,8 +597,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/agencia': typeof AgenciaRouteWithChildren
   '/auth': typeof AuthRoute
+  '/brand': typeof BrandRoute
   '/canais': typeof CanaisRoute
   '/clientes': typeof ClientesRouteWithChildren
+  '/convite': typeof ConviteRoute
   '/criativa': typeof CriativaRoute
   '/e360': typeof E360RouteWithChildren
   '/editorial': typeof EditorialRoute
@@ -655,8 +673,10 @@ export interface FileRouteTypes {
     | '/'
     | '/agencia'
     | '/auth'
+    | '/brand'
     | '/canais'
     | '/clientes'
+    | '/convite'
     | '/criativa'
     | '/e360'
     | '/editorial'
@@ -726,7 +746,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/brand'
     | '/canais'
+    | '/convite'
     | '/criativa'
     | '/editorial'
     | '/espaco-360'
@@ -794,8 +816,10 @@ export interface FileRouteTypes {
     | '/'
     | '/agencia'
     | '/auth'
+    | '/brand'
     | '/canais'
     | '/clientes'
+    | '/convite'
     | '/criativa'
     | '/e360'
     | '/editorial'
@@ -867,8 +891,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgenciaRoute: typeof AgenciaRouteWithChildren
   AuthRoute: typeof AuthRoute
+  BrandRoute: typeof BrandRoute
   CanaisRoute: typeof CanaisRoute
   ClientesRoute: typeof ClientesRouteWithChildren
+  ConviteRoute: typeof ConviteRoute
   CriativaRoute: typeof CriativaRoute
   E360Route: typeof E360RouteWithChildren
   EditorialRoute: typeof EditorialRoute
@@ -919,6 +945,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/brand': {
+      id: '/brand'
+      path: '/brand'
+      fullPath: '/brand'
+      preLoaderRoute: typeof BrandRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/canais': {
       id: '/canais'
       path: '/canais'
@@ -931,6 +964,13 @@ declare module '@tanstack/react-router' {
       path: '/clientes'
       fullPath: '/clientes'
       preLoaderRoute: typeof ClientesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/convite': {
+      id: '/convite'
+      path: '/convite'
+      fullPath: '/convite'
+      preLoaderRoute: typeof ConviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/criativa': {
@@ -1530,8 +1570,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgenciaRoute: AgenciaRouteWithChildren,
   AuthRoute: AuthRoute,
+  BrandRoute: BrandRoute,
   CanaisRoute: CanaisRoute,
   ClientesRoute: ClientesRouteWithChildren,
+  ConviteRoute: ConviteRoute,
   CriativaRoute: CriativaRoute,
   E360Route: E360RouteWithChildren,
   EditorialRoute: EditorialRoute,

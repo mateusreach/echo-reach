@@ -7,8 +7,8 @@
 // ---------------------------------------------------------------------------
 import { supabase } from "@/integrations/supabase/client";
 import {
-  addBrandMember, cancelBrandInvite, getBrandBySlug, listBrandAccessLogs, listBrandInvites, listClientProfiles, removeBrandMember, updateBrand, updateBrandMemberAccess,
-  type BrandAccessLog, type BrandInvite,
+  addBrandMember, brandModules, cancelBrandInvite, getBrandBySlug, listBrandAccessLogs, listBrandInvites, listClientProfiles, removeBrandMember, updateBrand, updateBrandMemberAccess,
+  type BrandAccessLog, type BrandInvite, type BrandModules,
 } from "@/lib/reach-data";
 import {
   applySuggestedPalette, createChannel, createColor, createModel, createPreset, deleteChannel, deleteColor, deleteModel, deletePreset, getBrandIdentityMaster, hexToRgbString,
@@ -268,4 +268,25 @@ export async function removeMember(slug: string, brandId: string, userId: string
 export async function cancelInvite(slug: string, id: string) {
   if (isDemoMode()) { const d = demo(slug); d.access.invites = d.access.invites.filter((i) => i.id !== id); return; }
   await cancelBrandInvite(id);
+}
+
+// ----- Ambientes habilitados (Configurações → Clientes e marcas → cliente) -----------------
+const demoModules = new Map<string, BrandModules>();
+
+/** Ambientes contratados e liberados para a marca (fonte única: brands.modules). */
+export async function loadBrandModules(slug: string): Promise<BrandModules> {
+  if (isDemoMode()) return demoModules.get(slug) ?? { biblioteca: true, plano: true, workspace: true, espaco360: slug === "fina-fragrancia", like: false };
+  const b = await getBrandBySlug(slug);
+  return brandModules(b as never);
+}
+
+/** Grava só a chave de módulos, preservando qualquer outra flag já existente no registro. */
+export async function saveBrandModules(brandId: string, slug: string, modules: BrandModules) {
+  if (isDemoMode()) { demoModules.set(slug, { ...modules }); return; }
+  const { data: cur, error: readErr } = await supabase.from("brands").select("modules").eq("id", brandId).maybeSingle();
+  if (readErr) throw readErr;
+  const raw = (cur?.modules && typeof cur.modules === "object" ? cur.modules : {}) as Record<string, unknown>;
+  const { brand: _legacy, ...rest } = raw;
+  const { error } = await supabase.from("brands").update({ modules: { ...rest, ...modules } as never }).eq("id", brandId);
+  if (error) throw error;
 }

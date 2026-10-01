@@ -111,11 +111,17 @@ export type AgencyInvite = {
   role: AppRole;
   job_title: string | null;
   permissions: PermissionKey[];
-  status: "pendente" | "aceito" | "cancelado";
+  status: "sem_envio" | "enviado" | "falha" | "pendente" | "aceito" | "cancelado";
   invited_by: string | null;
   accepted_at: string | null;
   created_at: string;
   updated_at: string;
+  team_member_id?: string | null;
+  sent_at?: string | null;
+  expires_at?: string | null;
+  send_count?: number;
+  last_error?: string | null;
+  cancelled_at?: string | null;
 };
 
 export async function listAgencyInvites(): Promise<AgencyInvite[]> {

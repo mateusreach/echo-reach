@@ -13,15 +13,11 @@ export const Route = createFileRoute("/agencia")({
   component: AgencyLayout,
 });
 
+// Administração: uma entrada só (Configurações). Calendário e comunicação ficam como ferramentas.
 const NAV = [
-  { to: "/agencia", label: "Início", exact: true, icon: "home" as const },
-  { to: "/agencia/equipe", label: "Equipe" },
-  { to: "/clientes", label: "Clientes" },
-
-  { to: "/agencia/calendario", label: "Calendário" },
-  { to: "/agencia/comunicacao", label: "Comunicação" },
-  { to: "/agencia/modelos", label: "Modelos" },
-  { to: "/agencia/configuracoes", label: "Configurações" },
+  { to: "/agencia/configuracoes", label: "Configurações", icon: "sliders" as const },
+  { to: "/agencia/calendario", label: "Calendário da agência" },
+  { to: "/agencia/comunicacao", label: "Comunicação interna" },
 ] as const;
 
 function AgencyLayout() {
@@ -73,9 +69,9 @@ function AgencyLayout() {
   return (
     <EchoLayout
       demoData
-      eyebrow="Administração"
-      title={`Agência ${agencyName}`}
-      nav={<EchoSubnav label="Agência" items={NAV.map((i) => ({ ...i }))} />}
+      eyebrow={`Agência ${agencyName}`}
+      title="Configurações"
+      nav={<EchoSubnav label="Configurações" items={NAV.map((i) => ({ ...i }))} />}
     >
       <Outlet />
     </EchoLayout>

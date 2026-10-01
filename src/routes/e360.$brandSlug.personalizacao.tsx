@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SpaceShell } from "@/components/reach/space-shell";
@@ -35,6 +35,9 @@ function SpacePersonalization() {
   const b = info.data;
   const team = !!isTeam && !viewAs;
   const clientAdmin = isDemoMode() ? viewAs : !!member.data?.isAdmin;
+  // Equipe: a personalização do cliente fica em Configurações → Clientes e marcas (mesmo registro).
+  const navigate = useNavigate();
+  useEffect(() => { if (ready && team) navigate({ to: "/agencia/configuracoes", search: { secao: "clientes", cliente: brandSlug, aba: "dados" } as never, replace: true }); }, [ready, team, brandSlug, navigate]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["brand-info", brandSlug] });
 
   if (!ready || info.isLoading) return <SpaceShell demoData brandSlug={brandSlug} brandName=""><Skeleton h={420} r={24} /></SpaceShell>;

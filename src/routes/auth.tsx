@@ -153,7 +153,8 @@ function AuthPage() {
         if (password !== passwordConfirmation) throw new Error("As senhas não coincidem.");
         const { error: updateError } = await supabase.auth.updateUser({ password });
         if (updateError) throw updateError;
-        setSuccess(passwordFlow === "invite" ? "Senha criada. Bem-vindo ao Echo." : "Senha atualizada.");
+        const cameFromInvite = passwordFlow === "invite";
+        setSuccess(cameFromInvite ? "Senha criada. Bem-vindo ao Echo." : "Senha atualizada.");
         setPassword("");
         setPasswordConfirmation("");
         setPasswordFlow(null);
@@ -161,7 +162,8 @@ function AuthPage() {
         // Limpa o token do link para que ele não volte a valer como acesso.
         window.history.replaceState({}, "", "/auth");
         await supabase.auth.refreshSession();
-        navigate({ to: redirectTarget() as never });
+        // Quem chegou por convite segue para aceitar o convite (aceite explícito, validado no servidor).
+        navigate({ to: (cameFromInvite ? "/convite" : redirectTarget()) as never });
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -13,57 +13,110 @@ import { PATHS, type Base, type PathKey } from "@/components/echo/appearance";
 import { isSlowmo, setSlowmo } from "@/components/echo/slowmo";
 import { INVITE_TEMPLATE_VARIABLES, renderInviteTemplate } from "@/lib/branding";
 import { isDemoMode } from "@/lib/home-data";
+import { TeamAdmin } from "@/components/echo/admin/team-admin";
+import { ClientsAdmin } from "@/components/echo/admin/clients-admin";
+import { ClientAdmin, clientAdminTab } from "@/components/echo/admin/client-admin";
+import { PlanModelsAdmin } from "@/components/echo/admin/plan-models";
+import { ProcessModelsAdmin } from "@/components/echo/admin/process-models";
+import { InviteDiagnostics } from "@/components/echo/admin/invite-diagnostics";
+import { loadBrandInfo } from "@/lib/brand-settings-data";
 import { DEFAULT_LIKE, loadAgencySettings, loadIntegrations, saveAgencySettings, saveConnection, type AgencySettings, type Connection, type LikeDefaults } from "@/lib/settings-data";
 
 export const Route = createFileRoute("/agencia/configuracoes")({
-  head: () => ({ meta: [{ title: "Configurações · Echo" }, { name: "description", content: "Identidade, convites, padrões do Like e integrações da agência." }] }),
+  head: () => ({ meta: [{ title: "Configurações · Echo" }, { name: "description", content: "Agência, equipe e acessos, clientes e marcas, modelos e integrações." }] }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    secao: typeof s.secao === "string" ? s.secao : undefined,
+    cliente: typeof s.cliente === "string" ? s.cliente : undefined,
+    aba: typeof s.aba === "string" ? s.aba : undefined,
+    tab: typeof s.tab === "string" ? s.tab : undefined,
+  }),
   component: SettingsPage,
 });
 
-type Tab = "identidade" | "convites" | "like" | "integracoes" | "revisao";
+type Tab = "identidade" | "like" | "revisao";
 const TABS: { value: Tab; label: string; icon: IconName }[] = [
   { value: "identidade", label: "Identidade", icon: "palette" },
-  { value: "convites", label: "Convites", icon: "send" },
   { value: "like", label: "Padrões do Like", icon: "heart" },
-  { value: "integracoes", label: "Integrações", icon: "link" },
   { value: "revisao", label: "Revisão", icon: "play" },
 ];
 
+// Central única de Configurações: cada seção é endereçável (?secao=…), com cliente em contexto (&cliente=…).
+type Secao = "agencia" | "equipe" | "clientes" | "modelos" | "processos" | "integracoes";
+const SECOES: { value: Secao; label: string; icon: IconName; desc: string }[] = [
+  { value: "agencia", label: "Agência", icon: "home", desc: "Dados institucionais, identidade e padrões gerais." },
+  { value: "equipe", label: "Equipe e acessos", icon: "users", desc: "Colaboradores, cargos, papéis, permissões e convites." },
+  { value: "clientes", label: "Clientes e marcas", icon: "briefcase", desc: "Cadastro de cada cliente, ambientes, pessoas e preferências." },
+  { value: "modelos", label: "Modelos de plano", icon: "layers", desc: "Tipos de planejamento, etapas, seções e campos." },
+  { value: "processos", label: "Processos da equipe", icon: "kanban", desc: "Etapas oficiais, modelos de execução e setores." },
+  { value: "integracoes", label: "Integrações e e-mails", icon: "send", desc: "Envio de convites, mensagens e serviços conectados." },
+];
+type Search = { secao?: Secao; cliente?: string; aba?: string; tab?: string };
+const LEGACY_TAB: Record<string, Secao> = { marcas: "clientes", equipe: "equipe", permissoes: "equipe", convites: "integracoes", integracoes: "integracoes" };
+
 function SettingsPage() {
   const navigate = useNavigate();
-  const search = useRouterState({ select: (s) => s.location.search as Record<string, string | undefined> });
+  const search = Route.useSearch() as Search;
   const { session, can } = useAccess();
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>("identidade");
   useEffect(() => setReady(true), []);
-  useEffect(() => {
-    // Abas antigas do piloto agora têm páginas próprias.
-    const t = search.tab;
-    if (t === "marcas") navigate({ to: "/clientes" });
-    else if (t === "equipe" || t === "permissoes") navigate({ to: "/agencia/equipe" });
-    else if (t === "agencia") setTab("identidade");
-    else if (TABS.some((x) => x.value === t)) setTab(t as Tab);
-  }, [search.tab]);
-  const q = useQuery({ queryKey: ["agency-settings"], queryFn: loadAgencySettings, enabled: ready });
+  const secao: Secao = SECOES.some((x) => x.value === search.secao) ? (search.secao as Secao) : (search.tab && LEGACY_TAB[search.tab]) || "agencia";
+  const tab: Tab = TABS.some((x) => x.value === search.tab) ? (search.tab as Tab) : "identidade";
+  const q = useQuery({ queryKey: ["agency-settings"], queryFn: loadAgencySettings, enabled: ready && (secao === "agencia" || secao === "integracoes") });
   const isAdmin = !!session?.isAdmin;
   const canEdit = isAdmin || can("configuracoes.administrar");
-  const pick = (t: Tab) => { setTab(t); navigate({ to: "/agencia/configuracoes", search: { tab: t } as never, replace: true }); };
+  const go = (next: Search) => navigate({ to: "/agencia/configuracoes", search: next as never });
+  const client = useQuery({ queryKey: ["brand-info", search.cliente], queryFn: () => loadBrandInfo(search.cliente!), enabled: ready && secao === "clientes" && !!search.cliente });
+  const current = SECOES.find((x) => x.value === secao)!;
 
   return (
-    <div className="stack-lg">
-      <LineTabs<Tab> value={tab} onChange={pick} items={TABS.filter((t) => t.value !== "revisao" || isAdmin)} />
-      {!canEdit && <Alert kind="info" title="Somente leitura">Para alterar as configurações, peça a permissão “Configurações · Administrar”.</Alert>}
-      {!ready || q.isLoading ? <Skeleton h={420} r={24} /> : q.isError || !q.data ? (
-        <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as configurações" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>
-      ) : (
-        <>
-          {tab === "identidade" && <IdentityTab s={q.data} canEdit={canEdit} />}
-          {tab === "convites" && <InvitesTab s={q.data} canEdit={canEdit} />}
-          {tab === "like" && <LikeTab s={q.data} canEdit={canEdit} />}
-          {tab === "integracoes" && <IntegrationsTab canEdit={canEdit} />}
-          {tab === "revisao" && isAdmin && <ReviewTab />}
-        </>
-      )}
+    <div className="settings-central">
+      <nav className="settings-nav e-glass" aria-label="Seções de Configurações">
+        {SECOES.map((x) => (
+          <button key={x.value} type="button" className={`settings-nav-item${x.value === secao ? " on" : ""}`} aria-current={x.value === secao ? "page" : undefined} onClick={() => go({ secao: x.value })}>
+            <Icon name={x.icon} /><span>{x.label}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="stack-lg settings-main">
+        <nav className="e-crumbs" aria-label="Você está em">
+          <button type="button" className="e-link" onClick={() => go({ secao: "agencia" })}>Configurações</button>
+          <Icon name="chevRight" size="sm" />
+          {secao === "clientes" && search.cliente ? <>
+            <button type="button" className="e-link" onClick={() => go({ secao: "clientes" })}>{current.label}</button>
+            <Icon name="chevRight" size="sm" /><b>{client.data?.name ?? search.cliente}</b>
+          </> : <b>{current.label}</b>}
+        </nav>
+        {!(secao === "clientes" && search.cliente) && <p className="e-small" style={{ margin: 0 }}>{current.desc}</p>}
+
+        {secao === "agencia" && <>
+          <LineTabs<Tab> value={tab} onChange={(t) => go({ secao: "agencia", tab: t })} items={TABS.filter((t) => t.value !== "revisao" || isAdmin)} />
+          {!canEdit && <Alert kind="info" title="Somente leitura">Para alterar as configurações, peça a permissão “Configurações · Administrar”.</Alert>}
+          {!ready || q.isLoading ? <Skeleton h={420} r={24} /> : q.isError || !q.data ? (
+            <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as configurações" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>
+          ) : <>
+            {tab === "identidade" && <IdentityTab s={q.data} canEdit={canEdit} />}
+            {tab === "like" && <LikeTab s={q.data} canEdit={canEdit} />}
+            {tab === "revisao" && isAdmin && <ReviewTab />}
+          </>}
+          {tab === "identidade" && <Section title="Ferramentas da agência" desc="Rotinas internas que não são configuração, mas ficam à mão por aqui.">
+            <div className="e-row wrap" style={{ gap: 8 }}>
+              <Link to="/agencia/calendario" className="e-btn secondary sm"><Icon name="calendar" size="sm" /> Calendário da agência</Link>
+              <Link to="/agencia/comunicacao" className="e-btn secondary sm"><Icon name="message" size="sm" /> Comunicação interna</Link>
+            </div>
+          </Section>}
+        </>}
+        {secao === "equipe" && <TeamAdmin />}
+        {secao === "clientes" && (search.cliente
+          ? <ClientAdmin brandSlug={search.cliente} scope="agency" tab={clientAdminTab(search.aba)} onTab={(t) => go({ secao: "clientes", cliente: search.cliente, aba: t })} />
+          : <ClientsAdmin />)}
+        {secao === "modelos" && <PlanModelsAdmin />}
+        {secao === "processos" && <ProcessModelsAdmin />}
+        {secao === "integracoes" && <>
+          <InviteDiagnostics />
+          {!ready || q.isLoading ? <Skeleton h={240} r={24} /> : q.data && <InvitesTab s={q.data} canEdit={canEdit} />}
+          <IntegrationsTab canEdit={canEdit} />
+        </>}
+      </div>
     </div>
   );
 }

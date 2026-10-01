@@ -28,7 +28,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type EnvDef = { id: "brand" | "workspace" | "like" | "e360"; name: string; tagline: string; icon: IconName; color: string; href?: string };
 
 export const ENVS: EnvDef[] = [
-  { id: "brand", name: "Brand", tagline: "Plano, identidade e biblioteca da marca", icon: "layers", color: "var(--env-brand)", href: "/clientes" },
+  { id: "brand", name: "Brand", tagline: "Plano, identidade e biblioteca da marca", icon: "layers", color: "var(--env-brand)", href: "/brand" },
   { id: "workspace", name: "Workspace", tagline: "Entregas, tarefas, prazos e cobertura", icon: "grid", color: "var(--env-workspace)", href: "/workspace" },
   { id: "like", name: "Like", tagline: "Aprovação de materiais com o cliente", icon: "heart", color: "var(--env-like)", href: "/like" },
   { id: "e360", name: "Espaço 360", tagline: "Plano, campanhas e solicitações do cliente", icon: "orbit", color: "var(--env-360)", href: "/e360" },
@@ -180,7 +180,6 @@ export function EchoTopbar({
   envAvailability = mounted ? envAvailability ?? sess?.envs : undefined;
   if (!onSignOut && sess?.mode === "live" && sess.signedIn) onSignOut = async () => { await supabase.auth.signOut(); navigate({ to: "/auth" }); };
   const logo = useRef<EchoLogoHandle>(null);
-  const [envOpen, setEnvOpen] = useState(false);
   const [appearOpen, setAppearOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -225,43 +224,10 @@ export function EchoTopbar({
           <EchoLogo ref={logo} size={34} />
           <span className="by">por Reach</span>
         </Link>
-        <nav className="echo-envnav" aria-label="Ambientes">
-          {ENVS.map((e) => {
-            const av = envAvailability?.[e.id];
-            if (av === undefined && envAvailability) return null;
-            const locked = av ? !av.available : false;
-            const inner = (<><span className="dot" style={{ background: e.color }} />{e.name}{locked && <Icon name="lock" size="sm" />}</>);
-            return locked || !e.href ? (
-              <span key={e.id} className="echo-envlink" aria-disabled="true" title={av?.reason ?? "Em construção"}>{inner}</span>
-            ) : (
-              <Link key={e.id} to={e.href as never} className={`echo-envlink${activeEnv === e.id ? " on" : ""}`}>{inner}</Link>
-            );
-          })}
-        </nav>
+        {/* Ambientes ficam no dock (navegação principal). No topo, só o contexto atual. */}
+        {activeEnv && <span className="echo-ctx" style={{ ["--c" as string]: ENVS.find((e) => e.id === activeEnv)?.color }}><span className="dot" />{ENVS.find((e) => e.id === activeEnv)?.name}</span>}
         <span className="sp" />
         <div className="tools">
-          <div className="echo-envmenu" style={{ position: "relative" }}>
-            <button type="button" className="e-btn secondary icon" aria-label="Ambientes" aria-expanded={envOpen} onClick={() => setEnvOpen((v) => !v)}>
-              <Icon name="grid" />
-            </button>
-            {envOpen && (
-              <div className="e-pop right" role="menu" onMouseLeave={() => setEnvOpen(false)}>
-                <div className="e-menu-title e-label">Ambientes</div>
-                {ENVS.map((e) => {
-                  const av = envAvailability?.[e.id];
-                  if (av === undefined && envAvailability) return null;
-                  const locked = !e.href || (av ? !av.available : false);
-                  return (
-                    <button key={e.id} type="button" role="menuitem" className="e-menu-item" disabled={locked} onClick={() => { setEnvOpen(false); navigate({ to: e.href as never }); }}>
-                      <span className="dot" style={{ width: 9, height: 9, borderRadius: "50%", background: e.color, flex: "none" }} />
-                      <span className="e-grow">{e.name}</span>
-                      {locked && <span className="meta">{av?.reason ?? "Em construção"}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
           <button type="button" className="e-btn secondary sm echo-search" onClick={() => setPaletteOpen(true)} aria-label="Buscar (⌘K)">
             <Icon name="search" /> <span className="lbl">Buscar</span> <span className="e-kbd">⌘K</span>
           </button>

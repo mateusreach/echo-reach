@@ -8,7 +8,6 @@
 // ---------------------------------------------------------------------------
 import { supabase } from "@/integrations/supabase/client";
 import {
-  cancelAgencyInvite,
   listAgencyInvites,
   listUserPermissions,
   listWorkItems,
@@ -48,7 +47,50 @@ export type TeamPerson = {
   lastSeen: string | null;
   history: { text: string; at: string }[];
 };
-export type TeamData = { people: TeamPerson[]; invites: AgencyInvite[]; sectors: string[]; unassigned: TeamItem[]; adminCount: number };
+export type TeamData = { people: TeamPerson[]; invites: AgencyInvite[]; access: AccessRow[]; sectors: string[]; unassigned: TeamItem[]; adminCount: number };
+
+// ----- Acessos e convites -----------------------------------------------------------------
+// Estado do CONVITE (o que aconteceu com o envio) separado do estado da CONTA (se a pessoa entrou).
+export type InviteState = "sem_convite" | "enviado" | "falha" | "expirado" | "cancelado" | "aceito";
+export const INVITE_STATE: Record<InviteState, { label: string; tone: "draft" | "review" | "late" | "blocked" | "done" | "adjust" }> = {
+  sem_convite: { label: "Sem convite", tone: "draft" },
+  enviado: { label: "Enviado · aguardando aceite", tone: "review" },
+  falha: { label: "Falha no envio", tone: "late" },
+  expirado: { label: "Expirado", tone: "adjust" },
+  cancelado: { label: "Cancelado", tone: "blocked" },
+  aceito: { label: "Acesso ativo", tone: "done" },
+};
+export type AccessRow = {
+  key: string; memberId: string | null; inviteId: string | null; name: string; email: string | null; jobTitle: string | null; role: AppRole;
+  permissions: string[]; state: InviteState; sentAt: string | null; expiresAt: string | null; error: string | null; sendCount: number;
+};
+export function inviteState(i: Pick<AgencyInvite, "status" | "expires_at">): InviteState {
+  if (i.status === "aceito") return "aceito";
+  if (i.status === "cancelado") return "cancelado";
+  if (i.status === "falha") return "falha";
+  if (i.status === "sem_envio") return "sem_convite";
+  if (i.expires_at && new Date(i.expires_at).getTime() < Date.now()) return "expirado";
+  return "enviado";
+}
+/** Quem ainda não tem conta ativa: cadastros operacionais e convites (os aceitos somem da lista). */
+function buildAccess(invites: AgencyInvite[], members: { id: string; name: string; email: string | null; job_title: string | null; user_id: string | null }[]): AccessRow[] {
+  const rows: AccessRow[] = [];
+  const recent = (i: AgencyInvite) => i.status !== "cancelado" || Date.now() - new Date(i.updated_at).getTime() < 30 * 86_400_000;
+  // O convite mais recente de cada e-mail vale.
+  const latest = new Map<string, AgencyInvite>();
+  for (const i of invites) { const k = i.email.toLowerCase(); const cur = latest.get(k); if (!cur || cur.updated_at < i.updated_at) latest.set(k, i); }
+  for (const i of latest.values()) {
+    if (i.status === "aceito" || !recent(i)) continue;
+    rows.push({ key: `i:${i.id}`, memberId: i.team_member_id ?? null, inviteId: i.id, name: i.name || i.email, email: i.email, jobTitle: i.job_title, role: i.role, permissions: i.permissions ?? [],
+      state: inviteState(i), sentAt: i.sent_at ?? null, expiresAt: i.expires_at ?? null, error: i.last_error ?? null, sendCount: i.send_count ?? 0 });
+  }
+  for (const m of members) {
+    if (m.user_id || rows.some((r) => r.memberId === m.id || (m.email && r.email?.toLowerCase() === m.email.toLowerCase()))) continue;
+    rows.push({ key: `m:${m.id}`, memberId: m.id, inviteId: null, name: m.name, email: m.email, jobTitle: m.job_title, role: "agency_member", permissions: [], state: "sem_convite", sentAt: null, expiresAt: null, error: null, sendCount: 0 });
+  }
+  const order: InviteState[] = ["falha", "expirado", "sem_convite", "enviado", "cancelado", "aceito"];
+  return rows.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name));
+}
 export type PersonInput = { avatarUrl?: string | null; id: string; memberId: string | null; name: string; jobTitle: string; palette: PathKey; leader: boolean; active: boolean; role: AppRole; permissions: string[] };
 export type InviteInput = { email: string; name: string; jobTitle: string; role: AppRole; permissions: string[] };
 
@@ -166,6 +208,7 @@ function assemble(people: Omit<TeamPerson, "items" | "open" | "late" | "weekDue"
   return {
     people: out,
     invites: [],
+    access: [],
     sectors,
     unassigned: items.filter((i) => !i.owner && !DONE.has(i.status)),
     adminCount: out.filter((p) => p.role === "agency_admin" && p.active).length,
@@ -178,7 +221,8 @@ export async function loadTeam(): Promise<TeamData> {
   if (isDemoMode()) {
     const s = demo();
     const data = assemble(s.people, s.items, new Map(DEMO_BRANDS.map((b) => [b.id, b.slug])));
-    return { ...data, invites: s.invites.filter((i) => i.status === "pendente") };
+    const members = s.people.filter((p) => p.id.startsWith("member:")).map((p) => ({ id: p.id.slice(7), name: p.name, email: p.email, job_title: p.jobTitle, user_id: null }));
+    return { ...data, invites: s.invites.filter((i) => i.status === "pendente" || i.status === "enviado"), access: buildAccess(s.invites, members) };
   }
   const [profiles, roles, members, tasks, work, brands, invites, sectors] = await Promise.all([
     db.from("profiles").select("id, display_name, email, job_title, avatar_url, active"),
@@ -232,7 +276,8 @@ export async function loadTeam(): Promise<TeamData> {
   }
   const data = assemble(people, items, brandSlug);
   const known = ((sectors.data ?? []) as any[]).map((s) => s.name as string);
-  return { ...data, sectors: [...new Set([...known, ...data.sectors])], invites: (invites as AgencyInvite[]).filter((i) => i.status === "pendente") };
+  const all = invites as AgencyInvite[];
+  return { ...data, sectors: [...new Set([...known, ...data.sectors])], invites: all.filter((i) => i.status === "pendente" || i.status === "enviado"), access: buildAccess(all, (members.data ?? []) as any[]) };
 }
 
 export async function loadPermissions(userId: string): Promise<string[]> {
@@ -283,33 +328,48 @@ export async function setPersonActive(person: TeamPerson, active: boolean, admin
   if (person.memberId) await db.from("team_members").update({ active }).eq("id", person.memberId);
 }
 
-export async function invitePerson(input: InviteInput): Promise<{ sent: boolean; linked?: boolean; warning?: string }> {
+export type RegisterInput = { memberId?: string | null; name: string; email: string; jobTitle: string; role: AppRole; permissions: string[] };
+export type InviteResult = { sent: boolean; saved?: boolean; error?: string; via?: "convite" | "link_de_acesso" };
+
+/** Cadastrar pessoa (send=false) ou cadastrar e enviar convite (send=true): mesmo registro, no servidor. */
+export async function registerPerson(input: RegisterInput, send: boolean): Promise<InviteResult> {
   const email = input.email.trim().toLowerCase();
   const permissions = input.role === "agency_admin" ? [] : input.permissions;
   if (isDemoMode()) {
     const s = demo();
-    if (s.people.some((p) => p.email === email)) throw new Error("Esta pessoa já faz parte da equipe.");
-    s.invites = s.invites.filter((i) => i.email !== email);
-    s.invites.unshift({ id: `i${Date.now()}`, email, name: input.name.trim() || null, role: input.role, job_title: input.jobTitle.trim() || null, permissions, status: "pendente", invited_by: "u-helena", accepted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    return { sent: true };
+    if (s.people.some((p) => !p.id.startsWith("member:") && p.email === email)) throw new Error("Esta pessoa já tem acesso à equipe. Ajuste papel e permissões no detalhe dela.");
+    const now = new Date().toISOString();
+    let member = s.people.find((p) => p.id === `member:${input.memberId}` || (p.id.startsWith("member:") && p.email === email));
+    if (!member) { member = { ...s.people[0], id: `member:m${Date.now()}`, name: input.name.trim(), email, jobTitle: input.jobTitle.trim() || null, role: input.role, active: true, leader: false } as DemoPerson; s.people.push(member); }
+    else Object.assign(member, { name: input.name.trim(), email, jobTitle: input.jobTitle.trim() || null });
+    const open = s.invites.find((i) => i.email === email && ["sem_envio", "enviado", "falha", "pendente"].includes(i.status));
+    const row: AgencyInvite = { id: open?.id ?? `i${Date.now()}`, email, name: input.name.trim(), role: input.role, job_title: input.jobTitle.trim() || null, permissions: permissions as never, status: send ? "enviado" : "sem_envio", invited_by: "u-helena", accepted_at: null, created_at: open?.created_at ?? now, updated_at: now, team_member_id: member.id.slice(7), sent_at: send ? now : null, expires_at: send ? new Date(Date.now() + 7 * 86_400_000).toISOString() : null, send_count: send ? 1 : 0, last_error: null };
+    s.invites = [row, ...s.invites.filter((i) => i.id !== row.id)];
+    return { sent: send, saved: true };
   }
-  const { inviteAgencyUser } = await import("@/lib/invites.functions");
-  const r = await inviteAgencyUser({ data: { email, name: input.name.trim() || undefined, role: input.role, jobTitle: input.jobTitle.trim() || undefined, permissions, redirectTo: `${window.location.origin}/auth` } });
-  return { sent: !!r.sent, linked: "linked" in r ? !!r.linked : false, warning: "warning" in r ? (r.warning as string | undefined) : undefined };
+  const { saveTeamMember } = await import("@/lib/team-invites.functions");
+  const r = await saveTeamMember({ data: { memberId: input.memberId ?? undefined, name: input.name.trim(), email, jobTitle: input.jobTitle.trim() || undefined, role: input.role as "agency_admin" | "agency_member", permissions, send } });
+  return { sent: !!(r as { sent?: boolean }).sent, saved: true, error: (r as { error?: string }).error, via: (r as { via?: "convite" | "link_de_acesso" }).via };
 }
 
-export async function resendInvite(id: string): Promise<{ sent: boolean; warning?: string }> {
-  if (isDemoMode()) return { sent: true };
-  const { resendInviteEmail } = await import("@/lib/invites.functions");
-  const r = await resendInviteEmail({ data: { kind: "agency", inviteId: id, redirectTo: `${window.location.origin}/auth` } });
-  return { sent: !!r.sent, warning: "warning" in r ? (r.warning as string | undefined) : undefined };
+/** Enviar (ou reenviar) um convite já registrado. */
+export async function sendInvite(inviteId: string): Promise<InviteResult> {
+  if (isDemoMode()) {
+    const s = demo();
+    s.invites = s.invites.map((i) => (i.id === inviteId ? { ...i, status: "enviado", sent_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), send_count: (i.send_count ?? 0) + 1, last_error: null, updated_at: new Date().toISOString() } : i));
+    return { sent: true };
+  }
+  const { sendTeamInvite } = await import("@/lib/team-invites.functions");
+  const r = await sendTeamInvite({ data: { inviteId } });
+  return { sent: !!r.sent, error: "error" in r ? r.error : undefined, via: "via" in r ? r.via : undefined };
 }
 
 export async function cancelInvite(id: string) {
   if (isDemoMode()) {
     const s = demo();
-    s.invites = s.invites.map((i) => (i.id === id ? { ...i, status: "cancelado" } : i));
+    s.invites = s.invites.map((i) => (i.id === id ? { ...i, status: "cancelado", cancelled_at: new Date().toISOString(), updated_at: new Date().toISOString() } : i));
     return;
   }
-  await cancelAgencyInvite(id);
+  const { cancelTeamInvite } = await import("@/lib/team-invites.functions");
+  await cancelTeamInvite({ data: { inviteId: id } });
 }
