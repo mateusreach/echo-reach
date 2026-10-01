@@ -37,7 +37,7 @@ export function BrandShell({
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const slug = basePath.split("/").filter(Boolean)[1] ?? "";
-  const moduleKey = pathname.includes("/configuracoes") ? "configuracoes" : pathname.includes("/plano") ? "plano" : "biblioteca";
+  const moduleKey = pathname.includes("/configuracoes") ? "configuracoes" : (pathname.includes("/plano") || pathname.includes("/mapa")) ? "plano" : "biblioteca";
   const requiredPermission = modulePermissionKey(moduleKey, moduleKey === "configuracoes" ? "administrar" : "visualizar");
 
   useEffect(() => {
@@ -95,7 +95,7 @@ export function BrandShell({
       { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "referencias" }, label: "Referências", depth: 1 },
     ] : []),
     modules?.plano !== false && { to: "/b/$brandSlug/plano", params: p, search: {}, label: "Plano", icon: "target" as const },
-    { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", disabled: true, icon: "layers" as const },
+    modules?.plano !== false && { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", icon: "compass" as const },
     isAgencyUser && { to: "/b/$brandSlug/configuracoes", params: p, search: {}, label: "Configurações da marca", icon: "sliders" as const },
   ].filter(Boolean) as never[];
 

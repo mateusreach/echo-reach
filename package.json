@@ -13,7 +13,8 @@
     "check": "tsc --noEmit -p . && node scripts/check-rls.mjs && node src/lib/coverage-scale.test.mjs",
     "test:rls": "node scripts/check-rls.mjs",
     "test:e2e": "playwright test",
-    "test:goals": "node tests/unit/goal-occurrences.test.mjs"
+    "test:goals": "node tests/unit/goal-occurrences.test.mjs",
+    "test:maps": "node tests/unit/brand-maps.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -49,6 +50,7 @@
     "@tanstack/react-router": "^1.170.16",
     "@tanstack/react-start": "^1.168.26",
     "@tanstack/router-plugin": "^1.168.18",
+    "@xyflow/react": "^12.12.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

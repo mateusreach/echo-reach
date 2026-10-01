@@ -63,7 +63,7 @@ async function loadSession(): Promise<EchoSession> {
     envs: {
       like: LIKE_ON,
       e360: brands.some((b) => brandModules(b).espaco360) ? { available: true } : { available: false, reason: "Não contratado" },
-      brand: brands.some((b) => brandModules(b).biblioteca) ? { available: true } : { available: false, reason: "Não contratado" },
+      brand: brands.some((b) => brandModules(b).biblioteca || brandModules(b).plano) ? { available: true } : { available: false, reason: "Não contratado" },
     },
   };
 }

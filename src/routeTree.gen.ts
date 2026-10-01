@@ -64,6 +64,7 @@ import { Route as BBrandSlugAgendaRouteImport } from './routes/b.$brandSlug.agen
 import { Route as BBrandSlugBibliotecaRouteImport } from './routes/b.$brandSlug.biblioteca'
 import { Route as BBrandSlugConfiguracoesRouteImport } from './routes/b.$brandSlug.configuracoes'
 import { Route as BBrandSlugEspaco360RouteImport } from './routes/b.$brandSlug.espaco-360'
+import { Route as BBrandSlugMapaRouteImport } from './routes/b.$brandSlug.mapa'
 import { Route as BBrandSlugPlanoRouteImport } from './routes/b.$brandSlug.plano'
 import { Route as BBrandSlugResultadosRouteImport } from './routes/b.$brandSlug.resultados'
 import { Route as E360BrandSlugAgendaRouteImport } from './routes/e360.$brandSlug.agenda'
@@ -357,6 +358,11 @@ const BBrandSlugEspaco360Route = BBrandSlugEspaco360RouteImport.update({
   path: '/b/$brandSlug/espaco-360',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BBrandSlugMapaRoute = BBrandSlugMapaRouteImport.update({
+  id: '/b/$brandSlug/mapa',
+  path: '/b/$brandSlug/mapa',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BBrandSlugPlanoRoute = BBrandSlugPlanoRouteImport.update({
   id: '/b/$brandSlug/plano',
   path: '/b/$brandSlug/plano',
@@ -504,6 +510,7 @@ export interface FileRoutesByFullPath {
   '/b/$brandSlug/biblioteca': typeof BBrandSlugBibliotecaRoute
   '/b/$brandSlug/configuracoes': typeof BBrandSlugConfiguracoesRoute
   '/b/$brandSlug/espaco-360': typeof BBrandSlugEspaco360Route
+  '/b/$brandSlug/mapa': typeof BBrandSlugMapaRoute
   '/b/$brandSlug/plano': typeof BBrandSlugPlanoRoute
   '/b/$brandSlug/resultados': typeof BBrandSlugResultadosRoute
   '/e360/$brandSlug/agenda': typeof E360BrandSlugAgendaRoute
@@ -573,6 +580,7 @@ export interface FileRoutesByTo {
   '/b/$brandSlug/biblioteca': typeof BBrandSlugBibliotecaRoute
   '/b/$brandSlug/configuracoes': typeof BBrandSlugConfiguracoesRoute
   '/b/$brandSlug/espaco-360': typeof BBrandSlugEspaco360Route
+  '/b/$brandSlug/mapa': typeof BBrandSlugMapaRoute
   '/b/$brandSlug/plano': typeof BBrandSlugPlanoRoute
   '/b/$brandSlug/resultados': typeof BBrandSlugResultadosRoute
   '/e360/$brandSlug/agenda': typeof E360BrandSlugAgendaRoute
@@ -648,6 +656,7 @@ export interface FileRoutesById {
   '/b/$brandSlug/biblioteca': typeof BBrandSlugBibliotecaRoute
   '/b/$brandSlug/configuracoes': typeof BBrandSlugConfiguracoesRoute
   '/b/$brandSlug/espaco-360': typeof BBrandSlugEspaco360Route
+  '/b/$brandSlug/mapa': typeof BBrandSlugMapaRoute
   '/b/$brandSlug/plano': typeof BBrandSlugPlanoRoute
   '/b/$brandSlug/resultados': typeof BBrandSlugResultadosRoute
   '/e360/$brandSlug/agenda': typeof E360BrandSlugAgendaRoute
@@ -724,6 +733,7 @@ export interface FileRouteTypes {
     | '/b/$brandSlug/biblioteca'
     | '/b/$brandSlug/configuracoes'
     | '/b/$brandSlug/espaco-360'
+    | '/b/$brandSlug/mapa'
     | '/b/$brandSlug/plano'
     | '/b/$brandSlug/resultados'
     | '/e360/$brandSlug/agenda'
@@ -793,6 +803,7 @@ export interface FileRouteTypes {
     | '/b/$brandSlug/biblioteca'
     | '/b/$brandSlug/configuracoes'
     | '/b/$brandSlug/espaco-360'
+    | '/b/$brandSlug/mapa'
     | '/b/$brandSlug/plano'
     | '/b/$brandSlug/resultados'
     | '/e360/$brandSlug/agenda'
@@ -867,6 +878,7 @@ export interface FileRouteTypes {
     | '/b/$brandSlug/biblioteca'
     | '/b/$brandSlug/configuracoes'
     | '/b/$brandSlug/espaco-360'
+    | '/b/$brandSlug/mapa'
     | '/b/$brandSlug/plano'
     | '/b/$brandSlug/resultados'
     | '/e360/$brandSlug/agenda'
@@ -916,6 +928,7 @@ export interface RootRouteChildren {
   BBrandSlugBibliotecaRoute: typeof BBrandSlugBibliotecaRoute
   BBrandSlugConfiguracoesRoute: typeof BBrandSlugConfiguracoesRoute
   BBrandSlugEspaco360Route: typeof BBrandSlugEspaco360Route
+  BBrandSlugMapaRoute: typeof BBrandSlugMapaRoute
   BBrandSlugPlanoRoute: typeof BBrandSlugPlanoRoute
   BBrandSlugResultadosRoute: typeof BBrandSlugResultadosRoute
   BBrandSlugIndexRoute: typeof BBrandSlugIndexRoute
@@ -1309,6 +1322,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BBrandSlugEspaco360RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/b/$brandSlug/mapa': {
+      id: '/b/$brandSlug/mapa'
+      path: '/b/$brandSlug/mapa'
+      fullPath: '/b/$brandSlug/mapa'
+      preLoaderRoute: typeof BBrandSlugMapaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/b/$brandSlug/plano': {
       id: '/b/$brandSlug/plano'
       path: '/b/$brandSlug/plano'
@@ -1595,6 +1615,7 @@ const rootRouteChildren: RootRouteChildren = {
   BBrandSlugBibliotecaRoute: BBrandSlugBibliotecaRoute,
   BBrandSlugConfiguracoesRoute: BBrandSlugConfiguracoesRoute,
   BBrandSlugEspaco360Route: BBrandSlugEspaco360Route,
+  BBrandSlugMapaRoute: BBrandSlugMapaRoute,
   BBrandSlugPlanoRoute: BBrandSlugPlanoRoute,
   BBrandSlugResultadosRoute: BBrandSlugResultadosRoute,
   BBrandSlugIndexRoute: BBrandSlugIndexRoute,

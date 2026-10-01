@@ -17,7 +17,7 @@ Referência: “Ajustes Echo 01 10.pdf”, sete páginas, e relatos posteriores 
 | Categoria clicável para alimentar ideias (p. 5) | Nome abre ideias filtradas por categoria; botão contextual cria ideia com categoria definida. Hierarquia existente de pilares/categorias preservada. |
 | Filtros delicados e cores (p. 5) | Busca/pilar/categoria em primeiro nível, demais filtros recolhidos; preferências da lista preservadas na sessão. Cor configurável de categoria, com marcador e nome. Requer coluna `color` da nova migração. |
 | Plano no Brand e 360 (p. 5) | Rotas e `PlanView` compartilhado existentes preservados; campanhas permanecem no ambiente em que foram abertas, entrada do Brand destaca Plano, textos extensos usam editor maior e objetivos incluem semestre. Isso não equivale a um sistema novo de versões publicadas por ciclo. |
-| MAPA futuro (p. 5) | Entrada indisponível “Em breve”; nenhuma função fictícia. |
+| MAPA (pedido posterior substitui p. 5) | React Flow instalado; painéis estratégicos por marca, modelos, conexões, edição, referência ao planejamento, compartilhamento de leitura e arquivamento. Ver `mapa-brand.md`. Requer migração `20261001130000_brand_maps.sql`. |
 | Menus repetidos e dock apagado (p. 6) | Dock preservado, contrastado e sem Criar; lateral compartilhada por contexto. Subáreas da Biblioteca e do Espaço 360 ficam na lateral; Configurações não duplica sua própria navegação. Mobile expande seções por botão. |
 | Menu de status cortado (p. 7) | Primitivo flutuante com portal já corrigido anteriormente; preservado para selects, menus e drawers. |
 | Like suspenso | Mantida suspensão; leitura de seu estado foi separada da sessão. Falha/timeout de configuração do Like fecha apenas o Like e não impede resolver os outros acessos. |
@@ -25,8 +25,9 @@ Referência: “Ajustes Echo 01 10.pdf”, sete páginas, e relatos posteriores 
 
 ## Banco
 
-Aplicar, após conferir o histórico do ambiente, a migração nova:
-`supabase/migrations/20261001120000_echo_metas_checklist_categorias.sql`.
+Aplicar, após conferir o histórico do ambiente, as migrações novas:
+`supabase/migrations/20261001120000_echo_metas_checklist_categorias.sql` e
+`supabase/migrations/20261001130000_brand_maps.sql`.
 
 Ela amplia os tipos de meta, adiciona as etapas, cria ocorrências semanais com RLS e uma função autorizada de marcar/desmarcar, e acrescenta cor à categoria. Não apaga registros. As migrações anteriores de convites, Brand e bloqueio do Like continuam dependendo de conferência no ambiente publicado; não foram aplicadas por esta sessão.
 
@@ -34,7 +35,7 @@ Ela amplia os tipos de meta, adiciona as etapas, cria ocorrências semanais com 
 
 - Testes unitários: progresso, recorrência, snapshot das etapas, reabertura, vazio e metas automáticas.
 - Banco PostgreSQL de teste (PGlite): migração, repetição idempotente, separação de semanas, reabertura, rejeição de etapa/semana inválida e isolamento de outra agência. Não é validação do banco real.
-- Checagem de RLS: todas as 70 tabelas com RLS; nenhuma função SECURITY DEFINER sem search_path.
+- Checagem de RLS: todas as 71 tabelas com RLS; nenhuma função SECURITY DEFINER sem search_path.
 - Tipos: `tsc --noEmit -p .` aprovado incluindo a campanha compartilhada e o menu 360.
 - Build de produção aprovado após a última revisão (`vite build`, saída Nitro).
 - Navegador real, dados de demonstração: nome sem itálico, dock, checklist 0/2 → 1/2 → 2/2 → 1/2, concluir/reabrir meta, criar meta, Brand direto, categoria filtrada, central de convites e navegação mobile sem transbordamento. Nenhum erro JavaScript.

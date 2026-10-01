@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "@xyflow/react/dist/style.css";
 
 /* Biblioteca Echo (design system do Echo) */
 @import "./styles/echo/tokens.css";
@@ -11,6 +12,7 @@
 @import "./styles/echo/app.css";
 @import "./styles/echo/operations.css";
 @import "./styles/echo/like.css";
+@import "./styles/echo/maps.css";
 
 @custom-variant dark (&:is(.dark *));
 
