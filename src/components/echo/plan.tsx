@@ -139,8 +139,8 @@ function FieldEdit({ f, slug, brandId, onChange }: { f: SectionField; slug: stri
   const multi = new Set(f.value ? f.value.split(",").map((v) => v.trim()).filter(Boolean) : []);
   const toggle = (o: string) => { const n = new Set(multi); if (n.has(o)) n.delete(o); else n.add(o); onChange([...n].join(", ")); };
   switch (f.type) {
-    case "texto_longo": case "textarea": return <TextArea label={f.label} rows={4} value={f.value} help={f.help ?? undefined} onChange={(e) => onChange(e.target.value)} />;
-    case "lista": return <TextArea label={f.label} rows={4} value={f.value} help={f.help ?? "Um item por linha."} onChange={(e) => onChange(e.target.value)} />;
+    case "texto_longo": case "textarea": return <TextArea label={f.label} rows={10} value={f.value} help={f.help ?? undefined} onChange={(e) => onChange(e.target.value)} />;
+    case "lista": return <TextArea label={f.label} rows={10} value={f.value} help={f.help ?? "Um item por linha."} onChange={(e) => onChange(e.target.value)} />;
     case "numero": return <Field label={f.label} type="number" value={f.value} help={f.help ?? undefined} onChange={(e) => onChange(e.target.value)} />;
     case "data": return <Field label={f.label} type="date" value={f.value} onChange={(e) => onChange(e.target.value)} />;
     case "sim_nao": return <div className="e-field"><span className="e-field-label">{f.label}</span><Segmented value={f.value || "nao_informado"} label={f.label} onChange={(v) => onChange(v === "nao_informado" ? "" : v)} items={[{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }, { value: "nao_informado", label: "—" }]} /></div>;
@@ -377,7 +377,7 @@ function Strategies({ slug, d, canEdit, onChanged, spaceLinks }: { slug: string;
                 {obj && <span className="e-caption"><Icon name="target" size="sm" /> {obj.title}</span>}
                 {camps.map((c) => spaceLinks
                   ? <Link key={c.id} to="/e360/$brandSlug/campanha/$campaignId" params={{ brandSlug: slug, campaignId: c.id }} search={{ tab: undefined, filtro: undefined } as never} className="member-tag"><Icon name="megaphone" size="sm" /> {c.title}</Link>
-                  : <span key={c.id} className="member-tag"><Icon name="megaphone" size="sm" /> {c.title}</span>)}
+                  : <Link key={c.id} to="/b/$brandSlug/campanha/$campaignId" params={{ brandSlug: slug, campaignId: c.id }} className="member-tag"><Icon name="megaphone" size="sm" /> {c.title}</Link>)}
                 {camps.length === 0 && <span className="e-caption">Sem campanhas derivadas</span>}
               </div>
             </div>

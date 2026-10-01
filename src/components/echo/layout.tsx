@@ -13,23 +13,32 @@ import { isViewingAsClient, stopViewAsClient, viewingAsClientBrandName } from "@
 import { isDemoMode } from "@/lib/home-data";
 import { useEffect, useState } from "react";
 
-export type SubnavItem = { to: string; label: string; exact?: boolean; icon?: IconName; params?: Record<string, string>; search?: Record<string, unknown> };
+export type SubnavItem = { to: string; label: string; exact?: boolean; icon?: IconName; params?: Record<string, string>; search?: Record<string, unknown>; disabled?: boolean; depth?: number };
 
 export function EchoSubnav({ items, secondary, label }: { items: SubnavItem[]; secondary?: SubnavItem[]; label: string }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const location = useRouterState({ select: (s) => s.location });
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => { if (!expanded) return; const close = (e: KeyboardEvent) => { if (e.key === "Escape") setExpanded(false); }; document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close); }, [expanded]);
+  useEffect(() => setExpanded(false), [location.href]);
   const resolve = (it: SubnavItem) => Object.entries(it.params ?? {}).reduce((p, [k, v]) => p.replace(`$${k}`, v), it.to);
-  const isOn = (it: SubnavItem) => { const href = resolve(it); return it.exact ? pathname === href || pathname === `${href}/` : pathname === href || pathname.startsWith(`${href}/`); };
-  const link = (it: SubnavItem, cls: string) => (
-    <Link key={it.to + it.label} to={it.to as never} params={it.params as never} search={it.search as never} activeOptions={{ exact: !!it.exact }} className={`${cls}${isOn(it) ? " on" : ""}`} aria-current={isOn(it) ? "page" : undefined}>
+  const isOn = (it: SubnavItem) => {
+    const href = resolve(it);
+    const pathMatches = it.exact ? location.pathname.replace(/\/$/, "") === href.replace(/\/$/, "") : location.pathname === href || location.pathname.startsWith(`${href}/`);
+    return pathMatches && Object.entries(it.search ?? {}).every(([k, v]) => v === undefined || ((location.search as Record<string, unknown>)[k] ?? (k === "secao" ? "agencia" : k === "tab" && (v === "visao" || v === "ideias") ? v : undefined)) === v);
+  };
+  const link = (it: SubnavItem) => it.disabled ? <span key={it.label} className="echo-sublink is-disabled" aria-disabled="true"><Icon name="lock" size="sm" />{it.label}<small>Em breve</small></span> : (
+    <Link key={it.to + it.label} to={it.to as never} params={it.params as never} search={it.search as never} className={`echo-sublink${it.depth ? " nested" : ""}${isOn(it) ? " on" : ""}`} aria-current={isOn(it) ? "page" : undefined}>
       {it.icon && <Icon name={it.icon} size="sm" />}{it.label}
     </Link>
   );
-  return (
-    <nav className="echo-subnav" aria-label={label}>
-      <div className="echo-subnav-main">{items.map((it) => link(it, "echo-sublink"))}</div>
-      {secondary && secondary.length > 0 && <div className="echo-subnav-side">{secondary.map((it) => link(it, "echo-sublink ghost"))}</div>}
+  return <aside className={`echo-context-nav${expanded ? " expanded" : ""}`}>
+    <button className="e-btn secondary echo-sections-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Icon name="list" />Seções de {label}<Icon name="chevDown" size="sm" /></button>
+    <nav className="echo-context-links" aria-label={label}>
+      <span className="e-label">{label}</span>
+      <div className="echo-subnav-main">{items.map(link)}</div>
+      {!!secondary?.length && <div className="echo-subnav-side">{secondary.map(link)}</div>}
     </nav>
-  );
+  </aside>;
 }
 
 /** Aviso do modo demonstração dentro dos ambientes: sem banco, as telas ficam vazias. */
@@ -100,8 +109,10 @@ export function EchoLayout({
             {titleAside}
           </div>
         )}
-        {nav}
-        <main className="echo-main">{children}</main>
+        <div className={nav ? "echo-workarea has-context-nav" : "echo-workarea"}>
+          {nav}
+          <main className="echo-main">{children}</main>
+        </div>
       </div>
     </div>
   );

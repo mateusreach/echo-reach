@@ -1,3 +1,4 @@
+import { useLikeSuspended } from "@/lib/modules";
 import { DispatchSpaceWork } from "@/components/echo/dispatch-space-work";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SpaceShell } from "@/components/reach/space-shell";
 import { Avatar, Badge, Button, EmptyState, ProgressRing, Skeleton, type Tone } from "@/components/echo/primitives";
-import { Chip, Field, LineTabs, Menu, Select, Switch, TextArea } from "@/components/echo/controls";
+import { Chip, Field, Menu, Select, Switch, TextArea } from "@/components/echo/controls";
 import { Drawer, Modal } from "@/components/echo/overlays";
 import { Icon, type IconName } from "@/components/echo/icon";
 import { Panel, StatTile } from "@/components/echo/blocks";
@@ -65,7 +66,7 @@ function SpaceCenter() {
 
   return shell(
     <div className="stack-lg">
-      <LineTabs<Tab> value={tab} onChange={(t) => go(t)} items={TABS.map((t) => ({ ...t, label: t.value === "solicitacoes" ? `${t.label} · ${s.requests.filter((r) => !["concluida", "cancelada"].includes(r.status)).length}` : t.label }))} />
+      <h2 className="e-h3" style={{ marginBottom: 20 }}>{TABS.find((item) => item.value === tab)?.label}</h2>
       {tab === "visao" && <Overview s={s} go={go} />}
       {tab === "estrategias" && <Strategies s={s} onChanged={refresh} />}
       {tab === "campanhas" && <Campaigns s={s} onChanged={refresh} />}
@@ -83,6 +84,7 @@ function SpaceCenter() {
 // ----- Visão geral ---------------------------------------------------------------------
 
 function Overview({ s, go }: { s: Space; go: (t: Tab, f?: string) => void }) {
+  const likeSuspended = useLikeSuspended();
   const sp = strategyProgress(s.initiatives);
   const todayISO = toISO(today());
   const open = s.tasks.filter((t) => t.status !== "concluida");
@@ -98,9 +100,9 @@ function Overview({ s, go }: { s: Space; go: (t: Tab, f?: string) => void }) {
       <div className="space-hero e-glass">
         <ProgressRing value={sp.percent} size={84} label="Plano" />
         <div className="e-grow"><b>Progresso do plano</b><p className="e-small" style={{ margin: "4px 0 0" }}>{sp.done} de {sp.total} estratégias concluídas · {sp.running} em andamento</p></div>
-        <button type="button" className="like-cta" onClick={() => toast("O Like abre com o módulo de aprovação.")}>
+        {likeSuspended ? <Badge tone="glass" icon="lock">Like em ajustes</Badge> : <button type="button" className="like-cta" onClick={() => toast("O Like abre com o módulo de aprovação.")}>
           <Icon name="heart" /><span><b className="tnum">{s.likePending}</b> para decidir no Like</span><Icon name="arrowRight" size="sm" />
-        </button>
+        </button>}
       </div>
       <div className="stat-row">
         <StatTile label="Campanhas em andamento" value={running.length} icon="megaphone" tone="var(--env-360)" />

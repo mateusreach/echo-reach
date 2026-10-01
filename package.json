@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "check": "tsc --noEmit -p . && node scripts/check-rls.mjs && node src/lib/coverage-scale.test.mjs",
     "test:rls": "node scripts/check-rls.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:goals": "node tests/unit/goal-occurrences.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

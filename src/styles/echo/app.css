@@ -54,7 +54,7 @@ a.echo-envlink:focus-visible { box-shadow: var(--e-ring); }
 .home-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 44px 4px 30px; }
 .home-hero > div { display: grid; gap: 14px; min-width: 0; }
 .home-title { margin: 0; font-size: clamp(46px, 7vw, 88px); }
-.home-title em { font-style: italic; }
+.home-person { font-style: normal; }
 .home-lead { margin: 0; font-size: 17px; line-height: 1.55; color: var(--ink-2); max-width: 58ch; text-wrap: pretty; }
 .home-mark { padding: 8px; justify-self: end; }
 .home-mark .e-echo { height: clamp(96px, 13vw, 170px); }
@@ -1217,3 +1217,74 @@ button.now-row { width: 100%; border: 0; background: transparent; font: inherit;
 .echo-ctx { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 6px 12px; border-radius: var(--r-pill); background: var(--glass); }
 .echo-ctx .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--e-accent)); }
 @media (max-width: 640px) { .echo-ctx { display: none; } }
+
+/* Navegação: dock global + uma única lateral contextual, na linguagem Echo. */
+.echo-workarea { min-width: 0; }
+.echo-workarea.has-context-nav { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 28px; align-items: start; }
+.echo-context-nav { position: sticky; top: 92px; min-width: 0; }
+.echo-context-links { padding: 18px 10px; border-radius: var(--r-lg); background: var(--glass-hi); box-shadow: var(--glass-inset); max-height: calc(100dvh - 200px); overflow-y: auto; }
+.echo-context-links > .e-label { display: block; padding: 0 12px 12px; }
+.echo-context-links .echo-subnav-main, .echo-context-links .echo-subnav-side { display: grid; gap: 4px; }
+.echo-context-links .echo-subnav-side { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.echo-context-links .echo-sublink { margin: 0; display: flex; gap: 10px; padding: 12px; border-radius: var(--r-sm); white-space: normal; text-align: left; }
+.echo-context-links .echo-sublink.on { color: var(--ink); background: var(--solid); box-shadow: var(--sh-1); font-weight: 650; }
+.echo-sublink.is-disabled { color: var(--ink-3); }
+.echo-sublink small { margin-left: auto; font-size: 10px; }
+.echo-sections-toggle { display: none; }
+.echo-dock { background: var(--glass-strong); border: 1px solid var(--line-strong); align-items: center; min-height: 76px; }
+.echo-dock-link { color: var(--ink-2); min-height: 56px; justify-content: center; }
+.echo-dock-link.on .dock-lbl { margin-top: 0; }
+.echo-dock-link.on .dock-ic { transform: none; width: 40px; height: 36px; border-radius: 12px; }
+.echo-app { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+.dock-recovery { align-items: center; gap: 12px; }
+.echo-main { min-width: 0; }
+@media (max-width: 900px) {
+  .echo-workarea.has-context-nav { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .echo-context-nav { position: static; }
+  .echo-sections-toggle { display: flex; width: 100%; justify-content: space-between; }
+  .echo-context-links { display: none; margin-top: 8px; max-height: 50dvh; }
+  .echo-context-nav.expanded .echo-context-links { display: block; }
+}
+@media (max-width: 600px) {
+  .echo-dock { min-height: 70px; border-radius: 20px; }
+  .echo-dock-link { font-size: 9px; letter-spacing: -.02em; }
+  .echo-dock-link .dock-note { font-size: 8px; }
+  .dock-recovery { flex-wrap: wrap; }
+}
+/* Home: foco no trabalho e metas acionáveis, agenda lateral compacta. */
+.echo-home { width: min(1200px, calc(100% - 40px)); }
+.home-hero { padding-block: 28px; }
+.home-mark { max-width: 180px; }
+.home-operation { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.home-operation > :first-child { grid-column: 2; grid-row: 1 / span 2; }
+.home-operation > :nth-child(2), .home-operation > :nth-child(3) { grid-column: 1; }
+.home-operation > :nth-child(2) { grid-row: 1; }
+.goal-progress-card { padding: 16px; display: grid; gap: 14px; border-radius: var(--r-lg); text-align: left; min-width: 0; }
+.goal-progress-card + .goal-progress-card { margin-top: 12px; }
+.goal-progress-card.reached { box-shadow: inset 0 0 0 1px var(--ok-fill); }
+.goal-checklist { display: grid; gap: 10px; }
+@media (max-width: 760px) {
+  .home-operation { grid-template-columns: minmax(0, 1fr); }
+  .home-operation > :first-child { grid-column: 1; grid-row: 2; }
+  .home-operation > :nth-child(2) { grid-row: 1; }
+  .echo-home { width: calc(100% - 24px); }
+  .home-mark { display: none; }
+}
+.settings-central { grid-template-columns: minmax(0, 1fr); }
+.cat-open { border: 0; background: transparent; text-align: left; font: inherit; color: var(--ink); cursor: pointer; padding: 4px; min-width: 0; display: grid; gap: 3px; }
+.cat-open:hover b { color: var(--e-accent); }
+.cat-open small { color: var(--ink-3); font-size: 11px; }
+.cat-open:focus-visible { outline: 2px solid var(--e-accent); border-radius: 6px; }
+.filter-bar .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.filter-bar .advanced-filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 600px) { .filter-bar .filter-grid { grid-template-columns: minmax(0, 1fr); } }
+.brand-start-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.brand-start-card { display: grid; align-content: start; gap: 10px; padding: 24px; border-radius: var(--r-lg); color: var(--ink); text-decoration: none; }
+.brand-start-card h3, .brand-start-card p { margin: 0; }
+.brand-start-card p, .brand-start-card small { color: var(--ink-2); line-height: 1.6; }
+.brand-start-card:hover { background: var(--glass-strong); }
+@media (max-width: 1100px) { .brand-start-grid { grid-template-columns: minmax(0, 1fr); } }
+.echo-context-links .echo-sublink.nested { margin-left: 16px; font-size: 13px; padding: 9px 12px; border-left: 1px solid var(--line-strong); border-radius: 0 10px 10px 0; }
+.home-mark { width: 180px; }
+.home-mark .e-echo { width: 100%; height: auto; max-width: 100%; }
+@media (max-width: 600px) { .pilar-grid { grid-template-columns: minmax(0, 1fr); } }

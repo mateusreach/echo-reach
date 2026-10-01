@@ -13,7 +13,8 @@ export const Route = createFileRoute("/workspace")({ component: WorkspaceLayout 
 /** Navegação principal do Workspace — execução e operação do Reach Echo. */
 const PRIMARY = [
   { to: "/workspace", label: "Visão geral", exact: true },
-  { to: "/workspace/controle", label: "Controle" },
+  { to: "/workspace/demandas", label: "Demandas", icon: "kanban" },
+  { to: "/workspace/controle", label: "Controle", icon: "chart" },
   { to: "/workspace/clientes", label: "Clientes" },
   { to: "/workspace/rotinas", label: "Rotinas" },
   { to: "/workspace/metas", label: "Metas" },
@@ -22,9 +23,9 @@ const PRIMARY = [
 
 /** Ações secundárias: continuam acessíveis, sem disputar a navegação principal. */
 const SECONDARY = [
-  { to: "/workspace/demandas", label: "Demandas" },
+
   { to: "/workspace/avaliacoes", label: "Avaliações" },
-  { to: "/workspace/configuracoes", label: "Modelos e processos" },
+  { to: "/agencia/comunicacao", label: "Comunicação", icon: "message" },
 ] as const;
 
 /**

@@ -1,5 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/b/$brandSlug/campanha/$campaignId")({
-  beforeLoad: ({ params }) => { throw redirect({ to: "/e360/$brandSlug/campanha/$campaignId", params, search: { tab: undefined, filtro: undefined } }); },
-});
+import { createFileRoute } from "@tanstack/react-router";
+import { CampaignView } from "@/components/echo/campaign-page";
+export const Route = createFileRoute("/b/$brandSlug/campanha/$campaignId")({ component: CampaignPage });
+function CampaignPage() { return <CampaignView {...Route.useParams()} environment="brand" />; }

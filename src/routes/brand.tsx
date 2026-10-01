@@ -25,9 +25,9 @@ function BrandGallery() {
   const shown = useMemo(() => (list.data ?? []).filter((b) => !q || norm(`${b.name} ${b.summary ?? ""}`).includes(norm(q))), [list.data, q]);
   return (
     <EchoLayout env="brand" eyebrow="Brand" title="Marcas" wide
-      titleAside={isTeam ? <Link to="/agencia/configuracoes" search={{ secao: "clientes" } as never} className="e-btn ghost sm">Gerenciar clientes</Link> : undefined}>
+      titleAside={ready && isTeam ? <Link to="/agencia/configuracoes" search={{ secao: "clientes" } as never} className="e-btn ghost sm">Gerenciar clientes</Link> : undefined}>
       <div className="stack-lg">
-        {(list.data?.length ?? 0) > 6 && <Field icon="search" placeholder="Buscar marca" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar marca" />}
+        {ready && (list.data?.length ?? 0) > 6 && <Field icon="search" placeholder="Buscar marca" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar marca" />}
         {!ready || list.isLoading ? (
           <div className="brand-gallery">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={220} r={24} />)}</div>
         ) : list.isError ? (

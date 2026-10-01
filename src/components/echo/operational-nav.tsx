@@ -16,7 +16,8 @@ import { myBrands, brandModules } from "@/lib/reach-data";
 
 export function OperationalNav() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { data: session } = useEchoSession();
+  const sessionQuery = useEchoSession();
+  const session = sessionQuery.data;
   const qc = useQueryClient();
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -38,6 +39,12 @@ export function OperationalNav() {
   const brands = useQuery({ queryKey: ["idea-brands", session?.userId, session?.mode], queryFn: async () => session?.mode === "demo" ? [{ slug: "fina-fragrancia", name: "Fina Fragrância" }] : (await myBrands()).filter((b) => brandModules(b).biblioteca), enabled: visible && session?.role === "client" });
   const selectedSlug = slug ?? (brands.data?.some((b) => b.slug === ideaBrand) ? ideaBrand : brands.data?.[0]?.slug);
   const library = useQuery({ queryKey: ["library", selectedSlug], queryFn: () => loadLibrary(selectedSlug!), enabled: visible && !!selectedSlug && ideaOpen });
+  if (path === "/auth" || path.startsWith("/l/")) return null;
+  if (!session) return <nav className="echo-dock e-glass dock-recovery" aria-label="Navegação principal" aria-busy={!sessionQuery.isError}>
+    <Link to="/" className="e-btn ghost sm"><Icon name="home" /> Início</Link>
+    <span role="status" className="e-caption">{sessionQuery.isError ? "Não foi possível carregar seus acessos." : "Carregando seus acessos…"}</span>
+    {sessionQuery.isError && <Button size="sm" variant="secondary" onClick={() => sessionQuery.refetch()}>Tentar novamente</Button>}
+  </nav>;
   if (!visible) return null;
   const team = session.role === "team";
   const isClient = session.role === "client";

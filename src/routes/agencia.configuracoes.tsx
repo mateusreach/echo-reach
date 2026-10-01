@@ -70,13 +70,7 @@ function SettingsPage() {
 
   return (
     <div className="settings-central">
-      <nav className="settings-nav e-glass" aria-label="Seções de Configurações">
-        {SECOES.map((x) => (
-          <button key={x.value} type="button" className={`settings-nav-item${x.value === secao ? " on" : ""}`} aria-current={x.value === secao ? "page" : undefined} onClick={() => go({ secao: x.value })}>
-            <Icon name={x.icon} /><span>{x.label}</span>
-          </button>
-        ))}
-      </nav>
+
       <div className="stack-lg settings-main">
         <nav className="e-crumbs" aria-label="Você está em">
           <button type="button" className="e-link" onClick={() => go({ secao: "agencia" })}>Configurações</button>

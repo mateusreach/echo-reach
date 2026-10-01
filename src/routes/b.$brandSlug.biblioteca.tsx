@@ -25,7 +25,7 @@ const TABS: Tab[] = ["ideias", "construir", "estrutura", "conteudos", "referenci
 export const Route = createFileRoute("/b/$brandSlug/biblioteca")({
   head: () => ({ meta: [{ title: "Biblioteca · Brand · Echo" }] }),
   component: LibraryPage,
-  validateSearch: (search: Record<string, unknown>) => ({ tab: typeof search.tab === "string" ? search.tab : undefined }),
+  validateSearch: (search: Record<string, unknown>): { tab?: string; categoria?: string } => ({ tab: typeof search.tab === "string" ? search.tab : undefined, categoria: typeof search.categoria === "string" ? search.categoria : undefined }),
 });
 
 const FORMAT_ICON: Record<string, IconName> = { Reels: "play", "Estático": "image", Carrossel: "carousel", Stories: "stories", TikTok: "tiktok", Feed: "feed", Live: "video", WhatsApp: "message", Outro: "file" };
@@ -86,22 +86,16 @@ function LibraryPage() {
   return shell(
     <div className="stack-lg">
       <div className="lib-head">
-        <LineTabs<Tab> value={tab} onChange={setTab} items={[
-          { value: "ideias", label: `Banco de ideias · ${bank.length}`, icon: "sparkle" },
-          { value: "construir", label: `A construir · ${toBuild.length}`, icon: "inbox" },
-          { value: "estrutura", label: "Pilares e categorias", icon: "layers" },
-          { value: "conteudos", label: `Conteúdos · ${d.conteudos.length}`, icon: "feed" },
-          { value: "referencias", label: "Referências", icon: "pin" },
-        ]} />
+        <h2 className="e-h3" style={{ margin: 0 }}>{{ ideias: "Banco de ideias", construir: "A construir", estrutura: "Pilares e categorias", conteudos: "Conteúdos", referencias: "Referências" }[tab]}</h2>
         <span style={{ flex: 1 }} />
-        {canEdit && tab !== "referencias" && tab !== "conteudos" && <Button icon="plus" onClick={() => newIdea()}>Nova ideia</Button>}
+        {canEdit && tab !== "referencias" && tab !== "conteudos" && <Button icon="plus" onClick={() => newIdea({ categoria_id: search.categoria || null })}>Nova ideia</Button>}
         {canEdit && tab === "conteudos" && <Button icon="plus" onClick={async () => { const c = await saveConteudo(brandSlug, d.brand.id, null, {}); await refresh(); setOpenConteudo(c.id); }}>Novo conteúdo</Button>}
         {canSuggest && <Button icon="sparkle" onClick={() => setSuggesting(true)}>Sugerir ideia</Button>}
       </div>
 
-      {tab === "ideias" && <IdeaBank d={d} ideias={bank} toBuild={toBuild.length} canEdit={canEdit} slug={brandSlug} onOpen={setOpenIdeia} onChanged={refresh} onQuick={(p) => newIdea(p)} goBuild={() => setTab("construir")} />}
+      {tab === "ideias" && <IdeaBank initialCategory={search.categoria} d={d} ideias={bank} toBuild={toBuild.length} canEdit={canEdit} slug={brandSlug} onOpen={setOpenIdeia} onChanged={refresh} onQuick={(p) => newIdea(p)} goBuild={() => setTab("construir")} />}
       {tab === "construir" && <BuildView d={d} ideias={toBuild} canEdit={canEdit} slug={brandSlug} onOpen={setOpenIdeia} onChanged={refresh} />}
-      {tab === "estrutura" && <StructureView d={d} canEdit={canEdit} slug={brandSlug} onChanged={refresh} onOpenCategoria={() => setTab("ideias")} />}
+      {tab === "estrutura" && <StructureView d={d} canEdit={canEdit} slug={brandSlug} onChanged={refresh} onNewIdea={(id) => newIdea({ categoria_id: id })} onOpenCategoria={(id) => navigate({ to: "/b/$brandSlug/biblioteca", params: { brandSlug }, search: { tab: "ideias", categoria: id } })} />}
       {tab === "conteudos" && <ContentBoard d={d} canEdit={canEdit} onOpen={setOpenConteudo} />}
       {tab === "referencias" && <RefsView d={d} canEdit={canEdit} slug={brandSlug} onChanged={refresh} />}
 
@@ -139,8 +133,15 @@ function WorkspaceButton({ d, type, id, title, description, due, slug, onChanged
 type Filters = { q: string; pilar: string; categoria: string; formato: string; status: string; prioridade: string; campanha: string; responsavel: string; estrela: boolean };
 const EMPTY_F: Filters = { q: "", pilar: "", categoria: "", formato: "", status: "", prioridade: "", campanha: "", responsavel: "", estrela: false };
 
-function IdeaBank({ d, ideias, toBuild, canEdit, slug, onOpen, onChanged, onQuick, goBuild }: { d: LibraryData; ideias: Ideia[]; toBuild: number; canEdit: boolean; slug: string; onOpen: (id: string) => void; onChanged: () => void; onQuick: (p: Partial<Ideia>) => void; goBuild: () => void }) {
-  const [f, setF] = useState<Filters>(EMPTY_F);
+function IdeaBank({ initialCategory, d, ideias, toBuild, canEdit, slug, onOpen, onChanged, onQuick, goBuild }: { d: LibraryData; ideias: Ideia[]; toBuild: number; canEdit: boolean; slug: string; onOpen: (id: string) => void; onChanged: () => void; onQuick: (p: Partial<Ideia>) => void; goBuild: () => void; initialCategory?: string }) {
+  const [f, setF] = useState<Filters>(() => {
+    let saved = EMPTY_F;
+    try { saved = { ...EMPTY_F, ...JSON.parse(sessionStorage.getItem(`echo.idea-filters.${slug}`) || "{}") }; } catch { /* sem preferências */ }
+    return initialCategory ? { ...EMPTY_F, categoria: initialCategory, pilar: d.categorias.find(c => c.id === initialCategory)?.pilar_id ?? "" } : saved;
+  });
+  const [moreFilters, setMoreFilters] = useState(false);
+  useEffect(() => { if (initialCategory) setF({ ...EMPTY_F, categoria: initialCategory, pilar: d.categorias.find(c => c.id === initialCategory)?.pilar_id ?? "" }); }, [initialCategory]);
+  useEffect(() => { try { sessionStorage.setItem(`echo.idea-filters.${slug}`, JSON.stringify(f)); } catch { /* opcional */ } }, [f, slug]);
   const [view, setView] = useState<"grade" | "lista">("grade");
   const [quick, setQuick] = useState({ title: "", format: "Reels" });
   const grid = useRef<HTMLDivElement>(null);
@@ -174,12 +175,15 @@ function IdeaBank({ d, ideias, toBuild, canEdit, slug, onOpen, onChanged, onQuic
         <div className="filter-grid">
           <Select value={f.pilar} onChange={(v) => setF({ ...f, pilar: v, categoria: "" })} options={opt(d.pilares.map((p) => ({ value: p.id, label: p.name })), "Todos os pilares")} />
           <Select value={f.categoria} onChange={(v) => setF({ ...f, categoria: v })} options={opt(cats.map((c) => ({ value: c.id, label: c.name })), "Todas as categorias")} />
+          <Button variant="ghost" size="sm" icon="sliders" aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)}>Mais filtros{active ? ` · ${active}` : ""}</Button>
+        </div>
+        {moreFilters && <div className="filter-grid advanced-filters">
           <Select value={f.formato} onChange={(v) => setF({ ...f, formato: v })} options={opt(IDEIA_FORMATOS.map((x) => ({ value: x.key, label: x.label })), "Todos os formatos")} />
           <Select value={f.status} onChange={(v) => setF({ ...f, status: v })} options={opt(IDEIA_STATUSES.map((x) => ({ value: x.key, label: x.label })), "Todos os status")} />
           <Select value={f.prioridade} onChange={(v) => setF({ ...f, prioridade: v })} options={opt(IDEIA_PRIORIDADES.map((x) => ({ value: x.key, label: x.label })), "Todas as prioridades")} />
           <Select value={f.campanha} onChange={(v) => setF({ ...f, campanha: v })} options={opt(d.campaigns.map((c) => ({ value: c.id, label: c.title })), "Todas as campanhas")} />
           <Select value={f.responsavel} onChange={(v) => setF({ ...f, responsavel: v })} options={opt(d.people.map((p) => ({ value: p, label: p })), "Todos os responsáveis")} />
-        </div>
+        </div>}
         <div className="e-row between wrap" style={{ gap: 8 }}>
           <div className="e-row" style={{ gap: 8 }}>
             <Chip icon="star" pressed={f.estrela} onClick={() => setF({ ...f, estrela: !f.estrela })}>Com estrela</Chip>
@@ -288,8 +292,8 @@ function BuildView({ d, ideias, canEdit, slug, onOpen, onChanged }: { d: Library
 
 // ----- Pilares e categorias -------------------------------------------------------
 
-function StructureView({ d, canEdit, slug, onChanged, onOpenCategoria }: { d: LibraryData; canEdit: boolean; slug: string; onChanged: () => void; onOpenCategoria: () => void }) {
-  const [edit, setEdit] = useState<{ kind: "pilares" | "categorias"; id: string | null; name: string; description: string; pilar_id?: string } | null>(null);
+function StructureView({ d, canEdit, slug, onChanged, onOpenCategoria, onNewIdea }: { d: LibraryData; canEdit: boolean; slug: string; onChanged: () => void; onOpenCategoria: (id: string) => void; onNewIdea: (id: string) => void }) {
+  const [edit, setEdit] = useState<{ kind: "pilares" | "categorias"; id: string | null; name: string; description: string; pilar_id?: string; color?: string | null } | null>(null);
   const [removing, setRemoving] = useState<{ kind: "pilares" | "categorias"; id: string; name: string } | null>(null);
   const count = (catId: string) => d.ideias.filter((i) => i.categoria_id === catId).length;
   const move = async (kind: "pilares" | "categorias", list: { id: string }[], i: number, to: number) => { const ids = list.map((x) => x.id); const [x] = ids.splice(i, 1); ids.splice(to, 0, x); await reorder(slug, kind, ids); onChanged(); };
@@ -297,7 +301,7 @@ function StructureView({ d, canEdit, slug, onChanged, onOpenCategoria }: { d: Li
     if (!edit || !edit.name.trim()) return;
     try {
       if (edit.kind === "pilares") await savePilar(slug, d.brand.id, edit.id, { name: edit.name.trim(), description: edit.description.trim() || null }, d.pilares.length);
-      else await saveCategoria(slug, d.brand.id, edit.id, { name: edit.name.trim(), description: edit.description.trim() || null, pilar_id: edit.pilar_id! }, d.categorias.filter((c) => c.pilar_id === edit.pilar_id).length);
+      else await saveCategoria(slug, d.brand.id, edit.id, { name: edit.name.trim(), description: edit.description.trim() || null, pilar_id: edit.pilar_id!, color: edit.color || null }, d.categorias.filter((c) => c.pilar_id === edit.pilar_id).length);
       toast.success(edit.id ? "Alterações salvas" : edit.kind === "pilares" ? "Pilar criado" : "Categoria criada");
       setEdit(null); onChanged();
     } catch { toast.error("Não foi possível salvar."); }
@@ -327,12 +331,12 @@ function StructureView({ d, canEdit, slug, onChanged, onOpenCategoria }: { d: Li
               </header>
               <div className="e-stack" style={{ gap: 6 }}>
                 {cats.map((c, ci) => (
-                  <div key={c.id} className="cat-row">
+                  <div key={c.id} className="cat-row" style={{ borderLeft: `3px solid ${c.color || "var(--line-strong)"}` }}>
                     <Icon name="folder" size="sm" />
-                    <span className="e-grow" style={{ minWidth: 0 }}><b>{c.name}</b>{c.description && <span className="e-caption"> · {c.description}</span>}</span>
-                    <button type="button" className="e-link tnum" onClick={onOpenCategoria}>{count(c.id)}</button>
+                    <button type="button" className="cat-open e-grow" onClick={() => onOpenCategoria(c.id)}><b>{c.name}</b>{c.description && <span className="e-caption">{c.description}</span>}<small>{count(c.id)} ideias</small></button>
+                    {canEdit && <Button size="sm" variant="ghost" icon="plus" aria-label={`Nova ideia em ${c.name}`} onClick={() => onNewIdea(c.id)} />}
                     {canEdit && <Menu align="right" trigger={({ toggle }) => <Button size="sm" variant="ghost" icon="more" aria-label={`Ações de ${c.name}`} onClick={toggle} />} items={[
-                      { label: "Editar", icon: "edit", onSelect: () => setEdit({ kind: "categorias", id: c.id, name: c.name, description: c.description ?? "", pilar_id: c.pilar_id }) },
+                      { label: "Editar", icon: "edit", onSelect: () => setEdit({ kind: "categorias", id: c.id, name: c.name, description: c.description ?? "", pilar_id: c.pilar_id, color: c.color }) },
                       { label: "Subir", icon: "chevUp", disabled: ci === 0, onSelect: () => move("categorias", cats, ci, ci - 1) },
                       { label: "Descer", icon: "chevDown", disabled: ci === cats.length - 1, onSelect: () => move("categorias", cats, ci, ci + 1) },
                       "-",
@@ -352,6 +356,7 @@ function StructureView({ d, canEdit, slug, onChanged, onOpenCategoria }: { d: Li
         {edit && <div className="e-stack" style={{ gap: 12 }}>
           <Field label="Nome" autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
           {edit.kind === "categorias" && <Select label="Pilar" value={edit.pilar_id} onChange={(v) => setEdit({ ...edit, pilar_id: v })} options={d.pilares.map((p) => ({ value: p.id, label: p.name }))} />}
+          {edit.kind === "categorias" && <Field label="Cor da categoria" type="color" value={edit.color || "#8E74F0"} onChange={(e) => setEdit({ ...edit, color: e.target.value })} />}
           <TextArea label="Descrição" optional rows={3} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
         </div>}
       </Modal>

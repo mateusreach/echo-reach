@@ -1,3 +1,4 @@
+import { SessionSync } from "@/components/echo/session";
 import { OperationalNav } from "@/components/echo/operational-nav";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -130,7 +131,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Fundo do Echo (aura + grão) comum a todas as telas. */}
       <EchoBackdrop />
-      <AppearanceSync />
+      <AppearanceSync /><SessionSync />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <OperationalNav />

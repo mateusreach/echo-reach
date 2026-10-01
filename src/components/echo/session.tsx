@@ -4,14 +4,15 @@
 // barra superior de todos os ambientes. Em modo demonstração (sem Supabase),
 // devolve uma pessoa de exemplo.
 // ---------------------------------------------------------------------------
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isSlowmo, restoreSlowmo, setSlowmo } from "./slowmo";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getFullAccess, WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
 import { brandModules, myBrands } from "@/lib/reach-data";
 import { isDemoMode } from "@/lib/home-data";
-import { getModuleState, type ModuleState } from "@/lib/modules";
+import { useModuleState, type ModuleState } from "@/lib/modules";
+import { withTimeout } from "@/lib/with-timeout";
 import { readAppearance, saveAppearance, type Appearance } from "./appearance";
 
 export type EnvAvailability = Partial<Record<"brand" | "workspace" | "like" | "e360", { available: boolean; reason?: string; suspended?: boolean }>>;
@@ -33,7 +34,7 @@ export type EchoSession = {
 const likeEnv = (m: ModuleState) => (m.suspended ? { available: false, suspended: true, reason: m.reason } : { available: true });
 
 async function loadSession(): Promise<EchoSession> {
-  const LIKE_ON = likeEnv(await getModuleState("like"));
+  const LIKE_ON = { available: false, suspended: true, reason: "Em ajustes" };
   if (isDemoMode()) {
     let role: "team" | "client" = "team";
     try { if (sessionStorage.getItem("echo.demo-role") === "client") role = "client"; } catch { /* ok */ }
@@ -71,7 +72,9 @@ async function loadSession(): Promise<EchoSession> {
 export function useEchoSession() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  return useQuery({ queryKey: ["echo-session"], queryFn: loadSession, enabled: ready, staleTime: 60_000, retry: 1 });
+  const module = useModuleState("like");
+  const q = useQuery({ queryKey: ["echo-session"], queryFn: () => withTimeout(loadSession(), 12000, "Não foi possível verificar seu acesso. Tente novamente."), enabled: ready, staleTime: 60_000, retry: 1 });
+  return { ...q, data: q.data ? { ...q.data, envs: { ...q.data.envs, like: likeEnv(module.data ?? { suspended: true, reason: "Em ajustes" }) } } : undefined };
 }
 
 /**
@@ -138,4 +141,24 @@ export function useBrandAccess(brandId: string | null | undefined) {
     return !!m && (m.isAdmin || m.permissions.includes(key));
   };
   return { ...q, canBrand };
+}
+
+/** A navegação não pode conservar permissões da conta anterior. */
+export function SessionSync() {
+  const qc = useQueryClient();
+  const previous = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (isDemoMode()) return;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const id = session?.user.id ?? null;
+      if (previous.current !== id) {
+        const hadAccount = previous.current !== undefined;
+        previous.current = id;
+        // Não consultar Auth dentro de seu callback (lock de sessão).
+        setTimeout(() => { if (hadAccount) qc.resetQueries(); else qc.invalidateQueries({ queryKey: ["echo-session"] }); }, 0);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [qc]);
+  return null;
 }

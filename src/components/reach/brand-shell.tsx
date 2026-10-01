@@ -85,9 +85,18 @@ export function BrandShell({
   const logo = brandLogoUrl ?? brand?.logo_url ?? null;
   const p = { brandSlug: slug };
   const items = [
+    { to: "/b/$brandSlug/", params: p, label: "Visão geral", exact: true, icon: "home" as const },
     modules?.biblioteca !== false && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: undefined }, label: "Biblioteca", icon: "layers" as const },
+    ...(pathname.includes("/biblioteca") ? [
+      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "ideias" }, label: "Banco de ideias", depth: 1 },
+      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "construir" }, label: "A construir", depth: 1 },
+      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "estrutura" }, label: "Pilares e categorias", depth: 1 },
+      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "conteudos" }, label: "Conteúdos", depth: 1 },
+      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "referencias" }, label: "Referências", depth: 1 },
+    ] : []),
     modules?.plano !== false && { to: "/b/$brandSlug/plano", params: p, search: {}, label: "Plano", icon: "target" as const },
-    isAgencyUser && { to: "/b/$brandSlug/configuracoes", params: p, search: {}, label: "Configurações", icon: "sliders" as const },
+    { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", disabled: true, icon: "layers" as const },
+    isAgencyUser && { to: "/b/$brandSlug/configuracoes", params: p, search: {}, label: "Configurações da marca", icon: "sliders" as const },
   ].filter(Boolean) as never[];
 
   return (
@@ -95,9 +104,9 @@ export function BrandShell({
       env="brand"
       wide
       demoData
-      eyebrow={isAgencyUser ? <Link to="/clientes" className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Clientes</Link> : "Brand"}
+      eyebrow={isAgencyUser ? <Link to="/brand" className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Marcas</Link> : "Brand"}
       title={name ? <span className="brand-title">{<ClientLogo name={name} logoUrl={logo} size="sm" />}{name}</span> as never : "Brand"}
-      titleAside={isAgencyUser && slug ? <Link to={`/clientes/${slug}` as never} className="e-btn ghost sm"><Icon name="briefcase" size="sm" /> Hub do cliente</Link> : undefined}
+
       nav={<EchoSubnav label="Áreas do Brand" items={items} />}
     >
       {gate === "loading" && <div className="stack-lg" aria-busy="true"><Skeleton h={48} r={16} /><Skeleton h={320} r={24} /></div>}

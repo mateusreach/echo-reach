@@ -4,6 +4,7 @@
 // lê o estado para não oferecer o que está indisponível. Na dúvida, fecha:
 // sem resposta do banco (ou antes da migração), o Like é tratado como suspenso.
 // ---------------------------------------------------------------------------
+import { withTimeout } from "./with-timeout";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,7 +17,7 @@ const SUSPENDED: ModuleState = { suspended: true, reason: "Em ajustes" };
 
 export async function getModuleState(module: PlatformModule): Promise<ModuleState> {
   if (isDemoMode()) return SUSPENDED;
-  const { data, error } = await (supabase as any).from("platform_modules").select("status, reason").eq("module", module).maybeSingle();
+  const { data, error } = await withTimeout((supabase as any).from("platform_modules").select("status, reason").eq("module", module).maybeSingle(), 4000, "Módulo indisponível").catch(() => ({ data: null, error: true })) as any;
   if (error || !data) return SUSPENDED;
   return data.status === "suspended" ? { suspended: true, reason: data.reason || SUSPENDED.reason } : { suspended: false, reason: "" };
 }

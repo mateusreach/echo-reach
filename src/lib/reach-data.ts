@@ -335,7 +335,7 @@ export async function updateMeetingTaskStatus(id: string, status: string) {
 // ---------------------------------------------------------------------------
 
 export type Pilar = Database["public"]["Tables"]["biblioteca_pilares"]["Row"];
-export type Categoria = Database["public"]["Tables"]["biblioteca_categorias"]["Row"];
+export type Categoria = Database["public"]["Tables"]["biblioteca_categorias"]["Row"] & { color?: string | null };
 export type Ideia = Database["public"]["Tables"]["biblioteca_ideias"]["Row"];
 
 // Status da IDEIA (fluxo de trabalho da ideia) — não confundir com o status de
@@ -427,6 +427,7 @@ export type Conteudo = Database["public"]["Tables"]["conteudos"]["Row"];
 
 export const OBJECTIVE_PERIODS = [
   { key: "anual", label: "Anual", plural: "Anuais" },
+  { key: "semestral", label: "Semestral", plural: "Semestrais" },
   { key: "trimestral", label: "Trimestral", plural: "Trimestrais" },
   { key: "mensal", label: "Mensal", plural: "Mensais" },
 ] as const;

@@ -343,7 +343,9 @@ export async function registerOutsideApproval(task: OpsTask, justification: stri
 
 // ----- Metas semanais (página 15) ---------------------------------------------------------
 
-export type Goal = { id: string; title: string; scope: "geral" | "tarefa"; metric: "tarefas" | "entregas"; taskTitle: string | null; memberName: string | null; brandId: string | null; target: number; weekStart: string; recurring: boolean; reward: string | null };
+export type GoalItem = { id: string; title: string };
+export type GoalOccurrence = { metric: "manual" | "checklist"; items: GoalItem[]; completed: Record<string, { at: string; by: string }> };
+export type Goal = { id: string; title: string; scope: "geral" | "tarefa"; metric: "tarefas" | "entregas" | "manual" | "checklist"; checklist?: GoalItem[]; occurrences?: Record<string, GoalOccurrence>; taskTitle: string | null; memberName: string | null; brandId: string | null; target: number; weekStart: string; recurring: boolean; reward: string | null };
 let demoGoals: Goal[] | null = null;
 const monday = (d = today()) => toISO(addDays(d, -((d.getDay() + 6) % 7)));
 function goalsStore() {
@@ -354,6 +356,8 @@ function goalsStore() {
     { id: "g2", title: "Artes sem atraso", scope: "tarefa", metric: "tarefas", taskTitle: "Artes", memberName: "Marina Lopes", brandId: null, target: 4, weekStart: w, recurring: true, reward: "Sexta à tarde livre" },
     { id: "g3", title: "Roteiros da Fina", scope: "tarefa", metric: "tarefas", taskTitle: "Roteiros", memberName: null, brandId: "b-fina-fragrancia", target: 2, weekStart: w, recurring: false, reward: null },
   ];
+  demoGoals.push({ id: "g4", title: "Concluir Stories da Isabela", scope: "geral", metric: "checklist", checklist: [{ id: "roteiro", title: "Finalizar roteiro" }, { id: "pecas", title: "Finalizar peças" }], taskTitle: null, memberName: null, brandId: null, target: 2, weekStart: w, recurring: true, reward: null });
+  demoGoals.push({ id: "g5", title: "Revisar planejamento da semana", scope: "geral", metric: "manual", taskTitle: null, memberName: null, brandId: null, target: 1, weekStart: w, recurring: true, reward: null });
   // Algumas conclusões nesta semana para o progresso aparecer no exemplo.
   const d = demo();
   d.tasks.filter((t) => t.status === DONE).slice(0, 14).forEach((t, i) => { t.completedAt = toISO(addDays(new Date(`${w}T00:00:00`), i % 2)); });
@@ -365,13 +369,18 @@ export async function listWeeklyGoals(): Promise<Goal[]> {
   if (isDemoMode()) return structuredClone(goalsStore());
   const { data, error } = await db.from("workspace_goals").select("*").eq("active", true).order("created_at");
   if (error) throw error;
-  return ((data ?? []) as any[]).map((g) => ({ id: g.id, title: g.title, scope: g.scope, metric: g.metric, taskTitle: g.task_title, memberName: g.member_name, brandId: g.brand_id, target: g.target, weekStart: g.week_start, recurring: g.recurring, reward: g.reward }));
+  const occurrences = await db.from("workspace_goal_occurrences").select("*");
+  if (occurrences.error && !["42P01", "PGRST205"].includes(occurrences.error.code)) throw occurrences.error;
+  return ((data ?? []) as any[]).map((g) => ({ id: g.id, title: g.title, scope: g.scope, metric: g.metric, checklist: g.checklist ?? [], occurrences: Object.fromEntries((occurrences.data ?? []).filter((o: any) => o.goal_id === g.id).map((o: any) => [o.week_start, { metric: o.metric, items: o.items, completed: o.completed }])), taskTitle: g.task_title, memberName: g.member_name, brandId: g.brand_id, target: g.target, weekStart: g.week_start, recurring: g.recurring, reward: g.reward }));
 }
 
 export async function saveWeeklyGoal(g: Omit<Goal, "id"> & { id?: string }) {
+  if (!g.title.trim()) throw new Error("Dê um título à meta.");
+  if (g.metric === "checklist" && (!g.checklist?.length || g.checklist.some(i => !i.title.trim()) || new Set(g.checklist.map(i => i.id)).size !== g.checklist.length)) throw new Error("Adicione etapas com títulos e identificadores únicos.");
+  g = { ...g, target: g.metric === "manual" ? 1 : g.metric === "checklist" ? g.checklist!.length : g.target };
   if (isDemoMode()) { const s = goalsStore(); if (g.id) demoGoals = s.map((x) => (x.id === g.id ? { ...x, ...g } as Goal : x)); else s.push({ ...g, id: `g-${Math.random().toString(36).slice(2, 7)}` }); return; }
   const { saveGoal } = await import("@/lib/workspace-data");
-  await saveGoal({ id: g.id, title: g.title, scope: g.scope, metric: g.metric, task_title: g.taskTitle, member_name: g.memberName, brand_id: g.brandId, target: g.target, week_start: g.weekStart, recurring: g.recurring, reward: g.reward } as never);
+  await saveGoal({ id: g.id, title: g.title, scope: g.scope, metric: g.metric, task_title: g.taskTitle, member_name: g.memberName, brand_id: g.brandId, target: g.target, week_start: g.weekStart, recurring: g.recurring, reward: g.reward, checklist: g.checklist ?? [] } as never);
 }
 
 export async function removeWeeklyGoal(id: string) {
@@ -381,7 +390,30 @@ export async function removeWeeklyGoal(id: string) {
 }
 
 export const goalApplies = (g: Goal, week: string) => (g.recurring ? g.weekStart <= week : g.weekStart === week);
+export function goalOccurrence(g: Goal, week: string): GoalOccurrence | null {
+  if (g.occurrences?.[week]) return g.occurrences[week];
+  if (g.metric !== "manual" && g.metric !== "checklist") return null;
+  return { metric: g.metric, items: g.metric === "manual" ? [{ id: "done", title: g.title }] : g.checklist ?? [], completed: {} };
+}
+export async function setGoalItem(goalId: string, week: string, itemId: string, completed: boolean) {
+  if (isDemoMode()) {
+    const g = goalsStore().find((x) => x.id === goalId);
+    if (!g || !goalApplies(g, week)) throw new Error("Meta não encontrada nesta semana.");
+    const o = structuredClone(goalOccurrence(g, week));
+    if (!o || !o.items.some((x) => x.id === itemId)) throw new Error("Etapa não encontrada.");
+    if (completed) o.completed[itemId] = { at: new Date().toISOString(), by: "demo" }; else delete o.completed[itemId];
+    g.occurrences = { ...g.occurrences, [week]: o }; return;
+  }
+  const { error } = await db.rpc("echo_set_goal_item", { p_goal: goalId, p_week: week, p_item: itemId, p_done: completed });
+  if (error) throw new Error(["PGRST202", "42883"].includes(error.code) ? "A atualização de metas precisa ser aplicada no banco. Seus dados foram preservados." : error.message);
+}
 export function weeklyProgress(g: Goal, week: string, tasks: OpsTask[]) {
+  const occurrence = goalOccurrence(g, week);
+  if (occurrence) {
+    const target = occurrence.items.length;
+    const done = occurrence.items.filter((i) => !!occurrence.completed[i.id]).length;
+    return { done, target, percent: target ? Math.round(done / target * 100) : 0, reached: target > 0 && done === target };
+  }
   const end = toISO(addDays(new Date(`${week}T00:00:00`), 6));
   const inScope = (t: OpsTask) => (g.scope !== "tarefa" || t.title.toLowerCase().startsWith((g.taskTitle ?? "").toLowerCase()))
     && (!g.brandId || t.brand.id === g.brandId) && (!g.memberName || (t.owner ?? "").toLowerCase() === g.memberName.toLowerCase());

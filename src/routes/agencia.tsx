@@ -15,10 +15,13 @@ export const Route = createFileRoute("/agencia")({
 
 // Administração: uma entrada só (Configurações). Calendário e comunicação ficam como ferramentas.
 const NAV = [
-  { to: "/agencia/configuracoes", label: "Configurações", icon: "sliders" as const },
-  { to: "/agencia/calendario", label: "Calendário da agência" },
-  { to: "/agencia/comunicacao", label: "Comunicação interna" },
-] as const;
+  { to: "/agencia/configuracoes", search: { secao: "agencia" }, label: "Agência", icon: "home" as const },
+  { to: "/agencia/configuracoes", search: { secao: "equipe" }, label: "Equipe e acessos", icon: "users" as const },
+  { to: "/agencia/configuracoes", search: { secao: "clientes" }, label: "Clientes e marcas", icon: "briefcase" as const },
+  { to: "/agencia/configuracoes", search: { secao: "modelos" }, label: "Modelos de plano", icon: "layers" as const },
+  { to: "/agencia/configuracoes", search: { secao: "processos" }, label: "Processos", icon: "kanban" as const },
+  { to: "/agencia/configuracoes", search: { secao: "integracoes" }, label: "Integrações e e-mails", icon: "send" as const },
+];
 
 function AgencyLayout() {
   const navigate = useNavigate();

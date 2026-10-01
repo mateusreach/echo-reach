@@ -1,4 +1,3 @@
-import { RequestInbox } from "@/components/echo/request-inbox";
 import { useLikeSuspended } from "@/lib/modules";
 import { HomeOperation } from "@/components/echo/home-operation";
 import { TaskDrawer } from "@/components/echo/task-drawer";
@@ -123,7 +122,7 @@ function HomeContent({ data }: { data: HomeData }) {
       <section className="home-hero">
         <div>
           <span className="e-label">{longDate()}{isClient && data.client ? ` · ${data.client.brand.name}` : ""}</span>
-          <h1 className="e-display home-title">{greeting()},<br /><em className="e-grad-text">{data.person.firstName || "bem-vindo"}.</em></h1>
+          <h1 className="e-display home-title">{greeting()},<br /><span className="e-grad-text home-person">{data.person.firstName || "bem-vindo"}.</span></h1>
           <p className="home-lead">{lead}</p>
         </div>
         <span className="home-mark e-echo-host" title="Echo">
@@ -131,7 +130,7 @@ function HomeContent({ data }: { data: HomeData }) {
         </span>
       </section>
 
-      {!isClient && <><HomeOperation /><div style={{ marginTop: 16 }}><RequestInbox /></div></>}
+      {!isClient && <HomeOperation />}
 
       <div className="home-section-head">
         <h2 className="e-h3">Agora</h2>
@@ -139,14 +138,8 @@ function HomeContent({ data }: { data: HomeData }) {
       </div>
       {isClient ? <ClientNow data={data} /> : <TeamNow data={data} />}
 
-      {data.isAdmin && (
-        <nav className="home-admin" aria-label="Administração do ecossistema">
-          <span className="e-label">Administração</span>
-          {[["/clientes", "Clientes", "briefcase"], ["/agencia/equipe", "Equipe", "users"], ["/agencia/modelos", "Modelos", "layers"], ["/agencia/configuracoes", "Configurações", "sliders"]].map(([to, l, ic]) => (
-            <Link key={to} to={to as never} className="e-chip"><Icon name={ic} size="sm" />{l}</Link>
-          ))}
-        </nav>
-      )}
+      {!isClient && <nav className="home-admin" aria-label="Atalhos do dia"><span className="e-label">Seus atalhos</span><Link to="/workspace/demandas" className="e-chip">Minhas tarefas</Link><Link to="/workspace/agenda" className="e-chip">Minha agenda</Link><Link to="/brand" className="e-chip">Planejar uma marca</Link></nav>}
+
     </div>
   );
 }

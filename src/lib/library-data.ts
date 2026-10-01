@@ -211,7 +211,7 @@ export async function savePilar(slug: string, brandId: string, id: string | null
   else await createPilar({ brand_id: brandId, order_index: order, ...input });
 }
 
-export async function saveCategoria(slug: string, brandId: string, id: string | null, input: { name: string; description: string | null; pilar_id: string }, order = 0) {
+export async function saveCategoria(slug: string, brandId: string, id: string | null, input: { name: string; description: string | null; pilar_id: string; color?: string | null }, order = 0) {
   if (isDemoMode()) {
     const d = demo(slug)!;
     if (id) d.categorias = d.categorias.map((c) => (c.id === id ? { ...c, ...input } : c));

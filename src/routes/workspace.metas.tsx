@@ -1,3 +1,4 @@
+import { GoalCard } from "@/components/echo/goal-card";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -30,6 +31,7 @@ function Goals() {
   const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
   const refresh = () => qc.invalidateQueries({ queryKey: ["weekly-goals"] });
   if (!ready || goals.isLoading || tasks.isLoading) return <div className="stack-lg"><Skeleton h={56} r={18} /><div className="obj-grid">{[0, 1, 2].map((i) => <Skeleton key={i} h={180} r={22} />)}</div></div>;
+  if (goals.isError || tasks.isError) return <EmptyState kind="error" title="Não foi possível carregar as metas" actions={<Button onClick={() => { goals.refetch(); tasks.refetch(); }}>Tentar novamente</Button>} />;
   const list = (goals.data ?? []).filter((g) => goalApplies(g, week));
   const end = shiftWeek(week, 1);
   const doneWeek = (tasks.data ?? []).filter((t) => t.status === DONE && t.completedAt && t.completedAt.slice(0, 10) >= week && t.completedAt.slice(0, 10) < end);
@@ -42,28 +44,11 @@ function Goals() {
     <div className="stack-lg">
       <div className="e-row between wrap" style={{ gap: 10 }}>
         <PeriodNavigator unit="semana" label={`${fmt(week)} – ${fmt(toISO(addDays(new Date(`${week}T00:00:00`), 6)))}`} onPrevious={() => setWeek(shiftWeek(week, -1))} onNext={() => setWeek(shiftWeek(week, 1))} onToday={() => setWeek(weekOf())} current={current} />
-        <Button icon="plus" onClick={() => setEdit({ title: "", scope: "geral", metric: "tarefas", taskTitle: null, memberName: null, brandId: null, target: 5, weekStart: week, recurring: true, reward: null })}>Nova meta</Button>
+        <Button icon="plus" onClick={() => setEdit({ title: "", scope: "geral", metric: "manual", checklist: [], taskTitle: null, memberName: null, brandId: null, target: 1, weekStart: week, recurring: true, reward: null })}>Nova meta</Button>
       </div>
       {list.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="target" title="Nenhuma meta nesta semana" text="Metas recorrentes aparecem em todas as semanas a partir da inicial." /></div> : (
         <div className="obj-grid">
-          {list.map((g) => {
-            const p = weeklyProgress(g, week, tasks.data ?? []);
-            return (
-              <button key={g.id} type="button" className={`goal-card e-glass${p.reached ? " reached" : ""}`} onClick={() => setEdit({ ...g })}>
-                <ProgressRing value={p.percent} size={64} label="" />
-                <span className="e-grow" style={{ minWidth: 0 }}>
-                  <b style={{ display: "block" }}>{g.title}</b>
-                  <span className="e-caption tnum" style={{ display: "block" }}>{p.done} de {p.target} {g.metric === "entregas" ? "entregas" : g.scope === "tarefa" ? `“${g.taskTitle}”` : "tarefas"} concluídas</span>
-                  <span className="e-row wrap" style={{ gap: 4, marginTop: 6 }}>
-                    {g.memberName && <Badge tone="glass" icon="user">{g.memberName}</Badge>}
-                    {g.recurring && <Badge tone="glass" icon="refresh">Toda semana</Badge>}
-                    {p.reached && <Badge tone="done" icon="checkCircle">Meta batida</Badge>}
-                  </span>
-                  {g.reward && <span className="goal-reward"><Icon name="star" size="sm" /> {g.reward}</span>}
-                </span>
-              </button>
-            );
-          })}
+          {list.map((g) => <GoalCard key={g.id} goal={g} week={week} tasks={tasks.data ?? []} onEdit={() => setEdit({ ...g })} />)}
         </div>
       )}
       <section className="now-panel e-glass" style={{ ["--c" as string]: "var(--env-workspace)" }}>
@@ -82,19 +67,33 @@ function Goals() {
 
 function GoalDrawer({ goal, onClose, onDone }: { goal: (Omit<Goal, "id"> & { id?: string }) | null; onClose: () => void; onDone: () => void }) {
   const [g, setG] = useState(goal);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: !!goal });
   const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, enabled: !!goal });
-  useEffect(() => setG(goal), [goal]);
+  useEffect(() => { setG(goal); setError(""); }, [goal]);
   if (!g) return <Drawer open={false} onClose={onClose} title="" />;
   return (
     <Drawer open={!!goal} onClose={onClose} eyebrow="Meta semanal" title={g.id ? g.title : "Nova meta"}
-      footer={<>{g.id && <Button variant="ghost" icon="trash" onClick={async () => { await removeWeeklyGoal(g.id!); toast.success("Meta removida"); onDone(); onClose(); }}>Remover</Button>}<span style={{ flex: 1 }} /><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="check" disabled={!g.title.trim() || g.target < 1 || (g.scope === "tarefa" && !g.taskTitle?.trim())} onClick={async () => { await saveWeeklyGoal({ ...g, title: g.title.trim() }); toast.success("Meta salva"); onDone(); onClose(); }}>Salvar</Button></>}>
+      footer={<>{g.id && <Button variant="ghost" icon="trash" onClick={async () => { try { await removeWeeklyGoal(g.id!); toast.success("Meta removida"); onDone(); onClose(); } catch { setError("Não foi possível remover a meta."); } }}>Remover</Button>}<span style={{ flex: 1 }} /><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="check" loading={saving} disabled={!g.title.trim() || (g.metric === "checklist" && (!(g.checklist?.length) || g.checklist.some(i => !i.title.trim()))) || (g.scope === "tarefa" && !g.taskTitle?.trim())} onClick={async () => {
+        setSaving(true); setError("");
+        try { await saveWeeklyGoal({ ...g, title: g.title.trim(), target: g.metric === "manual" ? 1 : g.metric === "checklist" ? g.checklist!.length : g.target }); toast.success("Meta salva"); onDone(); onClose(); }
+        catch (e) { setError(e instanceof Error ? e.message : "Não foi possível salvar. Confira se a atualização de metas foi aplicada no banco."); }
+        finally { setSaving(false); }
+      }}>Salvar</Button></>}>
       <Field label="Meta" autoFocus value={g.title} placeholder="Ex.: Artes sem atraso" onChange={(e) => setG({ ...g, title: e.target.value })} />
-      <div className="e-field"><span className="e-field-label">Tipo</span><Segmented label="Tipo" value={g.scope} onChange={(v) => setG({ ...g, scope: v })} items={[{ value: "geral", label: "Geral" }, { value: "tarefa", label: "Tarefa específica" }]} /></div>
-      {g.scope === "tarefa" && <Field label="Tarefa" value={g.taskTitle ?? ""} placeholder="Ex.: Artes" help="Conta as tarefas com esse nome." onChange={(e) => setG({ ...g, taskTitle: e.target.value })} />}
-      <div className="grid-2" style={{ gap: 12 }}>
+      {error && <p role="alert" className="e-help error">{error}</p>}
+      <Select label="Como concluir esta meta" value={g.metric} onChange={(v) => setG({ ...g, metric: v as Goal["metric"], scope: "geral", taskTitle: null })} options={[{ value: "manual", label: "Marcar como concluída" }, { value: "checklist", label: "Checklist de etapas" }, { value: "tarefas", label: "Contar tarefas concluídas" }, { value: "entregas", label: "Contar entregas concluídas" }]} />
+      {g.id && <p className="e-caption">Semanas com etapas já marcadas preservam seu histórico. A nova configuração vale nas semanas ainda não iniciadas.</p>}
+      {g.metric === "checklist" && <div className="stack" style={{ gap: 10 }}>
+        {(g.checklist ?? []).map((item, i) => <div className="e-row" key={item.id} style={{ gap: 8 }}><div className="e-grow"><Field label={`Etapa ${i + 1}`} value={item.title} onChange={(e) => setG({ ...g, checklist: g.checklist!.map(x => x.id === item.id ? { ...x, title: e.target.value } : x) })} /></div><Button size="sm" variant="ghost" icon="trash" aria-label={`Remover etapa ${i + 1}`} onClick={() => setG({ ...g, checklist: g.checklist!.filter(x => x.id !== item.id) })} /></div>)}
+        <Button variant="secondary" size="sm" icon="plus" onClick={() => setG({ ...g, checklist: [...g.checklist ?? [], { id: crypto.randomUUID(), title: "" }] })}>Adicionar etapa</Button>
+      </div>}
+      {(g.metric === "tarefas" || g.metric === "entregas") && <>
         <Field label="Alvo na semana" type="number" value={g.target} onChange={(e) => setG({ ...g, target: Math.max(1, Number(e.target.value) || 1) })} />
-        <Select label="Métrica" value={g.metric} onChange={(v) => setG({ ...g, metric: v as Goal["metric"] })} options={[{ value: "tarefas", label: "Tarefas concluídas" }, { value: "entregas", label: "Entregas concluídas" }]} />
+        {g.metric === "tarefas" && <Field label="Título das tarefas (opcional)" value={g.taskTitle ?? ""} help="Vazio conta todas; preenchido conta títulos que começam com este texto." onChange={(e) => setG({ ...g, taskTitle: e.target.value || null, scope: e.target.value ? "tarefa" : "geral" })} />}
+      </>}
+      <div className="grid-2" style={{ gap: 12 }}>
         <Select label="Pessoa" value={g.memberName ?? ""} placeholder="Toda a equipe" onChange={(v) => setG({ ...g, memberName: v || null })} options={[{ value: "", label: "Toda a equipe" }, ...(people.data ?? []).map((p) => ({ value: p.name, label: p.name }))]} />
         <Select label="Cliente" value={g.brandId ?? ""} placeholder="Todos" onChange={(v) => setG({ ...g, brandId: v || null })} options={[{ value: "", label: "Todos os clientes" }, ...(clients.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
       </div>

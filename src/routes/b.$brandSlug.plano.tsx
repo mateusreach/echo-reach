@@ -28,7 +28,7 @@ function BrandPlan() {
   const team = !!isTeam && !viewAs;
   return (
     <BrandShell basePath={`/b/${brandSlug}`} brandName={b?.name} brandLogoUrl={b?.logoUrl} primaryColor={b?.primary} accentColor={b?.accent}>
-      {ready && <PlanView slug={brandSlug} tab={tab} onTab={(t) => navigate({ to: "/b/$brandSlug/plano", params: { brandSlug }, search: { tab: t }, replace: true })} canEdit={team} canSuggest={!team} spaceLinks />}
+      {ready && <PlanView slug={brandSlug} tab={tab} onTab={(t) => navigate({ to: "/b/$brandSlug/plano", params: { brandSlug }, search: { tab: t }, replace: true })} canEdit={team} canSuggest={!team} />}
     </BrandShell>
   );
 }
