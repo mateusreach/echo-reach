@@ -24,6 +24,11 @@ for (const table of ["brand_home_sections", "objectives", "espaco360_initiatives
   GRANT SELECT ON ${table} TO authenticated; INSERT INTO ${table} VALUES ('${a}','Legado');`);
 }
 await db.exec(readFileSync(new URL("../../supabase/migrations/20261001000001_visual_plans.sql",import.meta.url),"utf8"));
+await db.exec("CREATE TABLE plan_templates(id uuid primary key, sections jsonb);");
+await db.exec(readFileSync(new URL("../../supabase/migrations/20261002000001_visual_plan_templates.sql",import.meta.url),"utf8"));
+await db.query("INSERT INTO plan_templates(id,sections,visual_document) VALUES($1,$2,$3)", [a, "[]", '{"title":"Modelo","sections":[]}']);
+await assert.rejects(() => db.query("UPDATE plan_templates SET visual_document=$1 WHERE id=$2", ["[]", a]));
+assert.equal((await db.query("SELECT visual_document FROM plan_templates")).rows[0].visual_document.title, "Modelo");
 const doc = { title: "Plano", period: "2026", status: "rascunho", sections: [
   { id:"public",title:"Publicado",visible:true,notes:"SEGREDO",blocks:[{files:[{url:`storage://${a}/foto.png`}]}] },
   { id:"private",title:"Interno",visible:false,notes:"SEGREDO",blocks:[] },

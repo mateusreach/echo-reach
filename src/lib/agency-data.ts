@@ -699,9 +699,11 @@ export type TemplateField = {
 export type TemplateSection = { key: string; title: string; description?: string | null; fields: TemplateField[] };
 export type TemplateStage = { key: string; title: string; description?: string | null; sections: TemplateSection[] };
 
-export type PlanningTypeKey = "comunicacao" | "conteudo" | "campanha" | "publicitario" | "estrategico" | "redes_sociais" | "outro";
+export type PlanningTypeKey = "360" | "impulse" | "comunicacao" | "conteudo" | "campanha" | "publicitario" | "estrategico" | "redes_sociais" | "outro";
 
 export const PLANNING_TYPES: { key: PlanningTypeKey; label: string; description: string }[] = [
+  { key: "360", label: "Plano 360", description: "Diagnóstico, marca, comunicação, criação e ações comerciais." },
+  { key: "impulse", label: "Impulse", description: "Estrutura personalizável para o planejamento Impulse." },
   { key: "comunicacao", label: "Planejamento de Comunicação", description: "Marca, posicionamento, público, concorrência, mercado, tom de voz e pilares." },
   { key: "conteudo", label: "Planejamento de Conteúdo", description: "Pilares, categorias, formatos, linhas editoriais, calendário e distribuição." },
   { key: "campanha", label: "Planejamento de Campanha", description: "Contexto, conceito, mensagem, oferta, mídia, cronograma e mensuração." },
@@ -725,6 +727,7 @@ export type PlanTemplate = {
   notes: string | null;
   active: boolean;
   stages: TemplateStage[];
+  visual_document?: import("./visual-plan-model").VisualDocument | null;
   created_at: string;
   updated_at: string;
 };
@@ -832,6 +835,7 @@ export type PlanTemplateInput = {
   audience?: string | null;
   notes?: string | null;
   stages?: TemplateStage[];
+  visual_document?: import("./visual-plan-model").VisualDocument | null;
 };
 
 export async function createPlanTemplate(input: PlanTemplateInput) {
@@ -846,6 +850,7 @@ export async function createPlanTemplate(input: PlanTemplateInput) {
       audience: input.audience ?? null,
       notes: input.notes ?? null,
       sections: input.stages ?? [],
+      ...(input.visual_document !== undefined ? { visual_document: input.visual_document } : {}),
       created_by: sessionData.session?.user.id ?? null,
       organization_id: await myOrganizationId(),
     })
@@ -879,6 +884,7 @@ export async function duplicatePlanTemplate(template: PlanTemplate) {
     audience: template.audience,
     notes: template.notes,
     stages: template.stages,
+    visual_document: template.visual_document,
   });
 }
 

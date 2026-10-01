@@ -56,6 +56,11 @@ import { makePlanPdf, downloadPlanPdf } from "@/lib/visual-plan-pdf";
 import type { PlanData } from "@/lib/plan-data";
 import { BlockView } from "./block-view";
 import { BlockEditor, ToolButton } from "./block-editor";
+import { TemplatePicker } from "./template-picker";
+import { instantiateTemplate, templateStages } from "@/lib/visual-plan-templates";
+import { savePlan } from "@/lib/settings-data";
+import { PLANNING_TYPES } from "@/lib/agency-data";
+import { setClientPlanKind } from "@/lib/clients-data";
 
 export function VisualPlanView({
   plan,
@@ -78,9 +83,9 @@ export function VisualPlanView({
         title="Editor visual indisponível"
         text={q.error.message}
         actions={
-          <Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>
+          <><Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>
             Tentar novamente
-          </Button>
+          </Button>{canEdit && <a className="e-link" href="/agencia/configuracoes?secao=modelos">Gerenciar modelos de plano</a>}</>
         }
       />
     );
@@ -115,7 +120,13 @@ function VisualEditor({
   canSuggest: boolean;
 }) {
   const qc = useQueryClient();
-  const { session } = useAccess();
+  const { session, can } = useAccess();
+  const canManageModels = !!session?.isAdmin || can("modelos.editar") || can("modelos.administrar") || can("modelos_plano.gerenciar");
+  const [templatePicker, setTemplatePicker] = useState(false);
+  const [saveModel, setSaveModel] = useState(false);
+  const [modelName, setModelName] = useState("");
+  const [modelType, setModelType] = useState("360");
+  const [modelError, setModelError] = useState("");
   const [row, setRow] = useState(initial);
   const current = useRef(initial);
   const [revision, setRevision] = useState(0);
@@ -320,7 +331,7 @@ function VisualEditor({
         <div className="vp-document-identity">
           <div className="vp-eyebrow">
             <Badge tone={row.kind === "consulta" ? "blocked" : "doing"}>
-              {row.kind === "consulta" ? "Consulta interna" : "Plano 360"}
+              {row.kind === "consulta" ? "Consulta interna" : "Plano"}
             </Badge>
             <span>{row.document.period || "Período a definir"}</span>
           </div>
@@ -347,7 +358,12 @@ function VisualEditor({
         <div className="vp-head-actions">
           {canEdit && (
             <>
-              <Button
+              <Button size="sm" icon="plus" variant="secondary" onClick={() => setTemplatePicker(true)}>
+                {row.document.sections.length ? "Aplicar modelo" : "Criar plano ou consulta"}
+              </Button>
+              {canManageModels && row.document.sections.length > 0 && <Button size="sm" icon="layers" variant="secondary" onClick={() => { setModelName(""); setModelError(""); setSaveModel(true); }}>Salvar como modelo</Button>}
+              <a className="e-link" href="/agencia/configuracoes?secao=modelos">Modelos</a>
+              {row.document.sections.length > 0 && <><Button
                 variant="secondary"
                 size="sm"
                 icon="edit"
@@ -393,6 +409,7 @@ function VisualEditor({
                   Publicar
                 </Button>
               )}
+              </>}
             </>
           )}
         </div>
@@ -575,20 +592,10 @@ function VisualEditor({
           ) : !section ? (
             <EmptyState
               icon={clientPreview ? "lock" : "layers"}
-              title={clientPreview ? "Nenhum capítulo publicado" : "Comece o documento"}
+              title={clientPreview ? "Nenhum capítulo publicado" : "Novo plano ou consulta"}
               actions={
                 editable ? (
-                  <Button
-                    icon="plus"
-                    onClick={() => {
-                      const s = newSection();
-                      change({ ...row.document, sections: [s] });
-                      setActive(s.id);
-                      setEditSection(s);
-                    }}
-                  >
-                    Adicionar seção
-                  </Button>
+                  <Button icon="plus" onClick={() => setTemplatePicker(true)}>Criar plano ou consulta</Button>
                 ) : undefined
               }
             />
@@ -909,6 +916,41 @@ function VisualEditor({
           </>
         )}
       </Drawer>
+      <TemplatePicker open={templatePicker} onClose={() => setTemplatePicker(false)} name={plan.brand.name} kind={row.kind} append={row.document.sections.length > 0} onApply={async (document, kind) => {
+        await flush();
+        const previous = current.current;
+        const creating = previous.document.sections.length === 0;
+        const next = { ...previous, kind: creating ? kind : previous.kind, document: creating ? document : { ...previous.document, sections: [...previous.document.sections, ...document.sections] } };
+        const saved = await saveVisualPlan(next, author);
+        if (creating && kind !== previous.kind) {
+          try { await setClientPlanKind(plan.brand.id, kind); }
+          catch (error) {
+            const restored = await saveVisualPlan({ ...saved, kind: previous.kind, document: previous.document }, author);
+            current.current = restored; setRow(restored);
+            throw error;
+          }
+        }
+        current.current = saved; setRow(saved); setActive(document.sections[0]?.id ?? "");
+        qc.setQueryData(["visual-plan", plan.brand.id, "team"], saved);
+        await qc.invalidateQueries({ queryKey: ["plan-kind"] });
+        toast.success(creating ? "Documento criado" : "Modelo adicionado");
+      }} />
+      <Modal open={saveModel} onClose={() => setSaveModel(false)} title="Salvar como modelo" footer={<><Button variant="secondary" onClick={() => setSaveModel(false)}>Cancelar</Button><Button loading={busy} disabled={!modelName.trim()} onClick={async () => {
+        setBusy(true); setModelError("");
+        try {
+          const document = instantiateTemplate(current.current.document, true);
+          document.title = modelName.trim(); document.period = "";
+          await savePlan(null, { name: modelName.trim(), type: modelType, stages: templateStages(document), visual_document: document });
+          await qc.invalidateQueries({ queryKey: ["plan-templates"] });
+          setSaveModel(false); toast.success("Modelo salvo para os próximos clientes");
+        } catch (error) { setModelError(error instanceof Error ? error.message : "Não foi possível salvar o modelo."); }
+        finally { setBusy(false); }
+      }}>Salvar modelo</Button></>}>
+        <Field label="Nome do modelo" value={modelName} maxLength={300} onChange={(event) => setModelName(event.target.value)} />
+        <Select label="Tipo" value={modelType} onChange={setModelType} options={PLANNING_TYPES.map((type) => ({ value: type.key, label: type.label }))} />
+        <p className="e-caption">Salva capítulos, blocos e formatos. Textos preenchidos, anexos, vínculos e notas deste cliente não são incluídos.</p>
+        {modelError && <p role="alert">{modelError}</p>}
+      </Modal>
       <Modal open={setup} onClose={() => setSetup(false)} title="Documento estratégico">
         <Field
           label="Título do documento"

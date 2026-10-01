@@ -209,6 +209,15 @@ export async function saveClient(input: ClientInput): Promise<string> {
   return slug;
 }
 
+export async function setClientPlanKind(id: string, kind: "plano" | "consulta") {
+  if (isDemoMode()) {
+    demoClients = demo().map((client) => client.id === id ? { ...client, planKind: kind } : client);
+    localStorage.setItem("echo.demo-clients.v1", JSON.stringify(demoClients));
+    return;
+  }
+  await updateBrand(id, { plan_kind: kind } as never);
+}
+
 export async function saveModules(id: string, modules: BrandModules) {
   if (isDemoMode()) { demoClients = demo().map((c) => (c.id === id ? { ...c, modules } : c)); return; }
   await updateBrand(id, { modules: modules as never });

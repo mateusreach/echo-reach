@@ -14,6 +14,9 @@ import { stagger } from "@/components/echo/motion";
 import { useAccess } from "@/components/echo/session";
 import { PLANNING_TYPES, TEMPLATE_FIELD_TYPES, planningTypeLabel, slugKey, type PlanTemplate, type TemplateField, type TemplateFieldType, type TemplateSection, type TemplateStage } from "@/lib/agency-data";
 import { duplicatePlan, listPlans, removePlan, savePlan, setPlanActive } from "@/lib/settings-data";
+import { TemplateStructure } from "../visual-plan/template-structure";
+import { templateStages, visualFromTemplate } from "@/lib/visual-plan-templates";
+import { cleanDocument, type VisualDocument } from "@/lib/visual-plan-model";
 
 const count = (t: { stages: TemplateStage[] }) => ({
   stages: t.stages.length,
@@ -128,6 +131,7 @@ function useDrag(scope: string, onMove: (from: number, to: number) => void, enab
 function TemplateEditor({ template, canManage, onClose, onSaved }: { template: PlanTemplate | null; canManage: boolean; onClose: () => void; onSaved: (t: PlanTemplate) => void }) {
   const [meta, setMeta] = useState<Meta>({ name: template?.name ?? "", type: template?.type ?? "", description: template?.description ?? "", objective: template?.objective ?? "", audience: template?.audience ?? "", notes: template?.notes ?? "" });
   const [stages, setStages] = useState<TemplateStage[]>(() => structuredClone(template?.stages ?? []));
+  const [visual, setVisual] = useState<VisualDocument | null>(() => template?.visual_document ?? (!template ? { title: "Novo modelo", period: "", status: "rascunho", sections: [] } : null));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [nameErr, setNameErr] = useState<string | null>(null);
@@ -143,11 +147,12 @@ function TemplateEditor({ template, canManage, onClose, onSaved }: { template: P
 
   const save = async () => {
     if (!meta.name.trim()) { setNameErr("Dê um nome ao modelo."); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
-    const empty = stages.flatMap((s) => [s.title, ...s.sections.flatMap((x) => [x.title, ...x.fields.map((f) => f.label)])]).some((t) => !t.trim());
+    const savedStages = visual ? templateStages(visual) : stages;
+    const empty = savedStages.flatMap((s) => [s.title, ...s.sections.flatMap((x) => [x.title, ...x.fields.map((f) => f.label)])]).some((t) => !t.trim());
     if (empty) { toast.error("Há etapas, seções ou campos sem nome.", { description: "Preencha ou remova antes de salvar." }); return; }
     setSaving(true);
     try {
-      const t = await savePlan(template?.id ?? null, { name: meta.name.trim(), type: meta.type || null, description: meta.description.trim() || null, objective: meta.objective.trim() || null, audience: meta.audience.trim() || null, notes: meta.notes.trim() || null, stages });
+      const t = await savePlan(template?.id ?? null, { name: meta.name.trim(), type: meta.type || null, description: meta.description.trim() || null, objective: meta.objective.trim() || null, audience: meta.audience.trim() || null, notes: meta.notes.trim() || null, stages: savedStages, ...(visual ? { visual_document: cleanDocument({ ...visual, title: meta.name.trim() }) } : {}) });
       setDirty(false);
       toast.success(template ? "Modelo salvo" : "Modelo criado");
       onSaved(t);
@@ -158,7 +163,7 @@ function TemplateEditor({ template, canManage, onClose, onSaved }: { template: P
     }
   };
   const close = () => (dirty ? setAskClose(true) : onClose());
-  const c = count({ stages });
+  const c = count({ stages: visual ? templateStages(visual) : stages });
 
   return (
     <div className="stack-lg tpl-editor">
@@ -183,6 +188,10 @@ function TemplateEditor({ template, canManage, onClose, onSaved }: { template: P
         </div>
       </section>
 
+      {visual ? <TemplateStructure document={visual} disabled={ro} onChange={(document) => { setVisual(document); setDirty(true); }} /> : <>
+      {!ro && <Button variant="secondary" icon="layers" onClick={() => {
+        if (template) { setVisual(visualFromTemplate({ ...template, stages })); setDirty(true); }
+      }}>Converter estrutura para blocos visuais</Button>}
       <div className="tpl-stages">
         {stages.map((st, si) => (
           <section key={st.key} className={`tpl-stage e-glass${stageDrag.over === si ? " drop" : ""}${openStage === si ? " open" : ""}`} {...stageDrag.props(si)}>
@@ -200,6 +209,7 @@ function TemplateEditor({ template, canManage, onClose, onSaved }: { template: P
         {stages.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-xl)" }}><EmptyState compact icon="layers" title="Nenhuma etapa ainda" text="Comece pela primeira etapa, como Diagnóstico ou Estratégia." /></div>}
         {!ro && <Button variant="secondary" icon="plus" onClick={() => { edit((s) => [...s, { key: key("etapa"), title: "", sections: [{ key: key("secao"), title: "", fields: [] }] }]); setOpenStage(stages.length); }}>Adicionar etapa</Button>}
       </div>
+      </>}
 
       <Modal open={askClose || blocker.status === "blocked"} onClose={() => { setAskClose(false); blocker.reset?.(); }} icon="alert" tone="soft" title="Sair sem salvar?"
         footer={<><Button variant="secondary" onClick={() => { setAskClose(false); blocker.reset?.(); }}>Continuar editando</Button><Button variant="danger" onClick={() => { setDirty(false); if (blocker.status === "blocked") blocker.proceed?.(); else { setAskClose(false); onClose(); } }}>Descartar alterações</Button></>}>
@@ -268,4 +278,3 @@ function FieldList({ section, ro, onChange }: { section: TemplateSection; ro: bo
     </div>
   );
 }
-

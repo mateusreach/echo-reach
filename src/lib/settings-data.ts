@@ -37,9 +37,14 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 let demoPlans: PlanTemplate[] | null = null;
 function plans(): PlanTemplate[] {
   if (demoPlans) return demoPlans;
+  const stored = localStorage.getItem("echo.plan-templates.v1");
+  if (stored) return (demoPlans = JSON.parse(stored));
   const now = new Date().toISOString();
   demoPlans = baseTemplateDefs().map((d, i) => ({ id: `pt-${i}`, name: d.name, description: d.description, type: d.type, objective: d.objective, audience: i % 2 ? "Clientes de conteúdo recorrente" : "Novos clientes em onboarding", notes: null, active: i !== 4, stages: d.stages, created_at: now, updated_at: now }));
   return demoPlans;
+}
+function persistPlans() {
+  localStorage.setItem("echo.plan-templates.v1", JSON.stringify(demoPlans));
 }
 
 export async function listPlans(): Promise<PlanTemplate[]> {
@@ -52,10 +57,12 @@ export async function savePlan(id: string | null, input: PlanTemplateInput & { a
     const now = new Date().toISOString();
     if (id) {
       demoPlans = plans().map((p) => (p.id === id ? { ...p, ...input, updated_at: now } as PlanTemplate : p));
+      persistPlans();
       return demoPlans.find((p) => p.id === id)!;
     }
     const t = { id: `pt-${uid()}`, description: null, type: null, objective: null, audience: null, notes: null, active: true, stages: [], created_at: now, updated_at: now, ...input } as PlanTemplate;
     demoPlans = [t, ...plans()];
+    persistPlans();
     return t;
   }
   if (id) { await updatePlanTemplate(id, input); return (await listPlanTemplates()).find((p) => p.id === id)!; }
@@ -63,17 +70,17 @@ export async function savePlan(id: string | null, input: PlanTemplateInput & { a
 }
 
 export async function duplicatePlan(t: PlanTemplate) {
-  if (isDemoMode()) { const now = new Date().toISOString(); demoPlans = [{ ...structuredClone(t), id: `pt-${uid()}`, name: `${t.name} (cópia)`, created_at: now, updated_at: now }, ...plans()]; return; }
+  if (isDemoMode()) { const now = new Date().toISOString(); demoPlans = [{ ...structuredClone(t), id: `pt-${uid()}`, name: `${t.name} (cópia)`, created_at: now, updated_at: now }, ...plans()]; persistPlans(); return; }
   await duplicatePlanTemplate(t);
 }
 
 export async function setPlanActive(id: string, active: boolean) {
-  if (isDemoMode()) { demoPlans = plans().map((p) => (p.id === id ? { ...p, active } : p)); return; }
+  if (isDemoMode()) { demoPlans = plans().map((p) => (p.id === id ? { ...p, active } : p)); persistPlans(); return; }
   await updatePlanTemplate(id, { active });
 }
 
 export async function removePlan(id: string) {
-  if (isDemoMode()) { demoPlans = plans().filter((p) => p.id !== id); return; }
+  if (isDemoMode()) { demoPlans = plans().filter((p) => p.id !== id); persistPlans(); return; }
   await deletePlanTemplate(id);
 }
 
