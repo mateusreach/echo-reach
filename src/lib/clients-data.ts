@@ -25,6 +25,7 @@ export type ClientCard = {
   contactName: string | null;
   contactEmail: string | null;
   description: string | null;
+  planKind?: "plano" | "consulta";
   modules: BrandModules;
   fronts: FrontSummary[];
   openTasks: number;
@@ -34,7 +35,7 @@ export type ClientCard = {
   members: string[];
   lastActivity: { text: string; at: string } | null;
 };
-export type ClientInput = { id?: string; name: string; slug: string; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; modules: BrandModules; logo_url?: string | null; cover_url?: string | null };
+export type ClientInput = { id?: string; name: string; slug: string; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; modules: BrandModules; logo_url?: string | null; cover_url?: string | null; plan_kind?: "plano" | "consulta" };
 
 const PALETTES = [["#6B4FE8", "#6FA9F5"], ["#DC3F88", "#B98CF2"], ["#2E7BE4", "#9C84F3"], ["#D8520C", "#E86AA0"], ["#1FA774", "#6FA9F5"], ["#8C6A4B", "#E3C39C"]];
 export function clientGradient(c: Pick<ClientCard, "primary" | "accent" | "name">) {
@@ -76,6 +77,10 @@ const TEAM = ["Helena Duarte", "Rafael Monteiro", "Camila Rocha", "Bruno Tavares
 let demoClients: ClientCard[] | null = null;
 function demo(): ClientCard[] {
   if (demoClients) return demoClients;
+  if (typeof localStorage !== "undefined") {
+    const saved = localStorage.getItem("echo.demo-clients.v1");
+    if (saved) { try { demoClients = JSON.parse(saved); return demoClients!; } catch { /* usa a carteira inicial */ } }
+  }
   demoClients = ROSTER.map(([name, slug, has360, fronts], i) => {
     const open = [7, 12, 4, 3, 6, 2, 5, 3, 9, 4, 8][i];
     return {
@@ -97,7 +102,7 @@ function fromBrand(b: Brand, extra: Partial<ClientCard> = {}): ClientCard {
   return {
     id: b.id, name: b.name, slug: b.slug, segment: b.segment, status: b.status ?? "ativo", contract: b.contract_type, logoUrl: b.logo_url, coverUrl: b.cover_url ?? null,
     primary: b.primary_color, accent: b.accent_color, contactName: b.contact_name, contactEmail: b.contact_email, description: b.description,
-    modules: brandModules(b), fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: null, ...extra,
+    modules: brandModules(b), planKind: (b as unknown as { plan_kind?: "plano" | "consulta" }).plan_kind ?? "plano", fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: null, ...extra,
   };
 }
 
@@ -191,13 +196,16 @@ export async function saveClient(input: ClientInput): Promise<string> {
     } else {
       demoClients = [...list, { id: `b-${slug}`, name: input.name, slug, segment: input.segment || null, status: input.status, contract: input.contract_type, logoUrl: input.logo_url ?? null, coverUrl: input.cover_url ?? null, primary: null, accent: null, contactName: input.contact_name || null, contactEmail: input.contact_email || null, description: null, modules: input.modules, fronts: [], openTasks: 0, lateTasks: 0, nextDue: null, awaitingClient: 0, members: [], lastActivity: { text: "Cliente cadastrado", at: toISO(today()) } }];
     }
+    demoClients = demoClients!.map((c) => c.slug === slug ? { ...c, planKind: input.plan_kind ?? c.planKind ?? "plano" } : c);
+    localStorage.setItem("echo.demo-clients.v1", JSON.stringify(demoClients));
     return slug;
   }
   const { data: clash } = await supabase.from("brands").select("id").eq("slug", slug).maybeSingle();
   if (clash && clash.id !== input.id) throw new Error("Já existe um cliente com este endereço. Escolha outro.");
   const patch = { name: input.name, slug, segment: input.segment || null, status: input.status, contract_type: input.contract_type, contact_name: input.contact_name || null, contact_email: input.contact_email || null, modules: input.modules as never, ...(input.logo_url !== undefined ? { logo_url: input.logo_url } : {}), ...(input.cover_url !== undefined ? { cover_url: input.cover_url } : {}) };
-  if (input.id) await updateBrand(input.id, patch);
-  else await createBrand(patch as never);
+  const planPatch = { ...patch, ...(input.plan_kind !== undefined ? { plan_kind: input.plan_kind } : {}) };
+  if (input.id) await updateBrand(input.id, planPatch);
+  else await createBrand(planPatch as never);
   return slug;
 }
 

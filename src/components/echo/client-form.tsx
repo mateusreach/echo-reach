@@ -10,6 +10,7 @@ import { Icon } from "./icon";
 import { CLIENT_STATUSES, CONTRACT_TYPES, DEFAULT_MODULES, type BrandModules } from "@/lib/reach-data";
 import { saveClient, slugify, type ClientCard } from "@/lib/clients-data";
 import { ImagePick } from "./image-pick";
+import { useQueryClient } from "@tanstack/react-query";
 
 export const MODULE_ROWS: { key: keyof BrandModules; label: string; desc: string; color: string }[] = [
   { key: "biblioteca", label: "Brand · Biblioteca", desc: "Ideias, pilares, conteúdos e referências.", color: "var(--env-brand)" },
@@ -19,9 +20,10 @@ export const MODULE_ROWS: { key: keyof BrandModules; label: string; desc: string
   { key: "espaco360", label: "Espaço 360", desc: "Plano, campanhas e solicitações com o cliente.", color: "var(--env-360)" },
 ];
 
-type Draft = { name: string; slug: string; slugTouched: boolean; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; logo_url: string | null; cover_url: string | null; modules: BrandModules };
+type Draft = { name: string; slug: string; slugTouched: boolean; segment: string; status: string; contract_type: string; contact_name: string; contact_email: string; logo_url: string | null; cover_url: string | null; modules: BrandModules; plan_kind: "plano" | "consulta" };
 
 export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; client?: ClientCard | null; onClose: () => void; onSaved: (slug: string) => void }) {
+  const qc = useQueryClient();
   const [d, setD] = useState<Draft | null>(null);
   const [err, setErr] = useState<{ name?: string; slug?: string; email?: string }>({});
   const [saving, setSaving] = useState(false);
@@ -31,8 +33,8 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
     if (!open) return;
     setErr({});
     setD(client
-      ? { name: client.name, slug: client.slug, slugTouched: true, segment: client.segment ?? "", status: client.status, contract_type: client.contract ?? "recorrente", contact_name: client.contactName ?? "", contact_email: client.contactEmail ?? "", logo_url: client.logoUrl, cover_url: client.coverUrl ?? null, modules: { ...client.modules } }
-      : { name: "", slug: "", slugTouched: false, segment: "", status: "ativo", contract_type: "recorrente", contact_name: "", contact_email: "", logo_url: null, cover_url: null, modules: { ...DEFAULT_MODULES } });
+      ? { name: client.name, slug: client.slug, slugTouched: true, segment: client.segment ?? "", status: client.status, contract_type: client.contract ?? "recorrente", contact_name: client.contactName ?? "", contact_email: client.contactEmail ?? "", logo_url: client.logoUrl, cover_url: client.coverUrl ?? null, modules: { ...client.modules }, plan_kind: client.planKind ?? "plano" }
+      : { name: "", slug: "", slugTouched: false, segment: "", status: "ativo", contract_type: "recorrente", contact_name: "", contact_email: "", logo_url: null, cover_url: null, modules: { ...DEFAULT_MODULES }, plan_kind: "plano" });
   }, [open, client]);
 
   const turnedOff = () => (client && d ? MODULE_ROWS.filter((m) => client.modules[m.key] && !d.modules[m.key]).map((m) => m.label) : []);
@@ -49,9 +51,10 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
     if (off.length && !confirmed) { setConfirmOff(off); return; }
     setSaving(true);
     try {
-      const slug = await saveClient({ id: client?.id, name: d.name.trim(), slug: d.slug || d.name, segment: d.segment.trim(), status: d.status, contract_type: d.contract_type, contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), modules: d.modules, logo_url: d.logo_url, cover_url: d.cover_url });
+      const slug = await saveClient({ id: client?.id, name: d.name.trim(), slug: d.slug || d.name, segment: d.segment.trim(), status: d.status, contract_type: d.contract_type, contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), modules: d.modules, logo_url: d.logo_url, cover_url: d.cover_url, plan_kind: d.plan_kind });
       toast.success(client ? "Cliente atualizado" : "Cliente cadastrado", { description: client ? undefined : "Ele já aparece em todos os ambientes ativos." });
       setConfirmOff(null);
+      for (const key of ["plan-kind", "visual-plan", "plan", "brand-gallery"]) void qc.invalidateQueries({ queryKey: [key] });
       onSaved(slug);
     } catch (x) {
       const msg = x instanceof Error ? x.message : "Não foi possível salvar.";
@@ -78,6 +81,8 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
             <Field label="Endereço no Echo" value={d.slug} error={err.slug} help={`echo/clientes/${slugify(d.slug || d.name) || "…"}`} icon="link"
               onChange={(e) => setD({ ...d, slug: e.target.value, slugTouched: true })} />
             <Field label="Segmento" value={d.segment} optional placeholder="Ex.: Perfumaria artesanal" onChange={(e) => setD({ ...d, segment: e.target.value })} />
+            <Select label="Documento estratégico" value={d.plan_kind} onChange={(v) => setD({ ...d, plan_kind: v as Draft["plan_kind"] })} options={[{ value: "plano", label: "Plano · acompanhamento pelo cliente" }, { value: "consulta", label: "Consulta · interna, entrega em PDF" }]} />
+            {client && (client.planKind ?? "plano") !== d.plan_kind && <p className="e-caption">Ao salvar, o acesso digital ao documento será {d.plan_kind === "consulta" ? "retirado do cliente" : "liberado apenas para a versão publicada"}. O conteúdo será preservado.</p>}
             <div className="grid-2" style={{ gap: 12 }}>
               <Select label="Status" value={d.status} onChange={(v) => setD({ ...d, status: v })} options={CLIENT_STATUSES.map((s) => ({ value: s.key, label: s.label }))} />
               <Select label="Contratação" value={d.contract_type} onChange={(v) => setD({ ...d, contract_type: v })} options={CONTRACT_TYPES.map((s) => ({ value: s.key, label: s.label }))} />

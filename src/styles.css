@@ -13,6 +13,7 @@
 @import "./styles/echo/operations.css";
 @import "./styles/echo/like.css";
 @import "./styles/echo/maps.css";
+@import "./styles/echo/visual-plan.css";
 
 @custom-variant dark (&:is(.dark *));
 

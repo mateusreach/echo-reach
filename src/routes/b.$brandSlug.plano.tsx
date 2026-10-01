@@ -23,7 +23,7 @@ function BrandPlan() {
   const [viewAs, setViewAs] = useState(false);
   useEffect(() => { setReady(true); setViewAs(isViewingAsClient()); }, []);
   const plan = useQuery({ queryKey: ["plan", brandSlug], queryFn: () => loadPlan(brandSlug), enabled: ready });
-  const tab: PlanTab = PLAN_TABS.includes(search.tab as PlanTab) ? (search.tab as PlanTab) : "fundacao";
+  const tab: PlanTab = PLAN_TABS.includes(search.tab as PlanTab) ? (search.tab as PlanTab) : "visual";
   const b = plan.data?.brand;
   const team = !!isTeam && !viewAs;
   return (

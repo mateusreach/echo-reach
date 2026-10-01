@@ -1,8 +1,12 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { applyBrandColors } from "@/lib/branding";
 import { EchoLayout, EchoSubnav } from "@/components/echo/layout";
 import { Icon } from "@/components/echo/icon";
+import { useQuery } from "@tanstack/react-query";
+import { useAccess } from "@/components/echo/session";
+import { planKind } from "@/lib/visual-plan-data";
+import { isViewingAsClient } from "@/lib/view-as";
 
 /** Moldura do Espaço 360: barra do Echo, cliente em contexto e navegação do espaço. */
 export function SpaceShell({
@@ -27,12 +31,17 @@ export function SpaceShell({
   }, [primaryColor, accentColor]);
 
   const p = { brandSlug };
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { isTeam } = useAccess();
+  const kind = useQuery({ queryKey: ["plan-kind", brandSlug], queryFn: () => planKind(brandSlug), enabled: !!brandSlug });
+  const showPlan = kind.data === "plano" || (!!isTeam && !isViewingAsClient());
   const s = { tab: undefined, filtro: undefined };
   return (
     <EchoLayout
       env="e360"
       wide
       demoData={demoData}
+      demoPersistent={pathname.endsWith("/plano")}
       eyebrow={<Link to="/e360" className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Espaço 360</Link>}
       title={brandName}
       nav={
@@ -43,7 +52,7 @@ export function SpaceShell({
             { to: "/e360/$brandSlug", params: p, search: { tab: "campanhas" }, label: "Campanhas", exact: true, icon: "megaphone" },
             { to: "/e360/$brandSlug", params: p, search: { tab: "solicitacoes" }, label: "Solicitações", exact: true, icon: "inbox" },
             { to: "/e360/$brandSlug", params: p, search: { tab: "entregas" }, label: "Entregas", exact: true, icon: "checkCircle" },
-            { to: "/e360/$brandSlug/plano", params: p, search: s, label: "Plano", icon: "target" },
+            ...(showPlan ? [{ to: "/e360/$brandSlug/plano", params: p, search: s, label: kind.data === "consulta" ? "Consulta" : "Plano", icon: "target" as const }] : []),
             { to: "/e360/$brandSlug/agenda", params: p, search: s, label: "Agenda", icon: "calendar" },
             { to: "/e360/$brandSlug/resultados", params: p, search: s, label: "Resultados", icon: "chart" },
             { to: "/e360/$brandSlug/personalizacao", params: p, search: s, label: "Personalização", icon: "palette" },

@@ -14,7 +14,7 @@ import {
 import { applyTemplateToBrand, resolveBrandStage, type PlanTemplate } from "@/lib/agency-data";
 import { listPlans } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
-import { ROSTER } from "@/lib/clients-data";
+import { ROSTER, loadClientHub } from "@/lib/clients-data";
 
 const db = supabase as any;
 const now = () => new Date().toISOString();
@@ -92,7 +92,12 @@ function demo(slug: string): DemoPlan {
 // ----- leitura ----------------------------------------------------------------
 
 export async function loadPlan(slug: string): Promise<PlanData | null> {
-  if (isDemoMode()) { const d = demo(slug); return clone({ brand: d.brand, sections: d.sections, objectives: d.objectives, initiatives: d.initiatives, campaigns: d.campaigns }); }
+  if (isDemoMode()) {
+    const d = demo(slug); const client = (await loadClientHub(slug))?.client;
+    if (client) d.brand.name = client.name;
+    if (!ROSTER.some((r) => r[1] === slug)) return clone({ brand: d.brand, sections: [], objectives: [], initiatives: [], campaigns: [] });
+    return clone({ brand: d.brand, sections: d.sections, objectives: d.objectives, initiatives: d.initiatives, campaigns: d.campaigns });
+  }
   const b = (await getBrandBySlug(slug)) as any;
   if (!b) return null;
   const [s, o, i, c] = await Promise.all([

@@ -8,6 +8,10 @@ import { brandModules, getBrandBySlug, getBrandMembership, logBrandAccess, type 
 import { getAccess, modulePermissionKey } from "@/lib/agency-data";
 import { isDemoMode } from "@/lib/home-data";
 import { setClientContext } from "@/lib/ecosystem";
+import { useAccess } from "@/components/echo/session";
+import { useQuery } from "@tanstack/react-query";
+import { planKind } from "@/lib/visual-plan-data";
+import { isViewingAsClient } from "@/lib/view-as";
 
 /**
  * Moldura do Brand: barra do Echo, cliente em contexto e navegação do ambiente.
@@ -37,6 +41,9 @@ export function BrandShell({
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const slug = basePath.split("/").filter(Boolean)[1] ?? "";
+  const { isTeam } = useAccess();
+  const kind = useQuery({ queryKey: ["plan-kind", slug], queryFn: () => planKind(slug), enabled: !!slug });
+  const consultationHidden = kind.data === "consulta" && (!isTeam || isViewingAsClient());
   const moduleKey = pathname.includes("/configuracoes") ? "configuracoes" : (pathname.includes("/plano") || pathname.includes("/mapa")) ? "plano" : "biblioteca";
   const requiredPermission = modulePermissionKey(moduleKey, moduleKey === "configuracoes" ? "administrar" : "visualizar");
 
@@ -94,7 +101,7 @@ export function BrandShell({
       { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "conteudos" }, label: "Conteúdos", depth: 1 },
       { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "referencias" }, label: "Referências", depth: 1 },
     ] : []),
-    modules?.plano !== false && { to: "/b/$brandSlug/plano", params: p, search: {}, label: "Plano", icon: "target" as const },
+    modules?.plano !== false && !consultationHidden && { to: "/b/$brandSlug/plano", params: p, search: {}, label: kind.data === "consulta" ? "Consulta" : "Plano", icon: "target" as const },
     modules?.plano !== false && { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", icon: "compass" as const },
     isAgencyUser && { to: "/b/$brandSlug/configuracoes", params: p, search: {}, label: "Configurações da marca", icon: "sliders" as const },
   ].filter(Boolean) as never[];
@@ -104,6 +111,7 @@ export function BrandShell({
       env="brand"
       wide
       demoData
+      demoPersistent={pathname.includes("/plano")}
       eyebrow={isAgencyUser ? <Link to="/brand" className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Marcas</Link> : "Brand"}
       title={name ? <span className="brand-title">{<ClientLogo name={name} logoUrl={logo} size="sm" />}{name}</span> as never : "Brand"}
 

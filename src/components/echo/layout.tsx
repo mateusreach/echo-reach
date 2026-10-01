@@ -42,7 +42,7 @@ export function EchoSubnav({ items, secondary, label }: { items: SubnavItem[]; s
 }
 
 /** Aviso do modo demonstração dentro dos ambientes: sem banco, as telas ficam vazias. */
-export function DemoNotice({ withData }: { withData?: boolean }) {
+export function DemoNotice({ withData, persistent }: { withData?: boolean; persistent?: boolean }) {
   const [demo, setDemo] = useState(false);
   useEffect(() => setDemo(isDemoMode()), []);
   if (!demo) return null;
@@ -50,7 +50,7 @@ export function DemoNotice({ withData }: { withData?: boolean }) {
     <div className="echo-demo" role="status" style={{ marginTop: 6, marginBottom: 12 }}>
       <Icon name="info" size="sm" />
       {withData ? (
-        <span><b>Modo demonstração.</b> Dados de exemplo. Você pode testar criar, editar e confirmar; nada é salvo ao recarregar a página.</span>
+        <span><b>Modo demonstração.</b> {persistent ? "Os documentos estratégicos ficam salvos neste navegador." : "Dados de exemplo. Você pode testar criar, editar e confirmar; nada é salvo ao recarregar a página."}</span>
       ) : (
         <span><b>Modo demonstração.</b> Este ambiente lê os dados do banco, que não está conectado aqui. A moldura é a do Echo; o conteúdo aparece quando o Supabase estiver configurado.</span>
       )}
@@ -83,6 +83,7 @@ export function EchoLayout({
   children,
   wide,
   demoData,
+  demoPersistent,
 }: {
   env?: EnvDef["id"];
   eyebrow?: ReactNode;
@@ -93,13 +94,14 @@ export function EchoLayout({
   wide?: boolean;
   /** Esta área tem dados de exemplo no modo demonstração. */
   demoData?: boolean;
+  demoPersistent?: boolean;
 }) {
   return (
     <div className="echo-app">
       <EchoTopbar activeEnv={env} />
       <div className={`echo-frame${wide ? " wide" : ""}`}>
         <ViewAsBanner />
-        <DemoNotice withData={demoData} />
+        <DemoNotice withData={demoData} persistent={demoPersistent} />
         {(title || eyebrow) && (
           <div className="echo-envhead">
             <div style={{ minWidth: 0 }}>

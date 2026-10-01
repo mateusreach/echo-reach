@@ -28,7 +28,7 @@ function SpacePlan() {
   const plan = useQuery({ queryKey: ["plan", brandSlug], queryFn: () => loadPlan(brandSlug), enabled: ready });
   const legacy: Record<string, PlanTab> = { "Fundação": "fundacao", Objetivos: "objetivos", "Estratégia": "estrategia" };
   const raw = legacy[search.tab ?? ""] ?? search.tab;
-  const tab: PlanTab = PLAN_TABS.includes(raw as PlanTab) ? (raw as PlanTab) : "fundacao";
+  const tab: PlanTab = PLAN_TABS.includes(raw as PlanTab) ? (raw as PlanTab) : "visual";
   const b = plan.data?.brand;
   const team = !!isTeam && !viewAs;
   return (

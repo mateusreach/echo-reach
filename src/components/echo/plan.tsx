@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { Avatar, Badge, Button, EmptyState, ProgressRing, Skeleton, type Tone } from "./primitives";
 import { Chip, Field, LineTabs, Segmented, Select, TextArea } from "./controls";
 import { Modal } from "./overlays";
+import { VisualPlanView } from "./visual-plan/editor";
+import { planKind } from "@/lib/visual-plan-data";
 import { Icon, type IconName } from "./icon";
 import { stagger } from "./motion";
 import { INITIATIVE_STATUSES, OBJECTIVE_PERIODS, OBJECTIVE_STATUSES, PRIORITIES, STAGES, strategyProgress, type BrandHomeSection, type Initiative, type Objective, type SectionField } from "@/lib/reach-data";
@@ -20,8 +22,8 @@ import {
   type PlanData,
 } from "@/lib/plan-data";
 
-export type PlanTab = "fundacao" | "objetivos" | "estrategia" | "estudos";
-export const PLAN_TABS: PlanTab[] = ["fundacao", "objetivos", "estrategia", "estudos"];
+export type PlanTab = "visual" | "fundacao" | "objetivos" | "estrategia" | "estudos";
+export const PLAN_TABS: PlanTab[] = ["visual", "fundacao", "objetivos", "estrategia", "estudos"];
 const FOUNDATION = STAGES.filter((s) => s.key !== "conhecimento");
 const OBJ_TONE: Record<string, Tone> = { planejado: "todo", em_andamento: "doing", atingido: "done", nao_atingido: "late" };
 const INI_TONE: Record<string, Tone> = { em_andamento: "doing", concluida: "done", nao_concluida: "late" };
@@ -30,14 +32,24 @@ const label = (list: readonly { key: string; label: string }[], k?: string | nul
 export function PlanView({ slug, tab, onTab, canEdit, canSuggest, spaceLinks }: { slug: string; tab: PlanTab; onTab: (t: PlanTab) => void; canEdit: boolean; canSuggest: boolean; spaceLinks?: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["plan", slug], queryFn: () => loadPlan(slug) });
+  const kind = useQuery({ queryKey: ["plan-kind", slug], queryFn: () => planKind(slug) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["plan", slug] });
   if (q.isLoading) return <div className="stack-lg" aria-busy="true"><Skeleton h={46} r={14} /><Skeleton h={260} r={24} /><Skeleton h={220} r={24} /></div>;
   if (!q.data) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar o plano" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
   const d = q.data;
+  if (!canEdit && (kind.isLoading || kind.error || kind.data === "consulta")) return <EmptyState icon="lock" title="Documento restrito à equipe" />;
   const studies = d.sections.filter((s) => s.stage === "conhecimento");
   const sp = strategyProgress(d.initiatives);
   return (
     <div className="stack-lg">
+      <LineTabs<PlanTab> value={tab} onChange={onTab} items={[
+        { value: "visual", label: kind.data === "consulta" ? "Consulta visual" : "Plano visual", icon: "layers" },
+        { value: "fundacao", label: "Campos existentes", icon: "fileText" },
+        { value: "objetivos", label: `Objetivos · ${d.objectives.length}`, icon: "target" },
+        { value: "estrategia", label: `Estratégia · ${d.initiatives.length}`, icon: "compass" },
+        { value: "estudos", label: "Estudos existentes", icon: "chart" },
+      ]} />
+      {tab === "visual" ? <VisualPlanView plan={d} canEdit={canEdit} canSuggest={canSuggest} /> : <>
       <div className="plan-summary e-glass">
         <ProgressRing value={stageProgress(d.sections.filter((s) => s.stage !== "conhecimento")).percent} size={56} label="Fundação" />
         <div className="e-grow" style={{ minWidth: 0 }}>
@@ -49,16 +61,11 @@ export function PlanView({ slug, tab, onTab, canEdit, canSuggest, spaceLinks }: 
           <span><b className="tnum">{sp.percent}%</b>das estratégias concluídas</span>
         </div>
       </div>
-      <LineTabs<PlanTab> value={tab} onChange={onTab} items={[
-        { value: "fundacao", label: "Fundação", icon: "layers" },
-        { value: "objetivos", label: `Objetivos · ${d.objectives.length}`, icon: "target" },
-        { value: "estrategia", label: `Estratégia · ${d.initiatives.length}`, icon: "compass" },
-        { value: "estudos", label: `Estudos · ${studies.length}`, icon: "chart" },
-      ]} />
       {tab === "fundacao" && <Foundation slug={slug} d={d} canEdit={canEdit} canSuggest={canSuggest} onChanged={refresh} />}
       {tab === "estudos" && <Sections slug={slug} d={d} sections={studies} stage="conhecimento" canEdit={canEdit} canSuggest={canSuggest} onChanged={refresh} empty="Estudos de estrutura da marca, mercado, tendências, referências e maturidade aparecem aqui." />}
       {tab === "objetivos" && <Objectives slug={slug} d={d} canEdit={canEdit} onChanged={refresh} />}
       {tab === "estrategia" && <Strategies slug={slug} d={d} canEdit={canEdit} onChanged={refresh} spaceLinks={spaceLinks} />}
+      </>}
     </div>
   );
 }
@@ -229,7 +236,7 @@ function PlanSection({ slug, d, section, canEdit, canSuggest, onChanged }: { slu
   );
 }
 
-function Comments({ slug, section }: { slug: string; section: BrandHomeSection }) {
+export function Comments({ slug, section }: { slug: string; section: BrandHomeSection }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["plan-comments", section.id], queryFn: () => listComments(slug, section.id) });
   const [text, setText] = useState("");
@@ -246,7 +253,7 @@ function Comments({ slug, section }: { slug: string; section: BrandHomeSection }
   );
 }
 
-function Versions({ slug, section }: { slug: string; section: BrandHomeSection }) {
+export function Versions({ slug, section }: { slug: string; section: BrandHomeSection }) {
   const q = useQuery({ queryKey: ["plan-versions", section.id, section.updated_at], queryFn: () => listVersions(slug, section.id) });
   return (
     <div className="plan-panel">

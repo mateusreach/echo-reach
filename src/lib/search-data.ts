@@ -15,6 +15,7 @@ import { demoSpaceStore } from "./space-data";
 import { loadTeam } from "./team-data";
 import { listItems, STATUS_LABEL } from "./like-data";
 import { getModuleState } from "./modules";
+import { loadVisualPlan, planKind } from "./visual-plan-data";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -65,8 +66,12 @@ async function demoDocs(client: boolean): Promise<Doc[]> {
     for (const i of lib?.ideias ?? []) docs.push({ kind: "ideia", id: i.id, title: i.title, sub: `${name}${i.description ? ` · ${i.description.slice(0, 60)}` : ""}`, brandSlug: slug, href: `/b/${slug}/biblioteca`, at: i.updated_at });
     for (const c of lib?.conteudos ?? []) docs.push({ kind: "conteudo", id: c.id, title: c.title, sub: `${name}${c.formato ? ` · ${c.formato}` : ""}`, brandSlug: slug, href: `/b/${slug}/biblioteca`, at: c.updated_at });
     const plan = demoPlanStore(slug);
-    for (const s of plan?.sections ?? []) docs.push({ kind: "secao", id: s.id, title: s.title, sub: `${name} · Plano`, brandSlug: slug, href: `/b/${slug}/plano`, at: null });
-    for (const c of plan?.campaigns ?? []) docs.push({ kind: "campanha", id: c.id, title: c.title, sub: name, brandSlug: slug, href: has360 ? `/e360/${slug}/campanha/${c.id}` : `/b/${slug}/plano`, at: null });
+    const kind = await planKind(slug);
+    if (!client || kind !== "consulta") {
+      const visual = await loadVisualPlan(plan, !client);
+      for (const s of visual?.document.sections ?? plan?.sections ?? []) docs.push({ kind: "secao", id: s.id, title: s.title, sub: `${name} · ${kind === "consulta" ? "Consulta" : "Plano"}`, brandSlug: slug, href: `${client ? "/e360" : "/b"}/${slug}/plano`, at: null });
+      for (const c of plan?.campaigns ?? []) docs.push({ kind: "campanha", id: c.id, title: c.title, sub: name, brandSlug: slug, href: has360 ? `/e360/${slug}/campanha/${c.id}` : `/b/${slug}/plano`, at: null });
+    }
     if (has360) for (const r of demoSpaceStore(slug).requests) docs.push({ kind: "solicitacao", id: r.id, title: r.title, sub: `${name} · ${r.status.replace(/_/g, " ")}`, brandSlug: slug, href: `/e360/${slug}`, at: r.created_at });
   }
   if (!client) {
@@ -108,7 +113,13 @@ export async function searchAll(q: string, opts: { client?: boolean; limit?: num
   // Com o Like suspenso, materiais não aparecem na busca (não levam a uma tela indisponível).
   const likeOff = (await getModuleState("like")).suspended;
   const hits = ((data ?? []) as any[]).filter((r) => !(likeOff && (r.kind === "material" || String(r.href ?? "").startsWith("/like")))).map((r) => ({ kind: r.kind, id: r.id, title: r.title, sub: r.sub, brandSlug: r.brand_slug, href: r.href, at: r.at, rank: r.rank }));
-  return capPerKind(hits, opts.perKind).slice(0, limit);
+  const client = opts.client ?? isViewingAsClient();
+  const visual = await db.from(client ? "brand_plan_publications" : "brand_plan_documents").select("brand_id, document, updated_at, brands(name, slug)");
+  for (const row of visual.data ?? []) for (const section of row.document.sections ?? []) {
+    const rank = score(term, section.title, row.brands?.name);
+    if (rank) hits.push({ kind: "secao", id: section.id, title: section.title, sub: `${row.brands?.name ?? ""} · Plano`, brandSlug: row.brands?.slug, href: `${client ? "/e360" : "/b"}/${row.brands?.slug}/plano`, at: row.updated_at, rank });
+  }
+  return capPerKind(hits.sort((a: Hit, b: Hit) => b.rank - a.rank), opts.perKind).slice(0, limit);
 }
 
 // ----- Recentes (conveniência por pessoa, só neste navegador) -----------------------------
