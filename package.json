@@ -10,11 +10,12 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "tsc --noEmit -p . && node scripts/check-rls.mjs && node src/lib/coverage-scale.test.mjs",
+    "check": "node scripts/check-hooks.mjs && tsc --noEmit -p . && node scripts/check-rls.mjs && node src/lib/coverage-scale.test.mjs",
     "test:rls": "node scripts/check-rls.mjs",
     "test:e2e": "playwright test",
     "test:goals": "node tests/unit/goal-occurrences.test.mjs",
-    "test:maps": "node tests/unit/brand-maps.test.mjs"
+    "test:maps": "node tests/unit/brand-maps.test.mjs",
+    "check:hooks": "node scripts/check-hooks.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

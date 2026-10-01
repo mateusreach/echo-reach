@@ -176,7 +176,7 @@ export async function deleteIdeia(slug: string, id: string) {
 }
 
 /** "Usar esta ideia": cria um conteúdo em Rascunho. A ideia não é tocada. */
-export async function useIdeia(slug: string, ideia: Ideia): Promise<Conteudo> {
+export async function createContentFromIdea(slug: string, ideia: Ideia): Promise<Conteudo> {
   if (isDemoMode()) {
     const d = demo(slug)!;
     const again = d.conteudos.some((c) => c.ideia_id === ideia.id);

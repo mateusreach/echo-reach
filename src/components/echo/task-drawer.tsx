@@ -41,6 +41,8 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
 }
 
 export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null; onClose: () => void; onChanged: () => void }) {
+  // Hooks must run even while the drawer has no selected task.
+  const likeOff = useLikeSuspended();
   type Draft = { likeMaterial: string; title: string; sector: string; owner: string; due: string; note: string; time: string; location: string; urgency: string; highlighted: boolean; pinned: boolean; requiresReview: boolean; reviewChecklist: string; reviewText: string };
   const [d, setD] = useState<Draft | null>(null);
   const [more, setMore] = useState(false);
@@ -56,7 +58,6 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   if (!t || !d) return <Drawer open={false} onClose={onClose} title="" />;
   const dirty = !!task && JSON.stringify(d) !== JSON.stringify(draftOf(task));
   const checklist = d.reviewChecklist.split("\n").map((x) => x.trim()).filter(Boolean);
-  const likeOff = useLikeSuspended();
   const canSendLike = !likeOff && !!t.likeMaterial && ["Avaliação interna", "Ajuste", "Aguardando retorno externo"].includes(t.status);
   const idx = WORK_STATUSES.indexOf(t.status);
   const owners = [...new Set([...(people.data ?? []).map((p) => p.name), ...(t.owner ? [t.owner] : [])])];

@@ -15,7 +15,7 @@ import { REF_PURPOSES, REF_WHEN, type Referencia } from "@/lib/agency-data";
 import { isViewingAsClient } from "@/lib/view-as";
 import { relDay } from "@/lib/home-data";
 import {
-  SUGGESTION_NOTE, deleteIdeia, dispatchKey, loadLibrary, removeGroup, removeRef, reorder, saveCategoria, saveConteudo, saveIdeia, savePilar, saveRef, sendToWorkspace, suggestIdeia, useIdeia,
+  SUGGESTION_NOTE, deleteIdeia, dispatchKey, loadLibrary, removeGroup, removeRef, reorder, saveCategoria, saveConteudo, saveIdeia, savePilar, saveRef, sendToWorkspace, suggestIdeia, createContentFromIdea,
   type LibraryData,
 } from "@/lib/library-data";
 
@@ -447,7 +447,7 @@ function IdeaDrawer({ ideia, d, canEdit, slug, onClose, onChanged, onOpenConteud
           <Button icon="sparkle" loading={using} onClick={async () => {
             if (dirty) { toast.error("Salve as alterações antes de usar a ideia."); return; }
             setUsing(true);
-            try { const c = await useIdeia(slug, cur); toast.success(prods.length ? "Nova versão criada" : "Conteúdo criado em Rascunho", { description: "A ideia original continua intacta.", action: { label: "Abrir", onClick: () => onOpenConteudo(c.id) } }); onChanged(); }
+            try { const c = await createContentFromIdea(slug, cur); toast.success(prods.length ? "Nova versão criada" : "Conteúdo criado em Rascunho", { description: "A ideia original continua intacta.", action: { label: "Abrir", onClick: () => onOpenConteudo(c.id) } }); onChanged(); }
             catch { toast.error("Não foi possível criar o conteúdo."); } finally { setUsing(false); }
           }}>Usar esta ideia</Button>
           <WorkspaceButton d={d} type="ideia" id={cur.id} title={cur.title} description={cur.description} due={cur.due_date} slug={slug} onChanged={onChanged} canEdit={canEdit} />
