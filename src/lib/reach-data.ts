@@ -805,9 +805,11 @@ export const MODULE_DEFS = [
 export function brandModules(brand: Pick<Brand, "id"> & { modules?: unknown } | null | undefined): BrandModules {
   const raw = (brand as any)?.modules;
   if (!raw || typeof raw !== "object") return { ...DEFAULT_MODULES };
+  // Cadastros antigos usam { brand: true } (migração 07): vale como Brand completo (biblioteca e plano).
+  const legacyBrand = raw.brand === true;
   return {
     biblioteca: raw.biblioteca !== false,
-    plano: raw.plano === true,
+    plano: raw.plano === true || (legacyBrand && raw.plano !== false),
     espaco360: raw.espaco360 === true,
     workspace: raw.workspace !== false,
     like: raw.like === true,

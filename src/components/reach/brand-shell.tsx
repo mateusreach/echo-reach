@@ -64,7 +64,9 @@ export function BrandShell({
         logBrandAccess(b.id, "acesso", b.name).catch(() => undefined);
         const access = await getAccess();
         if (!alive) return;
-        if (access.isAgency) { setIsAgencyUser(true); setGate("allowed"); return; }
+        // Equipe constrói a estratégia: Plano e Biblioteca sempre disponíveis no Brand.
+        // As flags da marca governam o que o cliente vê (Espaço 360 e acessos do cliente).
+        if (access.isAgency) { setModules({ ...brandModules(b), plano: true, biblioteca: true }); setIsAgencyUser(true); setGate("allowed"); return; }
         const membership = await getBrandMembership(b.id);
         if (!alive) return;
         if (!membership) { setGate("blocked"); return; }
