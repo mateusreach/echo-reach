@@ -22,7 +22,7 @@ Painéis começam **internos**. A equipe escolhe “Cliente pode visualizar” e
 
 A equipe da agência da marca edita. O banco aplica RLS. A atualização compara a versão carregada com a versão atual para impedir sobrescrita silenciosa entre pessoas. Não há edição colaborativa em tempo real. Em conflito, exporte sua cópia e use “Recarregar versão salva” antes de reconciliar as alterações.
 
-A migração `20261001130000_brand_maps.sql` cria tabela, índice, políticas e controle de versão. Deve ser aplicada ao banco conectado. Não foi executada no banco publicado nesta sessão. A migração anterior de metas também acompanha a entrega.
+A migração `20261001130000_brand_maps.sql` cria tabela, índice, políticas e controle de versão. Aplicada em 01/10/2026 ao banco conectado `ijinxyufumsykqeegnal` pelo editor SQL do Lovable Cloud, junto de `20261001120000_echo_metas_checklist_categorias.sql`. Ambas registradas em `supabase_migrations.schema_migrations`. A API passou de PGRST205 para HTTP 200 nas duas tabelas. Criação, gravação, leitura e rejeição de atualização com versão antiga foram verificadas em transação revertida, sem manter dados de teste. RLS ativa nas duas tabelas. Essa verificação de persistência usou o editor administrativo; não equivale a teste de sessão do cliente na interface.
 
 No modo demonstração os dados ficam em memória e não sobrevivem ao recarregamento, conforme o aviso do aplicativo. Em produção, o salvamento é no Supabase. Limites por painel: 500 blocos, 1.500 conexões e 2 MB de documento.
 
