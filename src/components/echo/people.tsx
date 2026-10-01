@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Avatar } from "./primitives";
-import { Checkbox, Chip, usePopover } from "./controls";
+import { Checkbox, Chip, Floating, usePopover } from "./controls";
 import { Icon } from "./icon";
 import { PATHS, type PathKey } from "./appearance";
 import { PERMISSION_ACTIONS, PERMISSION_MODULES, modulePermissionKey, type PermissionAction } from "@/lib/agency-data";
@@ -48,7 +48,7 @@ export function PeoplePicker({ label, value, onChange, multiple, placeholder = "
           <Icon name="chevDown" size="md" className="chev" />
         </button>
         {p.open && (
-          <div className={`e-pop picker-pop${p.leaving ? " leaving" : ""}`} role="listbox" aria-multiselectable={multiple || undefined}>
+          <Floating p={p} match className="picker-pop" role="listbox" aria-multiselectable={multiple || undefined}>
             <div className="picker-search">
               <Icon name="search" size="sm" />
               <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pessoa ou função" aria-label="Buscar pessoa" />
@@ -84,7 +84,7 @@ export function PeoplePicker({ label, value, onChange, multiple, placeholder = "
                 <button type="button" className="e-link" onClick={() => onChange([])}>Limpar</button>
               </div>
             )}
-          </div>
+          </Floating>
         )}
       </div>
     </div>

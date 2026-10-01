@@ -548,11 +548,23 @@ button { cursor: pointer; }
 
 /* Movimento reduzido: ver css/motion.css */
 
-/* Autofill must fill the complete rounded field, preserving text contrast. */
-.e-input:has(input:-webkit-autofill) { background: var(--solid); }
+/* Preenchimento automático: o navegador pinta só a caixa do <input>, que é menor que o campo
+   arredondado (o retângulo da página 6). Em vez de repintar com outra cor, o fundo do input fica
+   transparente e o campo inteiro mantém a mesma aparência em repouso, foco, hover e erro. */
 .e-input input:-webkit-autofill,
 .e-input input:-webkit-autofill:hover,
-.e-input input:-webkit-autofill:focus { -webkit-box-shadow: 0 0 0 1000px var(--solid) inset; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
+.e-input input:-webkit-autofill:focus,
+.e-input input:-webkit-autofill:active,
+.e-input input:autofill {
+  -webkit-text-fill-color: var(--ink); caret-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 0 transparent inset; box-shadow: none;
+  background-color: transparent !important; background-clip: text; -webkit-background-clip: text;
+  transition: background-color 99999s ease-out 0s, color 99999s ease-out 0s;
+}
 .e-input > .e-ic, .e-input > .e-inline-btn { flex-shrink: 0; }
 .front-card-edit { display: grid; gap: 10px; width: 100%; border: 0; background: transparent; color: inherit; padding: 0; text-align: left; font: inherit; }
 .e-av img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+/* Menus e seleções flutuantes: camada acima de painéis e janelas, posicionada pela tela. */
+.e-pop.e-pop-float { z-index: 400; top: auto; left: auto; overscroll-behavior: contain; }
+.e-pop.e-pop-float .e-menu-item .e-grow { white-space: normal; }

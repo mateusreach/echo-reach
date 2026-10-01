@@ -2,7 +2,8 @@
 // Echo · Controles de formulário e navegação
 // Mesma marcação e classes da Biblioteca Echo (components.css).
 // ---------------------------------------------------------------------------
-import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icon";
 
 // ----- Campo -------------------------------------------------------------------
@@ -59,23 +60,74 @@ export function usePopover() {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  // O painel flutuante é renderizado fora do contêiner (camada própria), por isso tem ref separada.
+  const pop = useRef<HTMLDivElement>(null);
   const close = () => { if (!open) return; setLeaving(true); window.setTimeout(() => { setOpen(false); setLeaving(false); }, 150); };
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); (wrap.current?.querySelector("button") as HTMLButtonElement | null)?.focus(); } };
+    const inside = (t: EventTarget | null) => !!t && ((wrap.current?.contains(t as Node) ?? false) || (pop.current?.contains(t as Node) ?? false));
+    const down = (e: MouseEvent) => { if (!inside(e.target)) close(); };
+    // Captura: o Escape fecha só o menu, sem fechar o painel ou a janela por trás.
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); (wrap.current?.querySelector("button") as HTMLButtonElement | null)?.focus(); } };
     document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); };
   });
   const arrows = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
-    const items = [...(wrap.current?.querySelectorAll<HTMLButtonElement>(".e-pop .e-menu-item:not(:disabled)") ?? [])];
+    const items = [...(pop.current?.querySelectorAll<HTMLButtonElement>(".e-menu-item:not(:disabled)") ?? [])];
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   };
-  return { open, setOpen, leaving, close, wrap, arrows };
+  return { open, setOpen, leaving, close, wrap, pop, arrows };
+}
+
+type Popover = ReturnType<typeof usePopover>;
+
+// Variáveis de tema e de marca herdadas do lugar onde o menu foi aberto.
+const INHERIT = ["--e-accent", "--accent", "--accent-ink", "--accent-soft", "--p1", "--p2", "--p3", "--mix", "--grad", "--c"];
+
+/**
+ * Painel flutuante: fica numa camada acima de painéis e janelas, posicionado pela
+ * tela (abre para cima quando falta espaço embaixo, não passa das bordas, rola por
+ * dentro quando a lista é longa). Não é cortado por contêineres com rolagem.
+ */
+export function Floating({ p, align = "left", match = false, className = "", children, ...rest }: { p: Popover; align?: "left" | "right"; match?: boolean; className?: string; children: ReactNode; role?: string; "aria-multiselectable"?: boolean; "aria-label"?: string }) {
+  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden", top: 0, left: 0 });
+  useLayoutEffect(() => {
+    const place = () => {
+      const anchor = p.wrap.current, el = p.pop.current;
+      if (!anchor || !el) return;
+      const a = anchor.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight, gap = 8, m = 12;
+      const width = match ? Math.max(a.width, 200) : undefined;
+      el.style.maxHeight = "none";
+      if (width) el.style.width = `${width}px`;
+      const w = Math.min(el.offsetWidth, vw - m * 2);
+      const natural = el.scrollHeight;
+      const below = vh - a.bottom - gap - m, above = a.top - gap - m;
+      const up = natural > below && above > below;
+      const maxH = Math.max(120, up ? above : below);
+      const h = Math.min(natural, maxH);
+      let left = align === "right" ? a.right - w : a.left;
+      left = Math.min(Math.max(m, left), vw - w - m);
+      const vars: Record<string, string> = {};
+      const cs = getComputedStyle(anchor);
+      for (const v of INHERIT) { const val = cs.getPropertyValue(v); if (val) vars[v] = val; }
+      setStyle({ ...vars, position: "fixed", top: up ? a.top - gap - h : a.bottom + gap, left, width, maxWidth: vw - m * 2, maxHeight: maxH, overflowY: natural > maxH ? "auto" : undefined, transformOrigin: `${align === "right" ? "right" : "left"} ${up ? "bottom" : "top"}` } as CSSProperties);
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.open]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div ref={p.pop} className={`e-pop e-pop-float${p.leaving ? " leaving" : ""} ${className}`} style={style} onKeyDown={p.arrows} {...rest}>{children}</div>,
+    document.body,
+  );
 }
 
 // ----- Select ------------------------------------------------------------------------
@@ -86,7 +138,7 @@ export function Select({ label, value, options, placeholder = "Selecione", onCha
   const id = useId();
   const p = usePopover();
   const cur = options.find((o) => o.value === value);
-  useEffect(() => { if (p.open) (p.wrap.current?.querySelector('.e-pop [aria-selected="true"], .e-pop .e-menu-item') as HTMLButtonElement | null)?.focus(); }, [p.open]);
+  useEffect(() => { if (p.open) window.requestAnimationFrame(() => (p.pop.current?.querySelector('[aria-selected="true"], .e-menu-item') as HTMLButtonElement | null)?.focus({ preventScroll: true })); }, [p.open]);
   return (
     <div className="e-field">
       {label && <span className="e-field-label" id={`${id}-l`}>{label}</span>}
@@ -97,7 +149,7 @@ export function Select({ label, value, options, placeholder = "Selecione", onCha
           <Icon name="chevDown" size="md" className="chev" />
         </button>
         {p.open && (
-          <div className={`e-pop${p.leaving ? " leaving" : ""}`} role="listbox" style={{ width: "100%" }}>
+          <Floating p={p} match role="listbox">
             {options.map((o) => (
               <button key={o.value} type="button" role="option" aria-selected={o.value === value} className="e-menu-item" onClick={() => { onChange(o.value); p.close(); }}>
                 {o.icon && <Icon name={o.icon} />}
@@ -105,7 +157,7 @@ export function Select({ label, value, options, placeholder = "Selecione", onCha
                 {o.value === value && <Icon name="check" size="sm" />}
               </button>
             ))}
-          </div>
+          </Floating>
         )}
       </div>
       {error && <div className="e-help error"><Icon name="info" size="sm" />{error}</div>}
@@ -119,12 +171,12 @@ export type MenuItem = { label: string; icon?: IconName; danger?: boolean; disab
 
 export function Menu({ trigger, items, align = "left" }: { trigger: (p: { open: boolean; toggle: () => void }) => ReactNode; items: MenuItem[]; align?: "left" | "right" }) {
   const p = usePopover();
-  useEffect(() => { if (p.open) (p.wrap.current?.querySelector(".e-pop .e-menu-item:not(:disabled)") as HTMLButtonElement | null)?.focus(); }, [p.open]);
+  useEffect(() => { if (p.open) window.requestAnimationFrame(() => (p.pop.current?.querySelector(".e-menu-item:not(:disabled)") as HTMLButtonElement | null)?.focus({ preventScroll: true })); }, [p.open]);
   return (
     <div className="e-select" ref={p.wrap} onKeyDown={p.arrows} style={{ display: "inline-block" }}>
       {trigger({ open: p.open, toggle: () => (p.open ? p.close() : p.setOpen(true)) })}
       {p.open && (
-        <div className={`e-pop${align === "right" ? " right" : ""}${p.leaving ? " leaving" : ""}`} role="menu">
+        <Floating p={p} align={align} role="menu">
           {items.map((it, i) =>
             it === "-" ? <div key={i} className="e-menu-sep" /> : "title" in it ? <div key={i} className="e-menu-title e-label">{it.title}</div> : (
               <button key={i} type="button" role="menuitem" className={`e-menu-item${it.danger ? " danger" : ""}`} disabled={it.disabled} onClick={() => { p.close(); it.onSelect(); }}>
@@ -132,7 +184,7 @@ export function Menu({ trigger, items, align = "left" }: { trigger: (p: { open: 
               </button>
             ),
           )}
-        </div>
+        </Floating>
       )}
     </div>
   );
