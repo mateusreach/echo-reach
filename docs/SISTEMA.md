@@ -1,6 +1,6 @@
 # Echo 1.0 · leia primeiro
 
-Guia para qualquer pessoa ou IA (ChatGPT, Claude, Lovable) entender o sistema como está **publicado hoje (01/10/2026)**. A pasta local `echo-app/` é igual ao que está no ar: último commit `4959beb` no `main` de `mateusreach/echo-reach-platform`. A única coisa local fora do repositório publicado é `echo-app/docs/intro/`, a peça de vídeo de divulgação, que não faz parte do sistema.
+Guia para qualquer pessoa ou IA (ChatGPT, Claude, Lovable) entender o sistema como está **publicado hoje (01/10/2026)**. A pasta local `echo-app/` é igual ao que está no ar: último commit `0b4658e` no `main` (último com mudança de código: `4959beb`) de `mateusreach/echo-reach-platform`. A única coisa local fora do repositório publicado é `echo-app/docs/intro/`, a peça de vídeo de divulgação, que não faz parte do sistema.
 
 ## 1. O que é
 
