@@ -415,3 +415,12 @@
 .gl-comments li { padding: 8px 10px; border-radius: 12px; background: var(--hover); font-size: 13px; }
 .gl-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .gl-state { display: grid; justify-items: center; gap: 10px; padding: 40px 20px; text-align: center; border-radius: var(--r-2xl); }
+
+/* Drive: compact file references, never a local upload surface. */
+.drive-media-field { padding: 20px; border: 1px solid var(--border); border-radius: 18px; gap: 16px; }
+.drive-media-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.drive-media-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.drive-media-list .e-grow { min-width: 100px; overflow-wrap: anywhere; }
+.drive-preview-help { display: grid; gap: 6px; padding: 10px 0; }
+.drive-preview-help small { opacity: .72; font-size: 12px; }
+@media (max-width: 600px) { .drive-media-field { padding: 12px; } .drive-media-field .ls-grid { grid-template-columns: 1fr; } }

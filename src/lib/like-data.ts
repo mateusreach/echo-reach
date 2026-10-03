@@ -1,3 +1,4 @@
+import { driveFolder, driveReference, type DriveMetadata } from "./drive-media";
 // ---------------------------------------------------------------------------
 // LIKE — aprovação de materiais pelo cliente (página 18: dados e regras)
 //
@@ -38,7 +39,7 @@ export const STATUS_LABEL: Record<ItemStatus, string> = { rascunho: "Rascunho in
 export const PENDING: ItemStatus[] = ["aguardando", "em_revisao", "nova_versao"];
 export const LIKE_PHRASES = ["Amei!", "Aprovado como está", "Ajustar texto", "Trocar imagem", "Ajustar cores", "Rever CTA", "Mudar a data", "Falta informação"];
 
-export type Asset = { url: string; type: "image" | "video" | "pdf" | "link"; width?: number; height?: number; duration?: number; poster?: string; slide?: number; name?: string };
+export type Asset = { drive?: DriveMetadata; url: string; type: "image" | "video" | "pdf" | "link"; width?: number; height?: number; duration?: number; poster?: string; slide?: number; name?: string };
 export type ScriptSection = { nome: string; tempo?: string; texto: string; off?: string; cta?: string };
 export type Version = { id: string; itemId: string; number: number; assets: Asset[]; caption: string | null; hashtags: string | null; cta: string | null; script: ScriptSection[]; textBody: string | null; changesNote: string | null; sent: boolean; createdBy: string | null; createdAt: string };
 export type Anchor = { type: "point"; slide: number; x: number; y: number } | { type: "time"; t: number } | { type: "text"; field: "caption" | "script" | "text_body"; start: number; end: number; quote: string };
@@ -56,7 +57,7 @@ export type Item = {
 export type ItemFull = Item & { versions: Version[]; current: Version | null; comments: Comment[]; decisions: DecisionRow[]; views: { userName: string; at: string }[] };
 export type Round = { id: string; brandId: string; brandSlug: string; brandName: string; title: string; frontId: string | null; campaignId: string | null; periodStart: string | null; periodEnd: string | null; dueAt: string | null; message: string | null; status: "aberta" | "concluida" | "vencida" | "cancelada"; sentAt: string | null; isExample: boolean; createdAt: string };
 export type Approver = { userId: string; name: string; email: string | null; role: "aprovador" | "revisor" | "observador"; orderIndex: number };
-export type Settings = { rule: "qualquer" | "todos" | "sequencial"; decisionDays: number; remindBefore: boolean; remindOnDay: boolean; remindLate: boolean; requireCommentOnAdjust: boolean; allowDownload: boolean; watermark: boolean; allowShareLinks: boolean; timezone: string };
+export type Settings = { driveFolderUrl?: string; rule: "qualquer" | "todos" | "sequencial"; decisionDays: number; remindBefore: boolean; remindOnDay: boolean; remindLate: boolean; requireCommentOnAdjust: boolean; allowDownload: boolean; watermark: boolean; allowShareLinks: boolean; timezone: string };
 export type Activity = { id: string; itemId: string | null; roundId: string | null; actorName: string | null; event: string; payload: Record<string, unknown>; createdAt: string };
 export type Actor = { id: string; name: string; kind: ActorKind; isAdmin?: boolean; email?: string };
 
@@ -600,18 +601,20 @@ export async function saveApprovers(brandId: string, list: Approver[]) {
 
 export async function getSettings(brandId: string): Promise<Settings> {
   if (isDemoMode()) return clone(S().settings.get(brandId) ?? DEFAULT_SETTINGS);
-  const { data } = await db.from("like_settings").select("*").eq("brand_id", brandId).maybeSingle();
+  const { data, error } = await db.from("like_settings").select("*").eq("brand_id", brandId).maybeSingle();
+  if (error) throw error;
   if (!data) {
     const { loadAgencySettings } = await import("@/lib/settings-data");
     const d = (await loadAgencySettings()).like_defaults;
     return { ...DEFAULT_SETTINGS, decisionDays: d.decisionDays, remindBefore: d.remindBefore, remindOnDay: d.remindOnDay, remindLate: d.remindLate, requireCommentOnAdjust: d.requireCommentOnAdjust, allowDownload: d.allowDownload, watermark: d.watermark };
   }
-  return { rule: data.rule, decisionDays: data.decision_days, remindBefore: data.remind_before, remindOnDay: data.remind_on_day, remindLate: data.remind_late, requireCommentOnAdjust: data.require_comment_on_adjust, allowDownload: data.allow_download, watermark: data.watermark, allowShareLinks: data.allow_share_links, timezone: data.timezone };
+  return { driveFolderUrl: data.drive_folder_url ?? "", rule: data.rule, decisionDays: data.decision_days, remindBefore: data.remind_before, remindOnDay: data.remind_on_day, remindLate: data.remind_late, requireCommentOnAdjust: data.require_comment_on_adjust, allowDownload: data.allow_download, watermark: data.watermark, allowShareLinks: data.allow_share_links, timezone: data.timezone };
 }
 
 export async function saveSettings(brandId: string, s: Settings) {
+  if (s.driveFolderUrl?.trim() && !driveFolder(s.driveFolderUrl)) throw new Error("Use o link de uma pasta do Google Drive.");
   if (isDemoMode()) { S().settings.set(brandId, clone(s)); return; }
-  const { error } = await db.from("like_settings").upsert({ brand_id: brandId, rule: s.rule, decision_days: s.decisionDays, remind_before: s.remindBefore, remind_on_day: s.remindOnDay, remind_late: s.remindLate, require_comment_on_adjust: s.requireCommentOnAdjust, allow_download: s.allowDownload, watermark: s.watermark, allow_share_links: s.allowShareLinks, timezone: s.timezone, updated_at: nowISO() });
+  const { error } = await db.from("like_settings").upsert({ brand_id: brandId, drive_folder_url: s.driveFolderUrl?.trim() || null, rule: s.rule, decision_days: s.decisionDays, remind_before: s.remindBefore, remind_on_day: s.remindOnDay, remind_late: s.remindLate, require_comment_on_adjust: s.requireCommentOnAdjust, allow_download: s.allowDownload, watermark: s.watermark, allow_share_links: s.allowShareLinks, timezone: s.timezone, updated_at: nowISO() });
   if (error) throw error;
 }
 
@@ -754,8 +757,8 @@ export function embedUrl(url: string): string | null {
   if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
   const vm = url.match(/vimeo\.com\/(\d+)/);
   if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
-  const dr = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
-  if (dr) return `https://drive.google.com/file/d/${dr[1]}/preview`;
+  const dr = driveReference(url);
+  if (dr) return dr.previewUrl;
   return null;
 }
 

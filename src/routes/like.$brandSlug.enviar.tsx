@@ -1,6 +1,9 @@
+import { LoadFailed } from "@/components/echo/blocks";
+import { DriveMediaField } from "@/components/echo/drive-media-field";
+import { driveReference, reusedDriveFile } from "@/lib/drive-media";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EchoLayout } from "@/components/echo/layout";
 import { Alert, Checkbox, Field, Menu, Segmented, Select, TextArea } from "@/components/echo/controls";
@@ -13,7 +16,7 @@ import { listOpsFronts, listOpsTasks, type OpsTask } from "@/lib/ops-data";
 import { loadLibrary } from "@/lib/library-data";
 import { loadClientOps } from "@/lib/client-ops-data";
 import {
-  COVER_TONES, KIND_LABEL, addBusinessDays, coverCss, embedUrl, addVersion, cancelItem, createItem, createRound, getItem, getSettings, inspectFile, listApprovers, listRounds, resolveComment, sendItems, uploadAsset,
+  COVER_TONES, KIND_LABEL, addBusinessDays, coverCss, addVersion, cancelItem, createItem, createRound, getItem, getSettings, listApprovers, listRounds, resolveComment, sendItems,
   type Asset, type ItemKind, type ScriptSection,
 } from "@/lib/like-data";
 
@@ -78,7 +81,7 @@ function SendPage() {
   };
   const fromTask = (t: OpsTask): Draft => {
     const kind = MATERIAL_KIND[t.likeMaterial ?? ""] ?? "post";
-    return blank({ title: t.title, kind, taskId: t.id, frontId: t.frontId, workOrderId: t.workOrderId, assets: (t.attachments ?? []).map((a) => ({ key: uid(), url: a.url, type: "image" as const, name: a.name, state: "ok" as const })) });
+    return blank({ title: t.title, kind, taskId: t.id, frontId: t.frontId, workOrderId: t.workOrderId, assets: (t.attachments ?? []).flatMap((a) => { const ref = driveReference(a.url); return ref ? [{ key: uid(), url: ref.url, type: "link" as const, name: a.name, state: "ok" as const, drive: { fileId: ref.fileId, resourceKey: ref.resourceKey, accessConfirmed: false } }] : []; }) });
   };
   const fromConteudo = (id: string): Draft | null => {
     const c = library.data?.conteudos.find((x) => x.id === id);
@@ -90,14 +93,14 @@ function SendPage() {
   };
 
   // Semear pela origem da URL (tarefa, conteúdo, entrega inteira) quando os dados chegarem.
-  const dataReady = !!b && identity.isSuccess && tasks.isSuccess && fronts.isSuccess && library.isSuccess && ops.isSuccess && (!search.item || existing.isSuccess);
+  const dataReady = !!b && settings.isSuccess && approvers.isSuccess && identity.isSuccess && tasks.isSuccess && fronts.isSuccess && library.isSuccess && ops.isSuccess && (!search.item || existing.isSuccess);
   useEffect(() => {
     if (!dataReady || seeded) return;
     setSeeded(true);
     let list: Draft[] = [];
     if (search.item && existing.data) {
       const it = existing.data; const v = it.current;
-      list = [blank({ title: it.title, kind: it.kind, channelId: it.channelId, presetId: it.presetId, frontId: it.frontId, taskId: it.taskId, conteudoId: it.conteudoId, publishAt: it.publishAt ? localInput(new Date(it.publishAt)) : defaultPublish(), assets: (v?.assets ?? []).map((a) => ({ ...a, key: uid(), state: "ok" as const })), caption: v?.caption ?? "", hashtags: v?.hashtags ?? "", cta: v?.cta ?? "", script: v?.script ?? [], textBody: v?.textBody ?? "" })];
+      list = [blank({ title: it.title, kind: it.kind, channelId: it.channelId, presetId: it.presetId, frontId: it.frontId, taskId: it.taskId, conteudoId: it.conteudoId, publishAt: it.publishAt ? localInput(new Date(it.publishAt)) : defaultPublish(), assets: (v?.assets ?? []).filter((a) => !driveReference(a.url)).map((a) => ({ ...a, key: uid(), state: "ok" as const })), caption: v?.caption ?? "", hashtags: v?.hashtags ?? "", cta: v?.cta ?? "", script: v?.script ?? [], textBody: v?.textBody ?? "" })];
     } else if (search.tarefa) { const t = brandTasks.find((x) => x.id === search.tarefa); if (t) list = [fromTask(t)]; }
     else if (search.conteudo) { const d = fromConteudo(search.conteudo); if (d) list = [d]; }
     else if (search.entrega) { const o = ops.data?.orders.find((x) => x.id === search.entrega); list = (o?.tasks ?? []).filter((t) => t.likeMaterial && t.status !== "Concluído").map(fromTask); }
@@ -137,10 +140,12 @@ function SendPage() {
   const missing = (x: Draft) => {
     const m: string[] = [];
     if (!x.title.trim()) m.push("dar um título");
-    if (!["roteiro", "texto"].includes(x.kind) && !x.assets.some((a) => a.state === "ok")) m.push("anexar o arquivo");
+    if (!["roteiro", "texto"].includes(x.kind) && !x.assets.some((a) => a.state === "ok")) m.push("selecionar a mídia do Drive");
     if (x.kind === "roteiro" && !x.script.length) m.push("escrever o roteiro");
     if (x.kind === "texto" && !x.textBody.trim()) m.push("escrever o texto");
     if (x.assets.some((a) => a.state !== "ok")) m.push("resolver os arquivos com erro ou enviando");
+    if (x.assets.some(a => driveReference(a.url) && !a.drive?.accessConfirmed)) m.push("conferir o acesso dos avaliadores aos arquivos do Drive");
+    if (existing.data && reusedDriveFile(x.assets, existing.data.versions.filter(v => v.sent).flatMap(v => v.assets))) m.push("selecionar um novo arquivo do Drive para esta revisão");
     const cl = checklistOf(x).filter((i) => !x.checks.includes(i.item));
     if (cl.length) m.push(`marcar ${cl.length} ${cl.length === 1 ? "item" : "itens"} do checklist`);
     const lim = LIMIT[channels.find((c) => c.id === x.channelId)?.name ?? "Instagram"] ?? 2200;
@@ -149,23 +154,15 @@ function SendPage() {
   };
   const newVersion = !!search.item;
   const unresolved = (existing.data?.comments ?? []).filter((c) => !c.resolvedAt && !c.internal && c.authorKind !== "agency");
-  const blocking = drafts.flatMap((x) => missing(x).map((m) => `${x.title || "Material sem título"}: ${m}`)).concat(newVersion && !changesNote.trim() ? ["Explique o que mudou nesta versão"] : []);
+  const blocking = drafts.flatMap((x) => missing(x).map((m) => `${x.title || "Material sem título"}: ${m}`)).concat(newVersion && !changesNote.trim() ? ["Explique o que mudou nesta versão"] : []).concat(approvers.isSuccess && !approvers.data?.some(a => a.role === "aprovador") ? ["Cadastre um aprovador nas configurações do Like deste cliente"] : []);
 
-  // Arquivos
-  const addFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    const placeholders: FileState[] = list.map((f) => ({ key: uid(), url: "", type: f.type.startsWith("video/") ? "video" : f.type === "application/pdf" ? "pdf" : "image", name: f.name, state: "up", file: f }));
-    const target = d.key;
-    setDrafts((l) => l.map((x) => (x.key === target ? { ...x, assets: [...x.assets, ...placeholders], kind: x.kind === "post" && x.assets.length + placeholders.length > 1 ? "carrossel" : x.kind } : x)));
-    for (const ph of placeholders) await uploadOne(target, ph);
+  const addDriveAssets = (assets: Asset[]) => {
+    const urls = new Set(d.assets.map(a => a.url));
+    const added = assets.filter(a => { if (urls.has(a.url)) return false; urls.add(a.url); return true; });
+    if (!added.length) { toast("Estes arquivos já estão no material."); return; }
+    const next = [...d.assets, ...added.map(a => ({ ...a, key: uid(), state: "ok" as const }))];
+    set({ assets: next, kind: d.kind === "post" ? (next.length > 1 ? "carrossel" : added[0]?.drive?.mimeType?.startsWith("video/") ? "video" : "post") : d.kind });
   };
-  const uploadOne = async (target: string, ph: FileState) => {
-    const upd = (p: Partial<FileState>) => setDrafts((l) => l.map((x) => (x.key === target ? { ...x, assets: x.assets.map((a) => (a.key === ph.key ? { ...a, ...p } : a)) } : x)));
-    upd({ state: "up", error: undefined });
-    try { const meta = await inspectFile(ph.file!); const a = await uploadAsset(b!.id, ph.file!, meta); upd({ ...a, state: "ok" }); }
-    catch (e) { upd({ state: "erro", error: e instanceof Error ? e.message : "Falha no envio" }); }
-  };
-  const moveAsset = (from: number, to: number) => set({ assets: (() => { const a = [...d.assets]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; })() });
 
   // Aviso de proporção (não bloqueia).
   const ratioWarn = useMemo(() => {
@@ -215,6 +212,8 @@ function SendPage() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível enviar."); } finally { setBusy(null); }
   };
 
+  if ([brand, identity, tasks, fronts, library, ops, settings, approvers, existing].some(q => q.isError)) return <EchoLayout env="like" wide eyebrow="Like" title="Enviar para aprovação"><LoadFailed what="os dados do envio" onRetry={() => { for (const q of [brand, identity, tasks, fronts, library, ops, settings, approvers, existing]) if (q.isError) q.refetch(); }} /></EchoLayout>;
+  if (brand.isSuccess && !b) return <EchoLayout env="like" eyebrow="Like" title="Enviar para aprovação"><EmptyState kind="search" title="Cliente não encontrado" /></EchoLayout>;
   if (!ready || brand.isLoading || !seeded || !d) return <EchoLayout env="like" wide demoData eyebrow="Like" title="Enviar para aprovação"><div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={520} r={24} /></div></EchoLayout>;
   if (!b) return <EchoLayout env="like" eyebrow="Like" title="Enviar para aprovação"><div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Cliente não encontrado" /></div></EchoLayout>;
 
@@ -239,7 +238,7 @@ function SendPage() {
           {!newVersion && (
             <Menu trigger={({ toggle }) => <Button variant="secondary" icon="plus" onClick={toggle}>Adicionar material</Button>} items={[
               { title: "Começar de" },
-              { label: "Arquivo avulso", icon: "upload", onSelect: () => { const n = blank(); setDrafts((l) => [...l, n]); setActive(n.key); } },
+              { label: "Material do Drive", icon: "link", onSelect: () => { const n = blank(); setDrafts((l) => [...l, n]); setActive(n.key); } },
               ...brandTasks.filter((t) => t.likeMaterial && !drafts.some((x) => x.taskId === t.id) && t.status !== "Concluído").slice(0, 8).map((t) => ({ label: `Tarefa: ${t.title}`, icon: "checks" as const, onSelect: () => { const n = fromTask(t); setDrafts((l) => [...l, n]); setActive(n.key); } })),
               ...(library.data?.conteudos ?? []).filter((c) => !drafts.some((x) => x.conteudoId === c.id)).slice(0, 6).map((c) => ({ label: `Conteúdo: ${c.title}`, icon: "feed" as const, onSelect: () => { const n = fromConteudo(c.id); if (n) { setDrafts((l) => [...l, n]); setActive(n.key); } } })),
               ...(ops.data?.orders ?? []).filter((o) => o.tasks.some((t) => t.likeMaterial && t.status !== "Concluído")).slice(0, 4).map((o) => ({ label: `Entrega inteira: ${o.title}`, icon: "kanban" as const, onSelect: () => { const add = o.tasks.filter((t) => t.likeMaterial && t.status !== "Concluído" && !drafts.some((x) => x.taskId === t.id)).map(fromTask); setDrafts((l) => [...l.filter((x) => x.title || x.assets.length), ...add]); if (add[0]) setActive(add[0].key); toast(`${add.length} ${add.length === 1 ? "material" : "materiais"} da entrega`, { description: "Só as etapas marcadas “vai para o Like”." }); } })),
@@ -259,7 +258,7 @@ function SendPage() {
           </div>
 
           {!["roteiro", "texto"].includes(d.kind) && (
-            <UploadArea assets={d.assets} kind={d.kind} ratio={ratioOf(preset?.dimension, d.kind)} onFiles={addFiles} onRetry={(a) => uploadOne(d.key, a)} onRemove={(k) => set({ assets: d.assets.filter((a) => a.key !== k) })} onMove={moveAsset} onPoster={(k, url) => set({ assets: d.assets.map((a) => (a.key === k ? { ...a, poster: url } : a)) })} onLink={(url) => set({ assets: [...d.assets, { key: uid(), url, type: "link", name: url, state: "ok" }], kind: d.kind === "post" ? "video" : d.kind })} />
+            <DriveMediaField assets={d.assets} folderUrl={settings.data?.driveFolderUrl} onAdd={addDriveAssets} onChange={(assets) => set({ assets: assets.map(a => ({ ...a, key: (a as FileState).key || uid(), state: "ok" as const })) })} />
           )}
           {ratioWarn && <Alert kind="warn" title="Proporção diferente do formato">{ratioWarn}</Alert>}
 
@@ -297,7 +296,7 @@ function SendPage() {
               <TextArea label="O que mudou" rows={3} value={changesNote} placeholder="Ex.: troquei a foto da capa e encurtei a legenda" help="Aparece para o cliente junto da nova versão." onChange={(e) => setChangesNote(e.target.value)} />
               <span className="e-label">Pedidos do cliente</span>
               {unresolved.length ? unresolved.map((c) => <Checkbox key={c.id} checked={resolved.includes(c.id)} onChange={(v) => setResolved(v ? [...resolved, c.id] : resolved.filter((x) => x !== c.id))} label={<span>{c.body} <span className="e-caption">· {c.authorName}</span></span>} />) : <span className="e-caption">Nenhum comentário em aberto.</span>}
-              <p className="e-caption" style={{ margin: 0 }}>Os marcados ficam como atendidos. A versão anterior continua guardada, sem mudanças.</p>
+              <p className="e-caption" style={{ margin: 0 }}>Os marcados ficam como atendidos. O registro da versão anterior continua no histórico. Preserve o arquivo correspondente no Drive.</p>
               <div className="send-cancel">
                 <Field label="Motivo para cancelar" optional value={cancelMotive} onChange={(e) => setCancelMotive(e.target.value)} />
                 <HoldButton label={cancelling ? "Cancelando…" : "Segure para cancelar o material"} size="sm" onConfirm={async () => { if (!cancelMotive.trim()) { toast.error("Diga o motivo do cancelamento."); return; } setCancelling(true); await cancelItem(existing.data!.id); toast.success("Material cancelado", { description: "O cliente foi avisado." }); navigate({ to: "/like" as never }); }} />
@@ -330,53 +329,6 @@ function SendPage() {
         {preview && <ClientPreview brandName={b.name} title={preview.title || "Material"} kind={preview.kind} dimension={channels.find((c) => c.id === preview.channelId)?.presets.find((p) => p.id === preview.presetId)?.dimension} assets={preview.assets.filter((a) => a.state === "ok")} caption={preview.caption} hashtags={preview.hashtags} cta={preview.cta} script={preview.script} textBody={preview.textBody} watermark={settings.data?.watermark} />}
       </Modal>
     </EchoLayout>
-  );
-}
-
-function UploadArea({ assets, kind, ratio, onFiles, onRetry, onRemove, onMove, onPoster, onLink }: { assets: FileState[]; kind: ItemKind; ratio: number; onFiles: (f: FileList) => void; onRetry: (a: FileState) => void; onRemove: (k: string) => void; onMove: (from: number, to: number) => void; onPoster: (k: string, url: string) => void; onLink: (url: string) => void }) {
-  const [link, setLink] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const cover = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const [coverFor, setCoverFor] = useState<string | null>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const prev = useRef(new Map<string, DOMRect>());
-  useLayoutEffect(() => {
-    const els = grid.current?.querySelectorAll<HTMLElement>("[data-k]");
-    const next = new Map<string, DOMRect>();
-    els?.forEach((el) => {
-      const r = el.getBoundingClientRect(); next.set(el.dataset.k!, r);
-      const p = prev.current.get(el.dataset.k!);
-      if (p && (Math.abs(p.left - r.left) > 2 || Math.abs(p.top - r.top) > 2)) el.animate([{ transform: `translate(${p.left - r.left}px, ${p.top - r.top}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.23,1,.32,1)" });
-      else if (!p) el.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.23,1,.32,1)", delay: 30 * [...(els ?? [])].indexOf(el) });
-    });
-    prev.current = next;
-  });
-  return (
-    <div className="e-field">
-      <span className="e-field-label">Arquivos {kind === "carrossel" && assets.length > 1 ? `· ${assets.length} slides (arraste para ordenar)` : ""}</span>
-      <div className={`upload-area${over ? " over" : ""}`} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files); }}>
-        <div className="upload-grid" ref={grid}>
-          {assets.map((a, i) => (
-            <div key={a.key} data-k={a.key} className={`upload-tile ${a.state}`} style={{ aspectRatio: ratio }} draggable={a.state === "ok"} onDragStart={(e) => e.dataTransfer.setData("text/x-slide", String(i))} onDragOver={(e) => { if (e.dataTransfer.types.includes("text/x-slide")) e.preventDefault(); }} onDrop={(e) => { const from = Number(e.dataTransfer.getData("text/x-slide")); if (!Number.isNaN(from) && e.dataTransfer.types.includes("text/x-slide")) { e.preventDefault(); e.stopPropagation(); onMove(from, i); } }}>
-              {a.state === "ok" ? (a.type === "link" ? <span className="upload-link"><Icon name="play" /><small>{embedUrl(a.url) ? "Vídeo incorporado" : "Link externo"}</small></span> : a.type === "video" ? (a.poster ? <img src={a.poster} alt="" /> : <Icon name="play" />) : a.type === "pdf" ? <Icon name="fileText" /> : <img src={a.url} alt="" />) : a.state === "up" ? <span className="upload-spin"><Icon name="loader" /><small>Enviando…</small></span> : <span className="upload-err"><Icon name="alert" /><small>{a.error}</small><button type="button" className="e-link" onClick={() => onRetry(a)}>Tentar de novo</button></span>}
-              <span className="upload-n tnum">{i + 1}</span>
-              <button type="button" className="upload-x" aria-label={`Remover ${a.name ?? "arquivo"}`} onClick={() => onRemove(a.key)}><Icon name="x" size="sm" /></button>
-              {a.state === "ok" && a.width && <span className="upload-dim tnum">{a.width}×{a.height}{a.duration ? ` · ${a.duration}s` : ""}</span>}
-              {a.state === "ok" && a.type === "video" && <button type="button" className="upload-cover" onClick={() => { setCoverFor(a.key); cover.current?.click(); }}>Trocar capa</button>}
-            </div>
-          ))}
-          <button type="button" className="upload-add" style={{ aspectRatio: ratio }} onClick={() => input.current?.click()}><Icon name="upload" /><b>Adicionar arquivos</b><small>Imagens, vídeo ou PDF · arraste aqui</small></button>
-        </div>
-        <form className="upload-linkform" onSubmit={(e) => { e.preventDefault(); if (!/^https?:\/\/\S+$/.test(link.trim())) { toast.error("Cole um link começando com http."); return; } onLink(link.trim()); setLink(""); }}>
-          <Icon name="link" size="sm" />
-          <input className="e-input sm e-grow" value={link} placeholder="Ou cole o link do vídeo (Drive, YouTube, Vimeo)" aria-label="Link do vídeo" onChange={(e) => setLink(e.target.value)} />
-          <Button size="sm" variant="secondary" type="submit" disabled={!link.trim()}>Adicionar link</Button>
-        </form>
-        <input ref={input} type="file" multiple accept="image/*,video/*,application/pdf" hidden onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
-        <input ref={cover} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f && coverFor) onPoster(coverFor, URL.createObjectURL(f)); e.target.value = ""; }} />
-      </div>
-    </div>
   );
 }
 

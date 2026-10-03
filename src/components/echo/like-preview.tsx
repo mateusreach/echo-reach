@@ -1,3 +1,4 @@
+import { driveReference } from "@/lib/drive-media";
 // ---------------------------------------------------------------------------
 // Echo · Prévia do material do Like, no formato do canal (preset)
 // Usada no envio (prévia "como o cliente vai ver") e na tela de revisão.
@@ -26,6 +27,7 @@ export function MaterialFrame({ assets, kind, dimension, watermark, slide, onSli
   const i = Math.min(slide ?? inner, Math.max(0, assets.length - 1));
   const go = (n: number) => { const v = Math.max(0, Math.min(assets.length - 1, n)); onSlide ? onSlide(v) : setInner(v); };
   const a = assets[i];
+  const drive = a ? driveReference(a.url) : null;
   const ratio = ratioOf(dimension, kind);
   const local = useRef<HTMLVideoElement>(null);
   const vref = videoRef ?? local;
@@ -35,7 +37,7 @@ export function MaterialFrame({ assets, kind, dimension, watermark, slide, onSli
     <div className="lk-frame-wrap">
       <div className="lk-frame" style={{ aspectRatio: ratio }}
         onClick={(e) => { if (!onPointer || a.type === "video" || a.type === "link") return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onPointer(i, Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, Math.round(((e.clientY - r.top) / r.height) * 1000) / 10); }}>
-        {a.type === "link" ? (embedUrl(a.url) ? <iframe title={a.name ?? "Vídeo"} src={embedUrl(a.url)!} allow="autoplay; fullscreen" /> : <a className="lk-link" href={a.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="play" /><b>Abrir vídeo</b><small>{a.url.replace(/^https?:\/\//, "").slice(0, 42)}</small></a>) : a.type === "video" ? <video ref={vref} src={a.url} poster={a.poster} controls playsInline /> : a.type === "pdf" ? <iframe title={a.name ?? "PDF"} src={a.url} /> : <img src={a.url} alt={a.name ?? `Slide ${i + 1}`} draggable={false} />}
+        {drive ? <iframe key={drive.previewUrl} title={a.name ?? "Mídia do Google Drive"} src={drive.previewUrl} allow="fullscreen" allowFullScreen loading="lazy" /> : a.type === "link" ? (embedUrl(a.url) ? <iframe title={a.name ?? "Vídeo"} src={embedUrl(a.url)!} allow="autoplay; fullscreen" /> : <a className="lk-link" href={a.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="play" /><b>Abrir vídeo</b><small>{a.url.replace(/^https?:\/\//, "").slice(0, 42)}</small></a>) : a.type === "video" ? <video ref={vref} src={a.url} poster={a.poster} controls playsInline /> : a.type === "pdf" ? <iframe title={a.name ?? "PDF"} src={a.url} /> : <img src={a.url} alt={a.name ?? `Slide ${i + 1}`} draggable={false} />}
         {watermark && <span className="lk-watermark" aria-hidden="true">Prévia · não aprovado</span>}
         {overlay?.(i)}
         {assets.length > 1 && <>
@@ -43,6 +45,7 @@ export function MaterialFrame({ assets, kind, dimension, watermark, slide, onSli
           <button type="button" className="lk-nav next" aria-label="Próximo slide" disabled={i === assets.length - 1} onClick={(e) => { e.stopPropagation(); go(i + 1); }}><Icon name="chevRight" size="sm" /></button>
         </>}
       </div>
+      {drive && <div className="drive-preview-help"><a className="e-link" href={drive.url} target="_blank" rel="noreferrer"><Icon name="external" size="sm" /> Abrir no Google Drive</a><small>Se a mídia não abrir, entre na conta Google autorizada ou peça acesso à equipe.</small></div>}
       {assets.length > 1 && <div className="lk-dots" role="tablist" aria-label="Slides">{assets.map((_, n) => <button key={n} type="button" role="tab" aria-selected={n === i} aria-label={`Slide ${n + 1}`} onClick={() => go(n)} />)}</div>}
     </div>
   );

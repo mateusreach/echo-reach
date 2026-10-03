@@ -16,7 +16,7 @@ export type ModuleState = { suspended: boolean; reason: string };
 const SUSPENDED: ModuleState = { suspended: true, reason: "Em ajustes" };
 
 export async function getModuleState(module: PlatformModule): Promise<ModuleState> {
-  if (isDemoMode()) return SUSPENDED;
+  if (isDemoMode()) return { suspended: false, reason: "" };
   const { data, error } = await withTimeout((supabase as any).from("platform_modules").select("status, reason").eq("module", module).maybeSingle(), 4000, "Módulo indisponível").catch(() => ({ data: null, error: true })) as any;
   if (error || !data) return SUSPENDED;
   return data.status === "suspended" ? { suspended: true, reason: data.reason || SUSPENDED.reason } : { suspended: false, reason: "" };

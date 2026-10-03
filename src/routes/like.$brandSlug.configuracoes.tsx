@@ -92,6 +92,13 @@ function LikeSettings() {
       <div className="stack-lg ls-page">
         {!team && <Alert kind="info" title="Somente leitura">Quem ajusta aprovadores e regras é a equipe da Reach. Aqui você escolhe como quer ser avisado.</Alert>}
 
+        {team && <section className="settings-section e-glass">
+          <h2 className="e-h3" style={{ margin: 0 }}>Mídias no Google Drive</h2>
+          <Field label="Pasta do cliente no Drive" optional value={st.driveFolderUrl ?? ""} onChange={e => setSt({ ...st, driveFolderUrl: e.target.value })} placeholder="https://drive.google.com/drive/folders/…" help="O seletor começa nesta pasta. Confira o cliente antes de vincular os arquivos." />
+          <p className="e-caption">Compartilhe os arquivos com os e-mails dos avaliadores no Google Drive. Convidar alguém para o Like não altera as permissões no Google. Downloads e acesso direto seguem as regras do Drive.</p>
+          <p className="e-caption">Cada revisão deve usar um novo arquivo, mantendo os anteriores no Drive para consulta do histórico.</p>
+        </section>}
+
         {/* Aprovadores e regra */}
         <section className="settings-section e-glass">
           <div className="e-row between wrap"><h2 className="e-h3" style={{ margin: 0 }}>Quem aprova</h2>
