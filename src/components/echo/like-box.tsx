@@ -19,6 +19,7 @@ import { FramedImage } from "@/components/reach/framed-image";
 import { useAccess } from "./session";
 import { isViewingAsClient } from "@/lib/view-as";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
+import { myBrands } from "@/lib/reach-data";
 import { listSpaces } from "@/lib/space-data";
 import { KIND_LABEL, PENDING, demoActor, getSettings, listApprovers, listItems, listRounds, type ItemFull, type ItemStatus } from "@/lib/like-data";
 import { isDemoMode } from "@/lib/home-data";
@@ -38,6 +39,10 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
   const approvers = useQuery({ queryKey: ["like-approvers", brand.data?.id], queryFn: () => listApprovers(brand.data!.id), enabled: !!brand.data });
   const settings = useQuery({ queryKey: ["like-settings", brand.data?.id], queryFn: () => getSettings(brand.data!.id), enabled: !!brand.data });
   const spaces = useQuery({ queryKey: ["spaces"], queryFn: listSpaces, enabled: ready });
+  const allBrands = useQuery({ queryKey: ["like-all-brands", session?.userId, session?.mode], queryFn: async () => {
+    if (isDemoMode()) return [{ slug: "fina-fragrancia", name: "Fina Fragrância" }, { slug: "isabela-gomes", name: "Isabela Gomes" }, { slug: "zelus", name: "Zelus" }];
+    return myBrands();
+  }, enabled: ready && session?.role === "team", staleTime: 60_000 });
   const [tab, setTab] = useState<Tab>("decidir");
   const [view, setView] = useState<"grade" | "calendario">("grade");
   const [f, setF] = useState({ round: roundId ?? "", kind: "", channel: "" });
@@ -74,7 +79,7 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
   const reviewUrl = (id: string, seq = false) => `/like/${brandSlug}/m/${id}${seq ? "?sequencia=1" : ""}`;
   const greeting = now.getHours() < 12 ? "Bom dia" : now.getHours() < 18 ? "Boa tarde" : "Boa noite";
   const counts: Record<Tab, number> = { decidir: pending.length, ajuste: all.filter((i) => ["ajustes", "reprovado"].includes(i.status)).length, aprovados: all.filter((i) => ["aprovado", "agendado"].includes(i.status)).length, publicados: all.filter((i) => i.status === "publicado").length, todos: all.length };
-  const brands = spaces.data?.spaces ?? [];
+  const brands = session?.role === "team" ? (allBrands.data ?? []) : (spaces.data?.spaces ?? []);
 
   return (
     <EchoLayout env="like" wide demoData nav={<LikeBrandNav slug={brandSlug} team={isTeamPreview} />}>

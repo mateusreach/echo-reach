@@ -34,7 +34,7 @@ export type EchoSession = {
 const likeEnv = (m: ModuleState) => (m.suspended ? { available: false, suspended: true, reason: m.reason } : { available: true });
 
 async function loadSession(): Promise<EchoSession> {
-  const LIKE_ON = { available: false, suspended: true, reason: "Em ajustes" };
+  const LIKE_ON = { available: true };
   if (isDemoMode()) {
     let role: "team" | "client" = "team";
     try { if (sessionStorage.getItem("echo.demo-role") === "client") role = "client"; } catch { /* ok */ }
@@ -74,7 +74,7 @@ export function useEchoSession() {
   useEffect(() => setReady(true), []);
   const module = useModuleState("like");
   const q = useQuery({ queryKey: ["echo-session"], queryFn: () => withTimeout(loadSession(), 12000, "Não foi possível verificar seu acesso. Tente novamente."), enabled: ready, staleTime: 60_000, retry: 1 });
-  return { ...q, data: q.data ? { ...q.data, envs: { ...q.data.envs, like: likeEnv(module.data ?? { suspended: true, reason: "Em ajustes" }) } } : undefined };
+  return { ...q, data: q.data ? { ...q.data, envs: { ...q.data.envs, like: likeEnv(module.data ?? { suspended: false }) } } : undefined };
 }
 
 /**

@@ -247,6 +247,7 @@ export function EchoTopbar({
                 <div className="e-menu-title" style={{ fontWeight: 600, fontSize: 13.5 }}>{person.name}</div>
                 <button type="button" role="menuitem" className="e-menu-item" onClick={() => { setMenuOpen(false); setAppearOpen(true); }}><Icon name="palette" />Aparência</button>
                 <button type="button" role="menuitem" className="e-menu-item" onClick={() => navigate({ to: "/meu-acesso" as never })}><Icon name="lock" />Meu acesso</button>
+                {sess?.role === "team" && <button type="button" role="menuitem" className="e-menu-item" onClick={() => { setMenuOpen(false); navigate({ to: "/agencia/configuracoes" as never }); }}><Icon name="sliders" />Configurações</button>}
                 {onSignOut && (<><div className="e-menu-sep" /><button type="button" role="menuitem" className="e-menu-item" onClick={onSignOut}><Icon name="logout" />Sair</button></>)}
               </div>
             )}

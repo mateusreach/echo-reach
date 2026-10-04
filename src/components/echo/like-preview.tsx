@@ -38,7 +38,6 @@ export function MaterialFrame({ assets, kind, dimension, watermark, slide, onSli
       <div className="lk-frame" style={{ aspectRatio: ratio }}
         onClick={(e) => { if (!onPointer || a.type === "video" || a.type === "link") return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onPointer(i, Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, Math.round(((e.clientY - r.top) / r.height) * 1000) / 10); }}>
         {drive ? <iframe key={drive.previewUrl} title={a.name ?? "Mídia do Google Drive"} src={drive.previewUrl} allow="fullscreen" allowFullScreen loading="lazy" /> : a.type === "link" ? (embedUrl(a.url) ? <iframe title={a.name ?? "Vídeo"} src={embedUrl(a.url)!} allow="autoplay; fullscreen" /> : <a className="lk-link" href={a.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="play" /><b>Abrir vídeo</b><small>{a.url.replace(/^https?:\/\//, "").slice(0, 42)}</small></a>) : a.type === "video" ? <video ref={vref} src={a.url} poster={a.poster} controls playsInline /> : a.type === "pdf" ? <iframe title={a.name ?? "PDF"} src={a.url} /> : <img src={a.url} alt={a.name ?? `Slide ${i + 1}`} draggable={false} />}
-        {watermark && <span className="lk-watermark" aria-hidden="true">Prévia · não aprovado</span>}
         {overlay?.(i)}
         {assets.length > 1 && <>
           <button type="button" className="lk-nav prev" aria-label="Slide anterior" disabled={i === 0} onClick={(e) => { e.stopPropagation(); go(i - 1); }}><Icon name="chevLeft" size="sm" /></button>
