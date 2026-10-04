@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, EmptyState, Skeleton } from "../primitives";
+import { Icon } from "../icon";
 import { Field, TextArea, Select, Switch } from "../controls";
 import { Drawer, Modal } from "../overlays";
 import { useAccess } from "../session";

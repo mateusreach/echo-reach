@@ -91,7 +91,7 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
             <div style={{ minWidth: 0 }}><span className="e-caption">{greeting}{me.name ? `, ${me.name.split(" ")[0]}` : ""}</span><h1 className="e-h2" style={{ margin: 0 }}>{b.name}</h1></div>
             <span style={{ flex: 1 }} />
             {brands.length > 1 && (
-              <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" size="sm" icon="grid" onClick={toggle}>Trocar marca</Button>} items={[{ title: "Suas marcas" }, ...brands.map((x) => ({ label: `${x.name}${x.pending ? ` · ${x.pending}` : ""}`, onSelect: () => navigate({ to: `/like/${x.slug}` as never }) }))]} />
+              <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" size="sm" icon="grid" onClick={toggle}>Trocar marca</Button>} items={[{ title: "Suas marcas" }, ...brands.map((x) => ({ label: x.name, onSelect: () => navigate({ to: `/like/${x.slug}` as never }) }))]} />
             )}
             <span className="box-mark" aria-hidden="true"><EchoLogo size={20} /></span>
           </div>

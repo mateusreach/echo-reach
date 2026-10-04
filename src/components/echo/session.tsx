@@ -74,7 +74,7 @@ export function useEchoSession() {
   useEffect(() => setReady(true), []);
   const module = useModuleState("like");
   const q = useQuery({ queryKey: ["echo-session"], queryFn: () => withTimeout(loadSession(), 12000, "Não foi possível verificar seu acesso. Tente novamente."), enabled: ready, staleTime: 60_000, retry: 1 });
-  return { ...q, data: q.data ? { ...q.data, envs: { ...q.data.envs, like: likeEnv(module.data ?? { suspended: false }) } } : undefined };
+  return { ...q, data: q.data ? { ...q.data, envs: { ...q.data.envs, like: likeEnv(module.data ?? { suspended: false, reason: "" }) } } : undefined };
 }
 
 /**

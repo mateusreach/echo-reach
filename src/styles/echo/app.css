@@ -1231,16 +1231,38 @@ button.now-row { width: 100%; border: 0; background: transparent; font: inherit;
 .echo-sublink.is-disabled { color: var(--ink-3); }
 .echo-sublink small { margin-left: auto; font-size: 10px; }
 .echo-sections-toggle { display: none; }
-.echo-dock { background: var(--glass-strong); border: 1px solid var(--line-strong); align-items: center; min-height: 76px; }
-.echo-dock-link { color: var(--ink-2); min-height: 56px; justify-content: center; }
-.echo-dock-link.on .dock-lbl { margin-top: 0; }
-.echo-dock-link.on .dock-ic { transform: none; width: 40px; height: 36px; border-radius: 12px; color: var(--c); background: color-mix(in oklab, var(--c) 20%, var(--solid)); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--c) 70%, transparent), 0 5px 14px -8px color-mix(in oklab, var(--c) 85%, transparent); }
-.echo-dock-link.on .dock-lbl { color: var(--c); font-weight: 750; }
-.echo-dock { padding: 9px 14px 8px; gap: 4px; }
-.echo-dock > .echo-dock-link:first-child { position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%); z-index: 2; min-width: 74px; padding: 0; color: var(--ink); }
-.echo-dock > .echo-dock-link:first-child .dock-ic { width: 54px; height: 54px; border-radius: 50%; color: #fff; background: linear-gradient(135deg, var(--e-accent), color-mix(in oklab, var(--e-accent) 55%, var(--env-like))); box-shadow: 0 0 0 6px color-mix(in oklab, var(--e-accent) 14%, transparent), 0 12px 24px -8px color-mix(in oklab, var(--e-accent) 75%, transparent), inset 0 1px 0 rgba(255,255,255,.6); }
-.echo-dock > .echo-dock-link:first-child .dock-lbl { margin-top: 2px; font-weight: 750; color: var(--ink); }
-.echo-dock > .echo-dock-link:not(:first-child) { min-width: 76px; }
+.echo-dock { background: var(--glass-strong); border: 1px solid var(--line-strong); align-items: center; min-height: 82px; padding: 9px 14px 8px; gap: 4px; }
+.echo-dock-link { color: var(--ink-2); min-height: 56px; min-width: 76px; justify-content: center; }
+.echo-dock-link .dock-ic,
+.echo-dock-link.on .dock-ic { width: 38px; height: 38px; border-radius: 50%; transform: none; color: #fff; background: var(--c); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 5px 12px -6px var(--c); }
+.echo-dock-link:hover .dock-ic { color: #fff; background: var(--c); filter: brightness(1.05); }
+.echo-dock-link.on .dock-ic { box-shadow: 0 0 0 4px color-mix(in oklab, var(--c) 20%, transparent), inset 0 1px 0 rgba(255,255,255,.5), 0 7px 15px -6px var(--c); }
+.echo-dock-link.on .dock-lbl { margin-top: 0; color: var(--c); font-weight: 750; }
+.echo-dock-link .dock-lbl { margin-top: 0; }
+.echo-dock-link.echo-dock-home { position: relative; min-width: 76px; transform: translateY(-10px); z-index: 2; color: var(--ink); }
+.echo-dock-link.echo-dock-home .dock-ic,
+.echo-dock-link.echo-dock-home.on .dock-ic { width: 48px; height: 48px; border-radius: 50%; color: #fff; background: linear-gradient(var(--g-angle), var(--p1), var(--p2)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--p1) 14%, transparent), 0 8px 17px -8px var(--p1), inset 0 1px 0 rgba(255,255,255,.5); }
+.echo-dock-link.echo-dock-home.on .dock-ic { box-shadow: 0 0 0 5px color-mix(in oklab, var(--p1) 25%, transparent), 0 8px 17px -8px var(--p1), inset 0 1px 0 rgba(255,255,255,.5); }
+.echo-dock-link.echo-dock-home .dock-lbl { color: var(--ink); font-weight: 700; }
+.echo-dock-link.off .dock-ic { background: var(--line-strong); color: var(--ink-3); box-shadow: none; }
+.echo-dock-link:active .dock-ic { transform: scale(.94); }
+.echo-dock-main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(520px, calc(100vw - 20px)); }
+.echo-dock-main .echo-dock-brand { grid-column: 1; }
+.echo-dock-main .echo-dock-workspace { grid-column: 2; }
+.echo-dock-main .echo-dock-home { grid-column: 3; }
+.echo-dock-main .echo-dock-like { grid-column: 4; }
+.echo-dock-main .echo-dock-e360 { grid-column: 5; }
+.echo-dock-main .dock-ic { transition: transform 160ms var(--ease-out); }
+.echo-dock-main .dock-lbl { transition: color 160ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .echo-dock-main .echo-dock-link:not(.off):hover .dock-ic { transform: scale(1.05); }
+}
+.echo-dock-main .echo-dock-link:not(.off):active .dock-ic { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) {
+  .echo-dock-main .dock-ic { transition: none; }
+  .echo-dock-main .echo-dock-link:hover .dock-ic,
+  .echo-dock-main .echo-dock-link:active .dock-ic { transform: none; }
+}
 .echo-app { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 .dock-recovery { align-items: center; gap: 12px; }
 .echo-main { min-width: 0; }
@@ -1252,11 +1274,15 @@ button.now-row { width: 100%; border: 0; background: transparent; font: inherit;
   .echo-context-nav.expanded .echo-context-links { display: block; }
 }
 @media (max-width: 600px) {
-  .echo-dock { min-height: 70px; border-radius: 20px; padding-inline: 6px; }
+  .echo-dock { min-height: 74px; border-radius: 20px; padding-inline: 6px; }
   .echo-dock-link { font-size: 9px; letter-spacing: -.02em; }
   .echo-dock-link .dock-note { font-size: 8px; }
-  .echo-dock > .echo-dock-link:first-child { bottom: 38px; }
-  .echo-dock > .echo-dock-link:not(:first-child) { min-width: 0; flex: 1; }
+  .echo-dock > .echo-dock-link { min-width: 0; flex: 1; padding-inline: 2px; }
+  .echo-dock-link.echo-dock-home { transform: translateY(-7px); }
+  .echo-dock-link.echo-dock-home .dock-ic,
+  .echo-dock-link.echo-dock-home.on .dock-ic { width: 44px; height: 44px; }
+  .echo-dock-link .dock-ic,
+  .echo-dock-link.on .dock-ic { width: 36px; height: 36px; }
   .dock-recovery { flex-wrap: wrap; }
 }
 /* Home: foco no trabalho e metas acionáveis, agenda lateral compacta. */
