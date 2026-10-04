@@ -79,7 +79,7 @@ function SendPage() {
   const [active, setActive] = useState<string | null>(null);
   const [seeded, setSeeded] = useState(false);
 
-  const presetFor = (ch: ChannelFull | undefined, kind: ItemKind) => ch?.presets.find((p) => p.active && (kind === "carrossel" ? p.format === "carrossel" : kind === "stories" || kind === "video" ? p.format === "stories" : p.format === "estatico")) ?? ch?.presets[0] ?? null;
+  const presetFor = (ch: ChannelFull | undefined, kind: ItemKind) => ch?.presets.find((p) => p.active && (kind === "carrossel" ? p.format === "carrossel" : kind === "video" ? p.format === "video" : kind === "stories" ? p.format === "stories" : p.format === "estatico")) ?? ch?.presets[0] ?? null;
   const defaultPublish = () => { const d = addBusinessDays(new Date(), 4); d.setHours(11, 0, 0, 0); return localInput(d); };
   const blank = (over: Partial<Draft> = {}): Draft => {
     const kind = over.kind ?? "post";
@@ -263,6 +263,7 @@ function SendPage() {
             <Select label="Canal" value={d.channelId ?? ""} placeholder="Escolha" onChange={(v) => { const c = channels.find((x) => x.id === v); set({ channelId: v, presetId: presetFor(c, d.kind)?.id ?? null }); }} options={channels.map((c) => ({ value: c.id, label: c.name }))} />
             <Select label="Formato (preset)" value={d.presetId ?? ""} placeholder={ch ? "Escolha o formato" : "Selecione um canal primeiro"} onChange={(v) => set({ presetId: v })} options={(ch?.presets ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.dimension ? ` · ${p.dimension}` : ""}` }))} />
           </div>
+          {(!channels.length || (ch && !ch.presets.length)) && <p className="e-help" role="status">{!channels.length ? "Este cliente ainda não tem canais cadastrados." : "Este canal ainda não tem formatos cadastrados."} <Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: brandSlug } as never} className="e-link">Configurar canais e formatos</Link></p>}
 
           {!["roteiro", "texto"].includes(d.kind) && (
             <DriveMediaField assets={d.assets} folderUrl={settings.data?.driveFolderUrl} onAdd={addDriveAssets} onChange={(assets) => set({ assets: assets.map(a => ({ ...a, key: (a as FileState).key || uid(), state: "ok" as const })) })} />

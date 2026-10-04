@@ -127,8 +127,7 @@ BEGIN
 END;
 $$;
 
-INSERT INTO storage.buckets (id, name, public) VALUES ('plan-assets', 'plan-assets', false)
-  ON CONFLICT (id) DO NOTHING;
+-- O bucket privado plan-assets é criado pelo painel do Lovable Cloud antes desta migração.
 CREATE POLICY plan_assets_team ON storage.objects FOR ALL TO authenticated
   USING (CASE WHEN bucket_id = 'plan-assets' THEN public.is_agency_for_brand((storage.foldername(name))[1]::uuid) ELSE false END)
   WITH CHECK (CASE WHEN bucket_id = 'plan-assets' THEN public.is_agency_for_brand((storage.foldername(name))[1]::uuid) ELSE false END);

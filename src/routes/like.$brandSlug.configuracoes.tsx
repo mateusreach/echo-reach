@@ -143,7 +143,6 @@ function LikeSettings() {
           <div className="ls-switches">
             <Switch label="Exigir comentário ao pedir ajuste" checked={st.requireCommentOnAdjust} disabled={!team} onChange={(v) => setSt({ ...st, requireCommentOnAdjust: v })} />
             <Switch label="Permitir baixar os arquivos" checked={st.allowDownload} disabled={!team} onChange={(v) => setSt({ ...st, allowDownload: v })} />
-            <Switch label="Marca d'água nas prévias" checked={st.watermark} disabled={!team} onChange={(v) => setSt({ ...st, watermark: v })} />
             <Switch label="Permitir links externos (sem conta)" checked={st.allowShareLinks} disabled={!team} onChange={(v) => setSt({ ...st, allowShareLinks: v })} />
           </div>
           <p className="e-caption" style={{ margin: 0 }}><Icon name="clock" size="sm" /> Nunca sai mais de um lembrete por dia para a mesma pessoa, e nada chega no horário silencioso dela.</p>

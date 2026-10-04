@@ -124,7 +124,30 @@ export async function listVersions(slug: string, sectionId: string): Promise<Sec
   return data ?? [];
 }
 
-export const listTemplatesForPlan = async (): Promise<PlanTemplate[]> => (await listPlans()).filter((t) => t.active);
+const starterPlanTemplate: PlanTemplate = {
+  id: "echo-plano-base", name: "Plano estratégico · estrutura base", description: "Estrutura inicial para planejar uma marca.", type: "360", objective: null, audience: null, notes: null, active: true,
+  created_at: "", updated_at: "",
+  stages: [
+    { key: "alicerce", title: "Alicerce", sections: [
+      { key: "empresa", title: "Empresa e propósito", fields: [{ key: "descricao", label: "Descrição da marca", type: "texto_longo", value: "", required: true }, { key: "proposito", label: "Propósito", type: "texto_longo", value: "" }] },
+      { key: "publico", title: "Público", fields: [{ key: "publico_alvo", label: "Público-alvo", type: "texto_longo", value: "", required: true }] },
+    ] },
+    { key: "estrutura", title: "Estrutura", sections: [
+      { key: "posicionamento", title: "Posicionamento", fields: [{ key: "proposta", label: "Proposta de valor", type: "texto_longo", value: "", required: true }] },
+      { key: "canais", title: "Canais prioritários", fields: [{ key: "canais", label: "Canais", type: "canais", value: "" }] },
+    ] },
+    { key: "comunicacao", title: "Comunicação", sections: [
+      { key: "mensagens", title: "Mensagens-chave", fields: [{ key: "mensagem", label: "Mensagem principal", type: "texto_longo", value: "" }] },
+    ] },
+    { key: "conhecimento", title: "Diagnóstico e estudos", sections: [
+      { key: "mercado", title: "Mercado e concorrência", fields: [{ key: "cenario", label: "Cenário", type: "texto_longo", value: "" }] },
+    ] },
+  ],
+};
+export const listTemplatesForPlan = async (): Promise<PlanTemplate[]> => {
+  const templates = (await listPlans()).filter((t) => t.active);
+  return templates.length ? templates : [starterPlanTemplate];
+};
 
 // ----- escrita ----------------------------------------------------------------
 

@@ -229,7 +229,7 @@ export type LikeDefaults = {
   allowDownload: boolean;
   watermark: boolean;
 };
-export const DEFAULT_LIKE: LikeDefaults = { decisionDays: 2, remindBefore: true, remindOnDay: true, remindLate: true, requireCommentOnAdjust: true, allowDownload: false, watermark: true };
+export const DEFAULT_LIKE: LikeDefaults = { decisionDays: 2, remindBefore: true, remindOnDay: true, remindLate: true, requireCommentOnAdjust: true, allowDownload: false, watermark: false };
 
 export type AgencySettings = {
   agency_name: string;

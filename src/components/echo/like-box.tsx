@@ -19,7 +19,7 @@ import { FramedImage } from "@/components/reach/framed-image";
 import { useAccess } from "./session";
 import { isViewingAsClient } from "@/lib/view-as";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
-import { myBrands } from "@/lib/reach-data";
+import { listPortfolio } from "@/lib/clients-data";
 import { listSpaces } from "@/lib/space-data";
 import { KIND_LABEL, PENDING, demoActor, getSettings, listApprovers, listItems, listRounds, type ItemFull, type ItemStatus } from "@/lib/like-data";
 import { isDemoMode } from "@/lib/home-data";
@@ -40,8 +40,7 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
   const settings = useQuery({ queryKey: ["like-settings", brand.data?.id], queryFn: () => getSettings(brand.data!.id), enabled: !!brand.data });
   const spaces = useQuery({ queryKey: ["spaces"], queryFn: listSpaces, enabled: ready });
   const allBrands = useQuery({ queryKey: ["like-all-brands", session?.userId, session?.mode], queryFn: async () => {
-    if (isDemoMode()) return [{ slug: "fina-fragrancia", name: "Fina Fragrância" }, { slug: "isabela-gomes", name: "Isabela Gomes" }, { slug: "zelus", name: "Zelus" }];
-    return myBrands();
+    return (await listPortfolio()).filter((b) => b.status !== "encerrado");
   }, enabled: ready && session?.role === "team", staleTime: 60_000 });
   const [tab, setTab] = useState<Tab>("decidir");
   const [view, setView] = useState<"grade" | "calendario">("grade");
@@ -90,9 +89,8 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
             <ClientLogo name={b.name} logoUrl={b.logo_url} size="lg" />
             <div style={{ minWidth: 0 }}><span className="e-caption">{greeting}{me.name ? `, ${me.name.split(" ")[0]}` : ""}</span><h1 className="e-h2" style={{ margin: 0 }}>{b.name}</h1></div>
             <span style={{ flex: 1 }} />
-            {brands.length > 1 && (
-              <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" size="sm" icon="grid" onClick={toggle}>Trocar marca</Button>} items={[{ title: "Suas marcas" }, ...brands.map((x) => ({ label: x.name, onSelect: () => navigate({ to: `/like/${x.slug}` as never }) }))]} />
-            )}
+            {isTeamPreview && <Link to="/like" className="e-btn secondary sm"><Icon name="grid" size="sm" /> Todos os clientes</Link>}
+            {brands.length > 1 && <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" size="sm" icon="grid" onClick={toggle}>Trocar marca</Button>} items={[{ title: "Clientes" }, ...(isTeamPreview ? [{ label: "Ver todos e buscar", onSelect: () => navigate({ to: "/like" as never }) }] : []), ...brands.map((x) => ({ label: x.name, onSelect: () => navigate({ to: `/like/${x.slug}` as never }) }))]} />}
             <span className="box-mark" aria-hidden="true"><EchoLogo size={20} /></span>
           </div>
         </section>

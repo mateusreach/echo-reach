@@ -1,6 +1,6 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { ClientsAdmin } from "@/components/echo/admin/clients-admin";
 
-// Endereço antigo: o cadastro de clientes fica em Configurações → Clientes e marcas.
 export const Route = createFileRoute("/clientes/")({
-  beforeLoad: () => { throw redirect({ to: "/agencia/configuracoes", search: { secao: "clientes" } as never }); },
+  component: ClientsAdmin,
 });

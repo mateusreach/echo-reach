@@ -61,7 +61,7 @@ export type Settings = { driveFolderUrl?: string; rule: "qualquer" | "todos" | "
 export type Activity = { id: string; itemId: string | null; roundId: string | null; actorName: string | null; event: string; payload: Record<string, unknown>; createdAt: string };
 export type Actor = { id: string; name: string; kind: ActorKind; isAdmin?: boolean; email?: string };
 
-export const DEFAULT_SETTINGS: Settings = { rule: "qualquer", decisionDays: 2, remindBefore: true, remindOnDay: true, remindLate: true, requireCommentOnAdjust: true, allowDownload: false, watermark: true, allowShareLinks: false, timezone: "America/Sao_Paulo" };
+export const DEFAULT_SETTINGS: Settings = { rule: "qualquer", decisionDays: 2, remindBefore: true, remindOnDay: true, remindLate: true, requireCommentOnAdjust: true, allowDownload: false, watermark: false, allowShareLinks: false, timezone: "America/Sao_Paulo" };
 
 // ----- Motor em memória -----------------------------------------------------------------
 

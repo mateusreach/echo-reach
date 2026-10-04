@@ -150,6 +150,7 @@ export function Select({ label, value, options, placeholder = "Selecione", onCha
         </button>
         {p.open && (
           <Floating p={p} match role="listbox">
+            {options.length === 0 && <div className="e-menu-empty" role="status">Nenhuma opção cadastrada para este cliente.</div>}
             {options.map((o) => (
               <button key={o.value} type="button" role="option" aria-selected={o.value === value} className="e-menu-item" onClick={() => { onChange(o.value); p.close(); }}>
                 {o.icon && <Icon name={o.icon} />}

@@ -135,17 +135,17 @@ export function ClientsAdmin() {
                     align="right"
                     trigger={({ open, toggle: t }) => <Button variant="secondary" size="sm" iconOnly icon="more" aria-label={`Ações de ${c.name}`} aria-expanded={open} onClick={t} />}
                     items={[
-                      { label: "Abrir cadastro do cliente", icon: "briefcase", onSelect: () => navigate({ to: "/agencia/configuracoes", search: { secao: "clientes", cliente: c.slug } as never }) },
+                      { label: "Abrir cliente", icon: "briefcase", onSelect: () => navigate({ to: `/clientes/${c.slug}` as never }) },
                       { label: "Editar cadastro", icon: "edit", onSelect: () => setForm({ open: true, client: c }) },
                       "-",
                       { label: "Abrir no Workspace", icon: "grid", disabled: !c.modules.workspace, onSelect: () => { setClientContext(c.slug); navigate({ to: `/workspace/cliente/${c.slug}` as never }); } },
                       { label: "Abrir no Espaço 360", icon: "orbit", disabled: !c.modules.espaco360, onSelect: () => { setClientContext(c.slug); navigate({ to: `/e360/${c.slug}` as never }); } },
-                      { label: "Abrir no Like · em breve", icon: "heart", disabled: true, onSelect: () => undefined },
+                      { label: "Abrir no Like", icon: "heart", onSelect: () => { setClientContext(c.slug); navigate({ to: `/like/${c.slug}` as never }); } },
                       { label: "Ver como cliente", icon: "eye", disabled: !c.modules.espaco360, onSelect: () => { startViewAsClient(c.name); navigate({ to: `/e360/${c.slug}` as never }); } },
                     ]}
                   />
                 </div>
-                <Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: c.slug } as never} className="client-name">
+                <Link to={`/clientes/${c.slug}` as never} className="client-name">
                   <h3 className="e-h4 e-ellipsis" style={{ margin: 0 }}>{c.name}</h3>
                   <span className="e-caption e-ellipsis">{c.segment ?? "Sem segmento"}</span>
                 </Link>
@@ -177,7 +177,7 @@ export function ClientsAdmin() {
         open={form.open}
         client={form.client}
         onClose={() => setForm({ open: false })}
-        onSaved={(slug) => { setForm({ open: false }); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["client-hub"] }); if (!form.client) navigate({ to: "/agencia/configuracoes", search: { secao: "clientes", cliente: slug } as never }); }}
+        onSaved={(slug) => { setForm({ open: false }); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["client-hub"] }); if (!form.client) navigate({ to: `/clientes/${slug}` as never }); }}
       />
     </div>
   );

@@ -124,6 +124,7 @@ function VisualEditor({
   const { session, can } = useAccess();
   const canManageModels = !!session?.isAdmin || can("modelos.editar") || can("modelos.administrar") || can("modelos_plano.gerenciar");
   const [templatePicker, setTemplatePicker] = useState(false);
+  const [linkExternal, setLinkExternal] = useState(false);
   const [saveModel, setSaveModel] = useState(false);
   const [modelName, setModelName] = useState("");
   const [modelType, setModelType] = useState("360");
@@ -359,10 +360,10 @@ function VisualEditor({
         <div className="vp-head-actions">
           {canEdit && (
             <>
-              <Button size="sm" icon="plus" variant="secondary" onClick={() => setTemplatePicker(true)}>
+              <Button size="sm" icon="plus" variant="secondary" onClick={() => { setLinkExternal(false); setTemplatePicker(true); }}>
                 {row.document.sections.length ? "Aplicar modelo" : "Criar plano ou consulta"}
               </Button>
-              <Button size="sm" icon="link" variant="secondary" onClick={() => { setTemplatePicker(true); }}>
+              <Button size="sm" icon="link" variant="secondary" onClick={() => { setLinkExternal(true); setTemplatePicker(true); }}>
                 Vincular Figma/arquivo
               </Button>
               {canManageModels && row.document.sections.length > 0 && <Button size="sm" icon="layers" variant="secondary" onClick={() => { setModelName(""); setModelError(""); setSaveModel(true); }}>Salvar como modelo</Button>}
@@ -925,7 +926,7 @@ function VisualEditor({
           </>
         )}
       </Drawer>
-      <TemplatePicker open={templatePicker} onClose={() => setTemplatePicker(false)} name={plan.brand.name} kind={row.kind} append={row.document.sections.length > 0} onApply={async (document, kind) => {
+      <TemplatePicker open={templatePicker} onClose={() => { setTemplatePicker(false); setLinkExternal(false); }} name={plan.brand.name} kind={row.kind} append={row.document.sections.length > 0} linkOnly={linkExternal} onApply={async (document, kind) => {
         await flush();
         const previous = current.current;
         const creating = previous.document.sections.length === 0;
@@ -939,10 +940,10 @@ function VisualEditor({
             throw error;
           }
         }
-        current.current = saved; setRow(saved); setActive(document.sections[0]?.id ?? "");
+        current.current = saved; setRow(saved); if (document.sections[0]) setActive(document.sections[0].id);
         qc.setQueryData(["visual-plan", plan.brand.id, "team"], saved);
         await qc.invalidateQueries({ queryKey: ["plan-kind"] });
-        toast.success(creating ? "Documento criado" : "Modelo adicionado");
+        toast.success(linkExternal ? "Arquivo vinculado ao plano" : creating ? "Documento criado" : "Modelo adicionado");
       }} />
       <Modal open={saveModel} onClose={() => setSaveModel(false)} title="Salvar como modelo" footer={<><Button variant="secondary" onClick={() => setSaveModel(false)}>Cancelar</Button><Button loading={busy} disabled={!modelName.trim()} onClick={async () => {
         setBusy(true); setModelError("");

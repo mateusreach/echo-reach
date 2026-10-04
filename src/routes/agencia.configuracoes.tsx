@@ -286,7 +286,6 @@ function LikeTab({ s, canEdit }: { s: AgencySettings; canEdit: boolean }) {
       <Section title="Regras da revisão">
         {row("requireCommentOnAdjust", "Exigir comentário ao pedir ajuste", "O cliente explica o que mudar; evita idas e voltas.")}
         {row("allowDownload", "Permitir download pelo cliente", "Libera baixar os arquivos em alta antes da aprovação.")}
-        {row("watermark", "Marca d’água nas prévias", "Mostra “Prévia · não aprovado” sobre imagens e vídeos.")}
       </Section>
       {canEdit && JSON.stringify(d) !== JSON.stringify(DEFAULT_LIKE) && <div><Button variant="ghost" icon="refresh" onClick={() => draft.set(DEFAULT_LIKE)}>Voltar aos padrões do Echo</Button></div>}
       <SaveBar dirty={draft.dirty} saving={saving} onSave={save} onReset={draft.reset} canEdit={canEdit} />
