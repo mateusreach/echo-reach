@@ -361,6 +361,9 @@ function VisualEditor({
               <Button size="sm" icon="plus" variant="secondary" onClick={() => setTemplatePicker(true)}>
                 {row.document.sections.length ? "Aplicar modelo" : "Criar plano ou consulta"}
               </Button>
+              <Button size="sm" icon="link" variant="secondary" onClick={() => { setTemplatePicker(true); }}>
+                Vincular Figma/arquivo
+              </Button>
               {canManageModels && row.document.sections.length > 0 && <Button size="sm" icon="layers" variant="secondary" onClick={() => { setModelName(""); setModelError(""); setSaveModel(true); }}>Salvar como modelo</Button>}
               <a className="e-link" href="/agencia/configuracoes?secao=modelos">Modelos</a>
               {row.document.sections.length > 0 && <><Button
@@ -925,7 +928,7 @@ function VisualEditor({
         await flush();
         const previous = current.current;
         const creating = previous.document.sections.length === 0;
-        const next = { ...previous, kind: creating ? kind : previous.kind, document: creating ? document : { ...previous.document, sections: [...previous.document.sections, ...document.sections] } };
+        const next = { ...previous, kind: creating ? kind : previous.kind, document: creating ? document : { ...previous.document, ...(document.external ? { external: document.external } : {}), sections: [...previous.document.sections, ...document.sections] } };
         const saved = await saveVisualPlan(next, author);
         if (creating && kind !== previous.kind) {
           try { await setClientPlanKind(plan.brand.id, kind); }
