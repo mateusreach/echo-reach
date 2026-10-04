@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../primitives";
-import { Field, Select } from "../controls";
+import { Field, Select, TextArea } from "../controls";
 import { Modal } from "../overlays";
 import { listPlans } from "@/lib/settings-data";
 import { starterTemplate, visualFromTemplate } from "@/lib/visual-plan-templates";
@@ -15,6 +15,9 @@ export function TemplatePicker({ open, onClose, name, kind, append, onApply }: {
   const [documentKind, setKind] = useState(kind);
   const [title, setTitle] = useState("");
   const [period, setPeriod] = useState("");
+  const [source, setSource] = useState<"echo" | "figma" | "documento">("echo");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [approvalPath, setApprovalPath] = useState("Cliente revisa no Espaço 360 e aprova pelo Like");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const templates = useQuery({ queryKey: ["plan-templates"], queryFn: listPlans, enabled: open });
@@ -28,7 +31,7 @@ export function TemplatePicker({ open, onClose, name, kind, append, onApply }: {
     footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button><Button icon="plus" loading={busy} disabled={!document || !title.trim()} onClick={async () => {
       if (!document) return;
       setBusy(true); setError("");
-      try { await onApply({ ...document, title: title.trim(), period }, documentKind); onClose(); }
+      try { if (source !== "echo" && !/^https?:\/\//i.test(sourceUrl.trim())) throw new Error("Informe um link válido para o arquivo externo."); await onApply({ ...document, title: title.trim(), period, ...(source !== "echo" ? { external: { type: source, url: sourceUrl.trim(), label: source === "figma" ? "Arquivo do Figma" : "Documento externo", approvalPath: approvalPath.trim() || "Cliente revisa no link e aprova pelo Like" } } : {}) }, documentKind); onClose(); }
       catch (failure) { setError(failure instanceof Error ? failure.message : "Não foi possível criar."); }
       finally { setBusy(false); }
     }}>{append ? "Adicionar estrutura" : "Criar documento"}</Button></>}>
@@ -50,6 +53,8 @@ export function TemplatePicker({ open, onClose, name, kind, append, onApply }: {
       { value: "starter:publicitario", label: "Publicitário · estrutura base" },
       ...(templates.data ?? []).filter((template) => template.active).map((template) => ({ value: template.id, label: template.name })),
     ]} />
+    <Select label="Como construir o plano" value={source} onChange={(v) => setSource(v as typeof source)} options={[{ value: "echo", label: "Construir no Echo" }, { value: "figma", label: "Vincular arquivo do Figma" }, { value: "documento", label: "Vincular documento ou arquivo" }]} />
+    {source !== "echo" && <><Field label={source === "figma" ? "Link do arquivo do Figma" : "Link do documento ou arquivo"} value={sourceUrl} placeholder="https://..." onChange={(e) => setSourceUrl(e.target.value)} /><TextArea label="Caminho de aprovação do cliente" value={approvalPath} onChange={(e) => setApprovalPath(e.target.value)} help="Fica salvo no plano para orientar onde o cliente revisa e aprova." rows={3} /></>}
     {document && <div className="vp-template-preview"><span className="e-caption">{document.sections.length} capítulos · {document.sections.reduce((total, section) => total + section.blocks.length, 0)} blocos</span>
       {document.sections.map((section) => <div key={section.id}>{section.title}</div>)}
     </div>}

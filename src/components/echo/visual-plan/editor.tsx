@@ -414,6 +414,11 @@ function VisualEditor({
           )}
         </div>
       </header>
+      {row.document.external && <div className="e-glass" style={{ padding: 14, borderRadius: 16, display: "flex", gap: 12, alignItems: "center" }}>
+        <Icon name={row.document.external.type === "figma" ? "layers" : "file"} />
+        <span className="e-grow"><b>{row.document.external.label}</b><small style={{ display: "block" }}>{row.document.external.approvalPath}</small></span>
+        <a className="e-btn secondary sm" href={row.document.external.url} target="_blank" rel="noreferrer">Abrir arquivo</a>
+      </div>}
       {saveState === "erro" && (
         <div className="vp-error" role="alert">
           <span>{saveError}</span>

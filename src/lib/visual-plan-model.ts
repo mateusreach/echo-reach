@@ -185,6 +185,7 @@ const documentSchema = z.object({
   title: z.string().min(1).max(300),
   period: short,
   status: z.enum(["rascunho", "revisao", "concluido"]),
+  external: z.object({ type: z.enum(["echo", "figma", "documento"]), url: z.string().url().max(2000), label: short, approvalPath: short }).optional(),
   sections: z.array(sectionSchema).max(100),
 });
 export type VisualDocument = z.infer<typeof documentSchema>;
