@@ -64,7 +64,15 @@ export async function loadVisualPlan(plan: PlanData, team: boolean): Promise<Vis
     .select("*")
     .eq("brand_id", plan.brand.id)
     .maybeSingle();
-  if (error) failure(error);
+  if (error) {
+    // Permite operar o primeiro acesso mesmo quando o banco remoto ainda não
+    // recebeu a migração visual: o plano legado continua editável e pode ser
+    // migrado/publicado depois, sem deixar a tela inutilizável.
+    if (team && ["42P01", "PGRST205", "42703", "PGRST204"].includes(error.code ?? "")) {
+      return { brand_id: plan.brand.id, kind, document: fromLegacy(plan), version: 0, updated_at: new Date().toISOString(), published_at: null };
+    }
+    failure(error);
+  }
   if (!data)
     return team
       ? {

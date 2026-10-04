@@ -65,7 +65,14 @@ function SendPage() {
   const rounds = useQuery({ queryKey: ["like-rounds", brandSlug], queryFn: () => listRounds(brandSlug), enabled: ready });
   const existing = useQuery({ queryKey: ["like-item", search.item], queryFn: () => getItem(search.item!), enabled: ready && !!search.item });
 
-  const channels = identity.data?.channels.filter((c) => c.active) ?? [];
+  // Um canal desmarcado como ativo não deve quebrar o cadastro: no primeiro
+  // acesso ainda é possível escolher o canal e ajustar seus formatos na
+  // identidade da marca. Só usamos todos como fallback quando não há ativos.
+  const channels = (() => {
+    const all = identity.data?.channels ?? [];
+    const active = all.filter((c) => c.active);
+    return active.length ? active : all;
+  })();
   const brandTasks = (tasks.data ?? []).filter((t) => t.brand.slug === brandSlug);
   const brandFronts = (fronts.data ?? []).filter((f) => f.brand.slug === brandSlug);
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -254,7 +261,7 @@ function SendPage() {
           <Field label="Título" value={d.title} placeholder="Ex.: Carrossel “Notas de outono”" onChange={(e) => set({ title: e.target.value })} />
           <div className="grid-2" style={{ gap: 12 }}>
             <Select label="Canal" value={d.channelId ?? ""} placeholder="Escolha" onChange={(v) => { const c = channels.find((x) => x.id === v); set({ channelId: v, presetId: presetFor(c, d.kind)?.id ?? null }); }} options={channels.map((c) => ({ value: c.id, label: c.name }))} />
-            <Select label="Formato (preset)" value={d.presetId ?? ""} placeholder="Escolha" onChange={(v) => set({ presetId: v })} options={(ch?.presets ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.dimension ? ` · ${p.dimension}` : ""}` }))} />
+            <Select label="Formato (preset)" value={d.presetId ?? ""} placeholder={ch ? "Escolha o formato" : "Selecione um canal primeiro"} onChange={(v) => set({ presetId: v })} options={(ch?.presets ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.dimension ? ` · ${p.dimension}` : ""}` }))} />
           </div>
 
           {!["roteiro", "texto"].includes(d.kind) && (
@@ -355,4 +362,3 @@ function ScriptEditor({ value, onChange }: { value: ScriptSection[]; onChange: (
     </div>
   );
 }
-

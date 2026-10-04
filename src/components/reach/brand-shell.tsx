@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { EchoLayout, EchoSubnav } from "@/components/echo/layout";
 import { ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Icon } from "@/components/echo/icon";
@@ -38,7 +38,6 @@ export function BrandShell({
   const [modules, setModules] = useState<BrandModules | null>(null);
   const [isAgencyUser, setIsAgencyUser] = useState(false);
   const [gate, setGate] = useState<"loading" | "allowed" | "blocked">("loading");
-  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const slug = basePath.split("/").filter(Boolean)[1] ?? "";
   const { isTeam } = useAccess();
@@ -79,8 +78,10 @@ export function BrandShell({
         if (!membership) { setGate("blocked"); return; }
         const visible = (key: "plano" | "biblioteca") => membership.isAdmin || membership.permissions.includes(modulePermissionKey(key, "visualizar"));
         const m = brandModules(b);
-        setModules({ ...m, plano: m.plano && visible("plano"), biblioteca: m.biblioteca && visible("biblioteca"), espaco360: false, workspace: false });
-        if (!m.biblioteca && !m.plano && m.espaco360) { navigate({ to: "/e360/$brandSlug", params: { brandSlug: slug }, search: { tab: undefined, filtro: undefined } }); return; }
+        // O hub do cliente mantém os quatro ambientes no mesmo contexto. Cada
+        // área continua protegida pelas próprias permissões, sem redirecionar
+        // silenciosamente para Configurações ou esconder o cliente.
+        setModules({ ...m, plano: m.plano && visible("plano"), biblioteca: m.biblioteca && visible("biblioteca") });
         setGate(membership.isAdmin || membership.permissions.includes(requiredPermission) ? "allowed" : "blocked");
       })
       .catch(() => { if (alive) setGate("blocked"); });
