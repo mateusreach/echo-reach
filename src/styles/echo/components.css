@@ -570,6 +570,7 @@ button { cursor: pointer; }
 .e-pop.e-pop-float .e-menu-item .e-grow { white-space: normal; }
 
 /* Avatar sempre circular, mesmo com foto de proporção qualquer. */
-.e-av { aspect-ratio: 1 / 1; min-width: var(--sz); min-height: var(--sz); overflow: hidden; }
+.e-av { aspect-ratio: 1 / 1; min-width: var(--sz); min-height: var(--sz); }
+.e-av.client img { border-radius: 30%; }
 .e-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .e-av .dot { z-index: 1; }
