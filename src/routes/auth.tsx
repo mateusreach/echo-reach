@@ -181,6 +181,9 @@ function AuthPage() {
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;
+        // Convite de equipe ainda aberto para este e-mail: leva direto ao aceite.
+        const { data: open } = await (supabase as any).rpc("echo_my_invites");
+        if (Array.isArray(open) && open.some((i: { expired: boolean }) => !i.expired)) { navigate({ to: "/convite" as never }); return; }
         navigate({ to: redirectTarget() as never });
       }
     } catch (err) {
