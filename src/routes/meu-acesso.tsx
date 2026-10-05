@@ -84,7 +84,7 @@ function MyAccess() {
             <ImagePick label="Sua foto" value={d.profile.avatar_url ?? null} folder={`profiles/${session?.userId ?? "demo"}`} round hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." onChange={async (avatar_url) => {
               if (!session?.userId) { toast("Foto disponível no perfil conectado."); return; }
               const { error } = await supabase.from("profiles").update({ avatar_url }).eq("id", session.userId);
-              if (error) toast.error("Não foi possível salvar sua foto."); else { await q.refetch(); toast.success("Foto atualizada"); }
+              if (error) toast.error("Não foi possível salvar sua foto."); else { await q.refetch(); void qc.invalidateQueries({ queryKey: ["avatar-photos"] }); void qc.invalidateQueries({ queryKey: ["team"] }); toast.success("Foto atualizada"); }
             }} />
             <Field label="Seu nome" value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} />
             <Field label="Cargo" optional value={profileDraft.job} onChange={(e) => setProfileDraft({ ...profileDraft, job: e.target.value })} />
@@ -99,6 +99,7 @@ function MyAccess() {
                 toast.success("Perfil atualizado");
               } catch { toast.error("Não foi possível salvar seu perfil."); } finally { setSaving(false); }
             }}>Salvar perfil</Button>
+            {session?.mode === "live" && <PasswordBox />}
             <div className="e-row wrap" style={{ gap: 6 }}>
               {d.roles.map((r) => <Badge key={r} tone="glass" icon={r === "client" ? "user" : "users"}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS] ?? r}</Badge>)}
               {session?.isAdmin && <Badge tone="grad" icon="sparkle">Administração completa</Badge>}
@@ -152,5 +153,36 @@ function MyAccess() {
         </div>
       )}
     </EchoLayout>
+  );
+}
+
+/** Criar ou trocar a senha estando conectado (quem entrou pelo link do convite ainda não tem senha). */
+function PasswordBox() {
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const short = pw.length > 0 && pw.length < 8;
+  const diff = pw2.length > 0 && pw !== pw2;
+  return (
+    <div className="e-stack" style={{ gap: 10, paddingTop: 8, borderTop: "1px solid var(--line)" }}>
+      <div>
+        <span className="e-label">Senha de acesso</span>
+        <p className="e-caption" style={{ margin: "2px 0 0" }}>Crie ou altere sua senha para entrar com e-mail e senha e proteger sua conta.</p>
+      </div>
+      <Field label="Nova senha" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} error={short ? "Use pelo menos 8 caracteres." : undefined} />
+      <Field label="Confirmar senha" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} error={diff ? "As senhas não coincidem." : undefined} />
+      <Button variant="secondary" icon="lock" loading={busy} disabled={pw.length < 8 || pw !== pw2} onClick={async () => {
+        setBusy(true);
+        try {
+          const { error } = await supabase.auth.updateUser({ password: pw });
+          if (error && !/same|different from the old/i.test(error.message)) throw error;
+          setPw(""); setPw2("");
+          toast.success("Senha salva. Use-a no próximo acesso.");
+        } catch (e) {
+          const m = e instanceof Error ? e.message : "";
+          toast.error(/weak|pwned|leak/i.test(m) ? "Senha muito fraca ou já exposta em vazamentos. Escolha outra." : "Não foi possível salvar a senha. Saia e entre novamente, depois tente de novo.");
+        } finally { setBusy(false); }
+      }}>Salvar senha</Button>
+    </div>
   );
 }
