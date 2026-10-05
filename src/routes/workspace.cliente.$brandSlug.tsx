@@ -11,11 +11,11 @@ import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { CHANNEL_STATUSES } from "@/lib/reach-data";
 import { RECURRENCES, RISK_LABELS, type FrontWithRisk, type RiskLevel } from "@/lib/workspace-data";
 import { WORK_ORDER_KINDS } from "@/lib/work-orders";
-import { createOpsTask, isLateTask, type OpsTask } from "@/lib/ops-data";
+import { createOpsTask, isLateTask, patchTask, type OpsTask } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
 import { setClientContext } from "@/lib/ecosystem";
 import { useLikeSuspended } from "@/lib/modules";
-import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, loadClientOps, updateOrder, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
+import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, deleteSteps, loadClientOps, reorderSteps, updateOrder, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
 
 type Tab = "entregas" | "frentes" | "responsaveis" | "avulsas";
 export const Route = createFileRoute("/workspace/cliente/$brandSlug")({
@@ -125,6 +125,8 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
   const [applying, setApplying] = useState<Order | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
+  const [clearing, setClearing] = useState<Order | null>(null);
+  const [clearBusy, setClearBusy] = useState(false);
   const likeOff = useLikeSuspended();
   const list = d.orders.filter((o) => filter === "todas" || (filter === "concluidas" ? o.external === "Concluído" && o.tasks.length > 0 : !(o.external === "Concluído" && o.tasks.length > 0)));
   const toggle = (id: string) => setOpen((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
@@ -172,6 +174,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
                 <div className="e-row wrap" style={{ gap: 6 }}>
                   <Button size="sm" variant="secondary" icon="edit" onClick={() => setEditing(o)}>Editar entrega</Button>
                   <Button size="sm" variant="secondary" icon="layers" onClick={() => setApplying(o)}>Aplicar modelo</Button>
+                  {o.tasks.length > 0 && <Button size="sm" variant="ghost" icon="trash" onClick={() => setClearing(o)}>Limpar tudo</Button>}
                   {!likeOff && o.tasks.some((t) => t.likeMaterial && t.status !== "Concluído") && <Link to={`/like/${d.brand.slug}/enviar?entrega=${o.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar entrega ao Like</Link>}
                   <AddTaskInline onAdd={async (title) => { await addTask(d, o.id, title); onChanged(); }} />
                 </div>
@@ -182,6 +185,15 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
       })}
       <ApplyModal d={d} order={applying} onClose={() => setApplying(null)} onDone={onChanged} />
       <EditOrderModal d={d} order={editing} onClose={() => setEditing(null)} onDone={onChanged} />
+      <Modal open={!!clearing} onClose={() => !clearBusy && setClearing(null)} icon="trash" tone="danger" title="Apagar todas as etapas desta entrega?" sub={clearing?.title}
+        footer={<><Button variant="secondary" disabled={clearBusy} onClick={() => setClearing(null)}>Manter</Button><Button variant="danger" loading={clearBusy} onClick={async () => {
+          if (!clearing) return;
+          setClearBusy(true);
+          try { await deleteSteps(clearing.tasks.map((t) => t.id)); toast.success("Etapas apagadas", { description: `${clearing.tasks.length} etapa(s) removida(s). A entrega continua; aplique um modelo ou crie etapas de novo.` }); setClearing(null); onChanged(); }
+          catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível apagar."); } finally { setClearBusy(false); }
+        }}>Apagar {clearing?.tasks.length ?? 0} etapa(s)</Button></>}>
+        <p className="e-small" style={{ margin: 0 }}>Todas as etapas, responsáveis, prazos e anotações delas saem desta entrega. A entrega em si continua. Essa ação não pode ser desfeita.</p>
+      </Modal>
       <NewOrderModal open={creating} d={d} onClose={() => setCreating(false)} onDone={onChanged} />
     </div>
   );
@@ -244,32 +256,75 @@ function NewOrderModal({ open, d, onClose, onDone }: { open: boolean; d: ClientO
   return <WorkComposer open={open} brandSlug={d.brand.slug} onClose={() => { onDone(); onClose(); }} />;
 }
 
+type StepDraft = { id: string; title: string; original: string; status: string; due: string | null };
+
+/** Editar entrega: dados da entrega e o fluxo de etapas (número, ordem, nome e exclusão). */
 function EditOrderModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order | null; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({ title: "", due: "", kind: "manual", start: "", end: "" });
+  const [steps, setSteps] = useState<StepDraft[]>([]);
+  const [removed, setRemoved] = useState<StepDraft[]>([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (order) setF({ title: order.title, due: order.due ?? "", kind: order.kind, start: order.periodStart ?? "", end: order.periodEnd ?? "" }); }, [order?.id]);
+  useEffect(() => {
+    if (!order) return;
+    setF({ title: order.title, due: order.due ?? "", kind: order.kind, start: order.periodStart ?? "", end: order.periodEnd ?? "" });
+    setSteps(order.tasks.map((t) => ({ id: t.id, title: t.title, original: t.title, status: t.status, due: t.due })));
+    setRemoved([]);
+  }, [order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = (from: number, to: number) => setSteps((list) => {
+    if (to < 0 || to >= list.length || from === to) return list;
+    const next = [...list]; const [x] = next.splice(from, 1); next.splice(to, 0, x); return next;
+  });
+  const orderChanged = !!order && steps.map((x) => x.id).join() !== order.tasks.filter((t) => !removed.some((r) => r.id === t.id)).map((t) => t.id).join();
   const save = async () => {
     if (!order || !f.title.trim()) return;
+    if (steps.some((x) => !x.title.trim())) { toast.error("Toda etapa precisa de um nome."); return; }
     setBusy(true);
     try {
       await updateOrder(d, order.id, { title: f.title.trim(), due: f.due || null, kind: f.kind, periodStart: f.start || null, periodEnd: f.end || null });
-      toast.success("Entrega atualizada", { description: "As etapas não foram alteradas." });
+      if (removed.length) await deleteSteps(removed.map((x) => x.id));
+      for (const x of steps) if (x.title.trim() !== x.original) await patchTask(x.id, { title: x.title.trim() });
+      // A numeração é sempre gravada: as etapas ficam fixas nessa ordem, independentemente das datas.
+      await reorderSteps(steps.map((x) => x.id));
+      toast.success("Entrega atualizada", { description: `${steps.length} etapa(s) na ordem definida${removed.length ? ` · ${removed.length} apagada(s)` : ""}.` });
       onDone(); onClose();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } finally { setBusy(false); }
   };
   return (
-    <Modal open={!!order} onClose={() => !busy && onClose()} icon="edit" title="Editar entrega" sub={order?.title}
+    <Drawer open={!!order} onClose={() => !busy && onClose()} eyebrow="Editar entrega" title={order?.title ?? "Entrega"}
       footer={<><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button icon="check" loading={busy} disabled={!f.title.trim()} onClick={save}>Salvar</Button></>}>
-      <div className="e-stack" style={{ gap: 10 }}>
-        <Field label="Título" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} autoFocus />
-        <Select label="Tipo" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={Object.entries(WORK_ORDER_KINDS).map(([value, label]) => ({ value, label }))} />
-        <Field label="Prazo final" type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
-        <div className="e-row" style={{ gap: 10 }}>
-          <div className="e-grow"><Field label="Início do período" type="date" optional value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></div>
-          <div className="e-grow"><Field label="Fim do período" type="date" optional value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></div>
-        </div>
+      <Field label="Título" value={f.title} onChange={(e) => setF((x) => ({ ...x, title: e.target.value }))} autoFocus />
+      <Select label="Tipo" value={f.kind} onChange={(kind) => setF((x) => ({ ...x, kind }))} options={Object.entries(WORK_ORDER_KINDS).map(([value, label]) => ({ value, label }))} />
+      <Field label="Prazo final" type="date" value={f.due} onChange={(e) => setF((x) => ({ ...x, due: e.target.value }))} />
+      <div className="e-row" style={{ gap: 10 }}>
+        <div className="e-grow"><Field label="Início do período" type="date" optional value={f.start} onChange={(e) => setF((x) => ({ ...x, start: e.target.value }))} /></div>
+        <div className="e-grow"><Field label="Fim do período" type="date" optional value={f.end} onChange={(e) => setF((x) => ({ ...x, end: e.target.value }))} /></div>
       </div>
-    </Modal>
+      <div className="stack" style={{ gap: 8 }}>
+        <div className="e-row between" style={{ gap: 8 }}>
+          <span className="e-label">Etapas do fluxo · {steps.length}</span>
+          {orderChanged && <Badge tone="review">Ordem alterada</Badge>}
+        </div>
+        <p className="e-caption" style={{ margin: 0 }}>A ordem segue o número da etapa. Mudar uma data não muda a posição.</p>
+        {steps.length === 0 && <span className="e-caption">Nenhuma etapa. Aplique um modelo ou adicione etapas no card da entrega.</span>}
+        <ol className="step-edit">
+          {steps.map((x, i) => (
+            <li key={x.id}>
+              <input className="e-input sm step-edit-n tnum" type="number" min={1} max={steps.length} value={i + 1} aria-label={`Posição de ${x.title}`}
+                onChange={(e) => { const v = Number(e.target.value); if (v >= 1 && v <= steps.length) move(i, v - 1); }} />
+              <input className="e-input sm e-grow" value={x.title} aria-label={`Nome da etapa ${i + 1}`} onChange={(e) => setSteps((list) => list.map((y) => (y.id === x.id ? { ...y, title: e.target.value } : y)))} />
+              <span className="e-caption step-edit-due tnum">{x.due ? `${x.due.slice(8, 10)}/${x.due.slice(5, 7)}` : "—"}</span>
+              <Button size="sm" variant="ghost" icon="chevUp" aria-label="Subir" disabled={i === 0} onClick={() => move(i, i - 1)} />
+              <Button size="sm" variant="ghost" icon="chevDown" aria-label="Descer" disabled={i === steps.length - 1} onClick={() => move(i, i + 1)} />
+              <Button size="sm" variant="ghost" icon="trash" aria-label={`Apagar ${x.title}`} onClick={() => { setSteps((list) => list.filter((y) => y.id !== x.id)); setRemoved((r) => [...r, x]); }} />
+            </li>
+          ))}
+        </ol>
+        {removed.length > 0 && <div className="e-row wrap" style={{ gap: 6, alignItems: "center" }}>
+          <span className="e-caption">Vão ser apagadas ao salvar: {removed.map((x) => x.title).join(", ")}</span>
+          <Button size="sm" variant="ghost" icon="history" onClick={() => { setSteps((list) => [...list, ...removed]); setRemoved([]); }}>Desfazer</Button>
+        </div>}
+      </div>
+    </Drawer>
   );
 }
 

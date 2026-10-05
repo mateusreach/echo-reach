@@ -80,7 +80,7 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
     if (!f0 && !store.has(slug)) store.set(slug, { orders: [], owners: [], channels: [] });
     const c = demoClient(slug, brandId, name);
     const tasks = ops.tasks.filter((t) => t.brand.slug === slug);
-    const orders = c.orders.map((o) => { const ts = tasks.filter((t) => t.workOrderId === o.id); return { ...o, tasks: ts, progress: progressOf(ts), external: externalStatus(ts) }; });
+    const orders = c.orders.map((o) => { const ts = sortSteps(tasks.filter((t) => t.workOrderId === o.id)); return { ...o, tasks: ts, progress: progressOf(ts), external: externalStatus(ts) }; });
     // Gatilho do piloto: entrega vinda do 360 concluída conclui a origem.
     for (const o of orders) if (o.source && o.tasks.length && o.tasks.every((t) => t.status === DONE)) o.source.status = "Concluída";
     return {
@@ -110,7 +110,7 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
   const brand = { id: b.id, name: b.name, slug: b.slug, logo_url: b.logo_url ?? null };
   const sources = (src.data ?? []) as any[];
   const orders: Order[] = ((wo.data ?? []) as any[]).map((o) => {
-    const ts = tasks.filter((t) => t.workOrderId === o.id);
+    const ts = sortSteps(tasks.filter((t) => t.workOrderId === o.id));
     const s = sources.find((x) => x.work_order_id === o.id);
     return {
       id: o.id, title: o.title, kind: o.kind, kindLabel: workOrderKindLabel(o.kind), frontId: o.front_id, periodStart: o.period_start, periodEnd: o.period_end, due: o.internal_due_date ?? o.requested_due_date ?? o.period_end,
@@ -176,9 +176,41 @@ export async function updateOrder(d: ClientOps, id: string, input: { title: stri
   if (error) throw error;
 }
 
+/**
+ * Ordem do fluxo dentro da entrega: pelo número da etapa (priority), nunca pela data.
+ * Etapas antigas sem número (999) ficam depois, na ordem de prazo em que já apareciam.
+ */
+function demoSafeOrders(d: ClientOps, orderId: string | null): number[] {
+  const steps = orderId ? d.orders.find((o) => o.id === orderId)?.tasks ?? [] : d.loose;
+  return steps.map((t, i) => (t.order == null || t.order >= 999 ? i + 1 : t.order));
+}
+
+export function sortSteps<T extends { order?: number | null; due: string | null; title: string }>(list: T[]): T[] {
+  const n = (t: T) => (t.order == null || t.order >= 999 ? Number.MAX_SAFE_INTEGER : t.order);
+  return [...list].sort((a, b) => n(a) - n(b) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title, "pt-BR"));
+}
+
+/** Grava a ordem escolhida: posição 1..n na sequência recebida. */
+export async function reorderSteps(ids: string[]) {
+  if (isDemoMode()) { const ops = demoOps(); ids.forEach((id, i) => { const t = ops.tasks.find((x) => x.id === id); if (t) t.order = i + 1; }); return; }
+  const results = await Promise.all(ids.map((id, i) => db.from("workspace_tasks").update({ priority: i + 1 }).eq("id", id)));
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
+}
+
+/** Apaga etapas (uma, várias ou todas da entrega). A entrega continua existindo. */
+export async function deleteSteps(ids: string[]) {
+  if (!ids.length) return;
+  if (isDemoMode()) { const ops = demoOps(); ops.tasks = ops.tasks.filter((t) => !ids.includes(t.id)); return; }
+  const { error } = await db.from("workspace_tasks").delete().in("id", ids);
+  if (error) throw error;
+}
+
 export async function addTask(d: ClientOps, orderId: string | null, title: string) {
-  if (isDemoMode()) { demoOps().tasks.push({ id: uid("t"), title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: null, frontName: null, workOrderId: orderId, status: "Parada", owner: null, due: null, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null }); return; }
-  const { error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: orderId, title, status: "Parada" });
+  // Nova etapa entra no fim do fluxo da entrega.
+  const last = Math.max(0, ...demoSafeOrders(d, orderId));
+  if (isDemoMode()) { demoOps().tasks.push({ id: uid("t"), title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: null, frontName: null, workOrderId: orderId, status: "Parada", order: last + 1, owner: null, due: null, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null }); return; }
+  const { error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: orderId, title, status: "Parada", priority: last + 1 });
   if (error) throw error;
 }
 

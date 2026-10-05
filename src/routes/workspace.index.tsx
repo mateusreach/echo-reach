@@ -1,4 +1,5 @@
 import { RequestInbox } from "@/components/echo/request-inbox";
+import { MyPanel } from "@/components/echo/my-panel";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -64,6 +65,7 @@ function Overview() {
 
   return (
     <div className="stack-lg" ref={root}>
+      <MyPanel page="workspace" />
       <RequestInbox />
       <div className="stat-row">
         <StatTile label="Minhas para hoje" value={mine.length} icon="user" tone="var(--env-workspace)" />

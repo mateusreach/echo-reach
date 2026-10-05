@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { MyPanel } from "@/components/echo/my-panel";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { EchoLayout } from "@/components/echo/layout";
@@ -23,6 +24,7 @@ function SpaceIndex() {
   useEffect(() => { if (grid.current && q.data) stagger(grid.current.querySelectorAll(".space-card"), { y: 10, dur: 420 }, 40); }, [!!q.data]);
   return (
     <EchoLayout env="e360" wide demoData eyebrow="Espaço 360" title="Espaços dos clientes">
+      <div style={{ marginBottom: 16 }}><MyPanel page="espaco360" /></div>
       {!ready || q.isLoading ? <div className="space-grid">{[0, 1, 2].map((i) => <Skeleton key={i} h={190} r={24} />)}</div>
         : q.isError ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar os espaços" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>
         : (q.data?.spaces ?? []).length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="orbit" title="Nenhum Espaço 360 disponível" text="O Espaço 360 é ligado por cliente, no hub de Clientes." actions={<Link to="/clientes" className="e-btn secondary">Abrir clientes</Link>} /></div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import {
   ReactFlow,
@@ -117,6 +117,9 @@ function Editor({
   const [saved, setSaved] = useState(() => fingerprint(initial));
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Tela cheia: o MAPA ocupa a tela toda para desenhar os quadros com espaço.
+  const [full, setFull] = useState(false);
+  const [details, setDetails] = useState(true);
   const [error, setError] = useState("");
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [edgeId, setEdgeId] = useState<string | null>(null);
@@ -269,8 +272,22 @@ function Editor({
       (r) => r.kind === selected.data.source?.kind && r.id === selected.data.source?.id,
     );
   const back = onBack;
+  // Tela cheia dentro do Echo (cobre a janela toda). O modo de tela cheia do navegador não é
+  // usado porque esconderia os menus e seleções, que abrem numa camada própria.
+  const enterFull = () => setFull(true);
+  const exitFull = () => setFull(false);
+  useEffect(() => {
+    document.body.classList.toggle("map-full-open", full);
+    const t = window.setTimeout(() => flow.fitView({ padding: 0.15 }), 80);
+    if (!full) return () => window.clearTimeout(t);
+    // Escape sai da tela cheia, a não ser que um menu esteja aberto (aí fecha só o menu).
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".e-pop-float")) exitFull(); };
+    document.addEventListener("keydown", key);
+    return () => { window.clearTimeout(t); document.removeEventListener("keydown", key); document.body.classList.remove("map-full-open"); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full, details]);
   return (
-    <section className={`brand-map-editor${expanded ? " expanded" : ""}`}>
+    <section className={`brand-map-editor${expanded ? " expanded" : ""}${full ? " full" : ""}${full && !details ? " no-details" : ""}`} aria-label={full ? "MAPA em tela cheia" : undefined}>
       <header className="map-editor-heading">
         <div>
           <button type="button" className="e-link" onClick={back}>
@@ -284,7 +301,9 @@ function Editor({
           </span>
         </div>
         <div className="e-row wrap" style={{ gap: 8 }}>
-          <Button variant="ghost" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Recolher área" : "Ampliar área"}</Button>
+          {!full && <Button variant="ghost" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Recolher área" : "Ampliar área"}</Button>}
+          {full && <Button variant="ghost" size="sm" aria-pressed={!details} onClick={() => setDetails(!details)}>{details ? "Ocultar detalhes" : "Mostrar detalhes"}</Button>}
+          <Button variant={full ? "secondary" : "ghost"} size="sm" icon="expand" aria-pressed={full} onClick={() => (full ? exitFull() : enterFull())}>{full ? "Sair da tela cheia" : "Tela cheia"}</Button>
           <Button variant="secondary" size="sm" onClick={exportMap}>
             Exportar cópia
           </Button>

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { MyPanel } from "@/components/echo/my-panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -83,6 +84,7 @@ function SettingsPage() {
         {!(secao === "clientes" && search.cliente) && <p className="e-small" style={{ margin: 0 }}>{current.desc}</p>}
 
         {secao === "agencia" && <>
+          <MyPanel page="configuracoes" />
           <LineTabs<Tab> value={tab} onChange={(t) => go({ secao: "agencia", tab: t })} items={TABS.filter((t) => t.value !== "revisao" || isAdmin)} />
           {!canEdit && <Alert kind="info" title="Somente leitura">Para alterar as configurações, peça a permissão “Configurações · Administrar”.</Alert>}
           {!ready || q.isLoading ? <Skeleton h={420} r={24} /> : q.isError || !q.data ? (

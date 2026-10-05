@@ -19,6 +19,8 @@ const nowISO = () => new Date().toISOString();
 export type OpsTask = {
   id: string;
   title: string;
+  /** Posição da etapa dentro da entrega (1, 2, 3…). Não muda quando a data muda. */
+  order?: number | null;
   brand: { id: string; name: string; slug: string };
   frontId: string | null;
   frontName: string | null;
@@ -112,7 +114,7 @@ export async function listOpsTasks(): Promise<OpsTask[]> {
     if ((page.data?.length ?? 0) < 500) break;
   }
   return ((data ?? []) as any[]).map((t) => ({
-    id: t.id, title: t.title, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id,
+    id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
     time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id,

@@ -1,4 +1,5 @@
 import { useLikeSuspended } from "@/lib/modules";
+import { MyPanel } from "@/components/echo/my-panel";
 import { HomeOperation } from "@/components/echo/home-operation";
 import { TaskDrawer } from "@/components/echo/task-drawer";
 import { FrontDrawer } from "@/components/echo/front-drawer";
@@ -129,6 +130,8 @@ function HomeContent({ data }: { data: HomeData }) {
           <EchoLogo ref={logo} />
         </span>
       </section>
+
+      <MyPanel page="inicio" />
 
       {!isClient && <HomeOperation />}
 

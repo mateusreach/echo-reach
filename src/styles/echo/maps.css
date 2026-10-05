@@ -334,3 +334,26 @@
 .brand-map-editor.expanded .map-workbench{grid-template-columns:minmax(0,1fr)}
 .brand-map-editor.expanded .map-inspector{max-height:none}
 .brand-map-editor.expanded .map-inspector fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+
+/* MAPA em tela cheia: ocupa a tela toda, quadro cresce, detalhes podem ser ocultados. */
+.brand-map-editor.full { position: fixed; inset: 0; z-index: 320; display: flex; flex-direction: column; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--solid); overflow: hidden; }
+.brand-map-editor.full .map-editor-heading { flex: none; }
+.brand-map-editor.full .map-workbench { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 300px; align-items: stretch; }
+.brand-map-editor.full.no-details .map-workbench { grid-template-columns: minmax(0, 1fr); }
+.brand-map-editor.full.no-details .map-inspector { display: none; }
+.brand-map-editor.full .map-stage { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.brand-map-editor.full .map-canvas { flex: 1; height: auto; min-height: 0; }
+.brand-map-editor.full .map-inspector { max-height: none; height: 100%; overflow: auto; }
+
+body.map-full-open { overflow: hidden; }
+body.map-full-open .echo-dock, body.map-full-open .echo-quick-idea { display: none !important; }
+@media (max-width: 900px) {
+  .brand-map-editor.full .map-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .brand-map-editor.full .map-inspector { height: auto; max-height: 38vh; }
+}
+.brand-map-editor.full .map-editor-heading { align-items: center; gap: 8px; }
+.brand-map-editor.full .map-editor-heading h2 { font-size: 17px; margin: 0; }
+.brand-map-editor.full .map-editor-heading > div:first-child { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.brand-map-editor.full .map-toolbar { flex-wrap: nowrap; overflow-x: auto; padding: 8px 10px; align-items: center; }
+.brand-map-editor.full .map-toolbar .e-field > label, .brand-map-editor.full .map-toolbar .e-field-label { display: none; }
+.brand-map-editor.full .map-canvas-help { display: none; }

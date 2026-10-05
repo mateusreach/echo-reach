@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MyPanel } from "@/components/echo/my-panel";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { EchoLayout } from "@/components/echo/layout";
@@ -27,6 +28,7 @@ function BrandGallery() {
     <EchoLayout env="brand" eyebrow="Brand" title="Marcas" wide
       titleAside={ready && isTeam ? <Link to="/agencia/configuracoes" search={{ secao: "clientes" } as never} className="e-btn ghost sm">Gerenciar clientes</Link> : undefined}>
       <div className="stack-lg">
+        <MyPanel page="brand" />
         {ready && (list.data?.length ?? 0) > 6 && <Field icon="search" placeholder="Buscar marca" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar marca" />}
         {!ready || list.isLoading ? (
           <div className="brand-gallery">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={220} r={24} />)}</div>
