@@ -80,14 +80,11 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       </ol>
       <Field label="Nome da etapa" value={d.title} onChange={(e) => setD((d) => d && ({ ...d, title: e.target.value }))} />
       <Field label="Setor" value={d.sector} onChange={(e) => setD((d) => d && ({ ...d, sector: e.target.value }))} />
-      <div className="grid-2" style={{ gap: 12 }}>
-        <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD((d) => d && ({ ...d, owner: v }))} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
-        <div className="e-row" style={{ gap: 8, alignItems: "flex-start" }}>
-          <div className="e-grow"><Field label="Prazo" type="date" value={d.due} onChange={(e) => setD((d) => d && ({ ...d, due: e.target.value }))} /></div>
-          <div style={{ width: 120 }}><Field label="Hora" type="time" optional value={d.time} onChange={(e) => setD((d) => d && ({ ...d, time: e.target.value }))} /></div>
-        </div>
+      <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD((d) => d && ({ ...d, owner: v }))} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
+      <div className="grid-2" style={{ gap: 12, alignItems: "start" }}>
+        <Field label="Prazo" type="date" value={d.due} onChange={(e) => setD((d) => d && ({ ...d, due: e.target.value }))} />
+        <Field label="Hora" type="time" optional value={d.time} onChange={(e) => setD((d) => d && ({ ...d, time: e.target.value }))} />
       </div>
-      {t.sector && <span className="e-caption"><Icon name="grid" size="sm" /> Setor: {t.sector}</span>}
       <Switch label={likeOff ? "Preparar material para aprovação no Like (em ajustes)" : "Preparar material para aprovação no Like"} disabled={likeOff && !d.likeMaterial} checked={!!d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v ? "post" : "", requiresReview: v ? true : d.requiresReview }))} />
       {!!d.likeMaterial && <Select label="Tipo de material" value={d.likeMaterial} onChange={(v) => setD((d) => d && ({ ...d, likeMaterial: v }))} options={MATERIAL_TYPES.map((m) => ({ value: m.value, label: m.label }))} />}
       <TextArea label="Observações" optional rows={3} value={d.note} onChange={(e) => setD((d) => d && ({ ...d, note: e.target.value }))} />

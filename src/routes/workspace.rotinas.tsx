@@ -15,8 +15,15 @@ export const Route = createFileRoute("/workspace/rotinas")({
 });
 
 type Group = "status" | "pessoa" | "setor" | "cliente";
-type Period = "semana" | "quinzena" | "mes";
-const DAYS: Record<Period, number> = { semana: 7, quinzena: 14, mes: 31 };
+type Period = "semana" | "quinzena" | "mes" | "tudo";
+/** Fim do período: semana corrente (até domingo), próximos 14 dias ou mês corrente. */
+function periodEnd(p: Period) {
+  const t = today();
+  if (p === "semana") return toISO(addDays(t, (7 - t.getDay()) % 7));
+  if (p === "quinzena") return toISO(addDays(t, 14));
+  if (p === "mes") return toISO(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+  return null;
+}
 const ddmm = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "sem prazo");
 
 function Routines() {
@@ -31,9 +38,9 @@ function Routines() {
   if (!ready || q.isLoading) return <div className="routine-cols">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={320} r={22} />)}</div>;
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as rotinas" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
 
-  const limit = toISO(addDays(today(), DAYS[period]));
-  // Trabalho aberto no período: atrasadas + prazo até o fim do período + sem prazo. Cada tarefa aparece uma vez.
-  const open_ = (q.data ?? []).filter((t) => t.status !== DONE && (!t.due || t.due <= limit));
+  const limit = periodEnd(period);
+  // Período: atrasadas + prazo até o fim do período. "Tudo" inclui também as sem prazo.
+  const open_ = (q.data ?? []).filter((t) => t.status !== DONE && (limit === null || (!!t.due && t.due <= limit)));
   const keyOf = (t: OpsTask) => group === "status" ? t.status : group === "pessoa" ? t.owner ?? "Sem responsável" : group === "setor" ? t.sector ?? "Sem setor" : t.brand.name;
   const groups = new Map<string, OpsTask[]>();
   if (group === "status") WORK_STATUSES.filter((s) => s !== DONE).forEach((s) => groups.set(s, []));
@@ -45,9 +52,9 @@ function Routines() {
       <div className="e-row between wrap" style={{ gap: 10 }}>
         <div className="e-row wrap" style={{ gap: 10 }}>
           <Segmented label="Agrupar por" value={group} onChange={setGroup} items={[{ value: "status", label: "Etapa" }, { value: "pessoa", label: "Pessoa" }, { value: "setor", label: "Setor" }, { value: "cliente", label: "Cliente" }]} />
-          <Segmented label="Período" value={period} onChange={setPeriod} items={[{ value: "semana", label: "Semana" }, { value: "quinzena", label: "Quinzena" }, { value: "mes", label: "Mês" }]} />
+          <Segmented label="Período" value={period} onChange={setPeriod} items={[{ value: "semana", label: "Semana" }, { value: "quinzena", label: "Quinzena" }, { value: "mes", label: "Mês" }, { value: "tudo", label: "Tudo" }]} />
         </div>
-        <span className="e-caption tnum">{open_.length} tarefas abertas até {ddmm(limit)} · cada uma aparece uma vez</span>
+        <span className="e-caption tnum">{open_.length} tarefas abertas{limit ? ` até ${ddmm(limit)} (inclui atrasadas)` : " · incluindo sem prazo"}</span>
       </div>
       {open_.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada aberto neste período" /></div> : (
         <div className="routine-cols">

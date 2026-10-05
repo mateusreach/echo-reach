@@ -143,7 +143,8 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
         const late = o.tasks.filter(isLateTask).length;
         return (
           <article key={o.id} className={`delivery e-glass${expanded ? " open" : ""}`}>
-            <button type="button" className="delivery-head" aria-expanded={expanded} onClick={() => toggle(o.id)}>
+            <div className="e-row" style={{ gap: 4, alignItems: "center", paddingRight: 10 }}>
+            <button type="button" className="delivery-head" aria-expanded={expanded} style={{ flex: 1, minWidth: 0 }} onClick={() => toggle(o.id)}>
               <span className="delivery-ring" style={{ ["--v" as string]: `${o.progress.percent * 3.6}deg` }}><i className="tnum">{o.progress.percent}%</i></span>
               <span className="e-grow" style={{ minWidth: 0 }}>
                 <span className="e-row wrap" style={{ gap: 6 }}><b className="e-ellipsis">{o.title}</b><Badge tone="glass">{o.kindLabel}</Badge></span>
@@ -152,6 +153,8 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
               <Badge tone={EXT_TONE[o.external] ?? "todo"} dot>{o.external}</Badge>
               <Icon name={expanded ? "chevUp" : "chevDown"} size="sm" />
             </button>
+              <Button size="sm" variant="ghost" icon="edit" aria-label="Editar entrega e datas" title="Editar entrega e datas" onClick={() => setEditing(o)}>Editar</Button>
+            </div>
             {o.source && (
               <div className="delivery-source">
                 <Icon name="link" size="sm" /> Origem: {o.source.module === "espaco360" ? "Espaço 360" : o.source.module === "biblioteca" ? "Brand · Biblioteca" : o.source.module} · {o.source.type === "solicitacao" ? "solicitação" : o.source.type}

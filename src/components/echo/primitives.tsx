@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
+import { useAvatarPhoto } from "./avatar-photos";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "tonal" | "danger" | "danger-soft";
@@ -47,9 +48,11 @@ export function Badge({ children, tone, dot, icon, className = "" }: { children:
 
 export function Avatar({ name, gradient, size, status, src }: { name: string; src?: string | null; gradient?: string; size?: "xs" | "sm" | "lg" | "xl"; status?: "on" | "busy" | "away" | "off" }) {
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const found = useAvatarPhoto(name, !!src || !name || name.startsWith("Sem "));
+  const photo = src || found;
   return (
     <span className={`e-av ${size ?? ""}`} style={gradient ? ({ "--av": gradient } as React.CSSProperties) : undefined} role="img" aria-label={name} title={name}>
-      {src ? <img src={src} alt="" /> : initials}
+      {photo ? <img src={photo} alt="" /> : initials}
       {status && <i className={`dot ${status}`} />}
     </span>
   );
