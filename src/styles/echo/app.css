@@ -1336,3 +1336,8 @@ button.now-row { width: 100%; border: 0; background: transparent; font: inherit;
 .client-hub-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--place-color); color: white; }
 @media (prefers-reduced-motion: reduce) { .client-hub-place { transition: none; } .client-hub-place:hover { transform: none; } }
 .e-menu-empty { padding: 10px 12px; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
+
+.img-pick-prev.round { border-radius: 50%; aspect-ratio: 1 / 1; }
+.img-pick-prev.round img { object-fit: cover; border-radius: 50%; }
+.team-scope { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.team-person-tasks { display: grid; gap: 6px; padding: 6px 0 4px 12px; border-left: 2px solid var(--line); margin: 4px 0 8px 6px; }
