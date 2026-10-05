@@ -15,7 +15,7 @@ import { createOpsTask, isLateTask, type OpsTask } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
 import { setClientContext } from "@/lib/ecosystem";
 import { useLikeSuspended } from "@/lib/modules";
-import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, loadClientOps, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
+import { addTask, applyExecTemplate, createDeliveryForFront, createOrder, loadClientOps, updateOrder, previewTemplate, saveChannel, saveFront, saveOwners, type ClientOps, type FrontInput, type Order, type Owner } from "@/lib/client-ops-data";
 
 type Tab = "entregas" | "frentes" | "responsaveis" | "avulsas";
 export const Route = createFileRoute("/workspace/cliente/$brandSlug")({
@@ -124,6 +124,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
   const [open, setOpen] = useState<string[]>([]);
   const [applying, setApplying] = useState<Order | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Order | null>(null);
   const likeOff = useLikeSuspended();
   const list = d.orders.filter((o) => filter === "todas" || (filter === "concluidas" ? o.external === "Concluído" && o.tasks.length > 0 : !(o.external === "Concluído" && o.tasks.length > 0)));
   const toggle = (id: string) => setOpen((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
@@ -166,6 +167,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
                   </ol>
                 )}
                 <div className="e-row wrap" style={{ gap: 6 }}>
+                  <Button size="sm" variant="secondary" icon="edit" onClick={() => setEditing(o)}>Editar entrega</Button>
                   <Button size="sm" variant="secondary" icon="layers" onClick={() => setApplying(o)}>Aplicar modelo</Button>
                   {!likeOff && o.tasks.some((t) => t.likeMaterial && t.status !== "Concluído") && <Link to={`/like/${d.brand.slug}/enviar?entrega=${o.id}` as never} className="e-btn secondary sm"><Icon name="heart" size="sm" /> Enviar entrega ao Like</Link>}
                   <AddTaskInline onAdd={async (title) => { await addTask(d, o.id, title); onChanged(); }} />
@@ -176,6 +178,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
         );
       })}
       <ApplyModal d={d} order={applying} onClose={() => setApplying(null)} onDone={onChanged} />
+      <EditOrderModal d={d} order={editing} onClose={() => setEditing(null)} onDone={onChanged} />
       <NewOrderModal open={creating} d={d} onClose={() => setCreating(false)} onDone={onChanged} />
     </div>
   );
@@ -236,6 +239,35 @@ function ApplyModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order 
 
 function NewOrderModal({ open, d, onClose, onDone }: { open: boolean; d: ClientOps; onClose: () => void; onDone: () => void }) {
   return <WorkComposer open={open} brandSlug={d.brand.slug} onClose={() => { onDone(); onClose(); }} />;
+}
+
+function EditOrderModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order | null; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ title: "", due: "", kind: "manual", start: "", end: "" });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (order) setF({ title: order.title, due: order.due ?? "", kind: order.kind, start: order.periodStart ?? "", end: order.periodEnd ?? "" }); }, [order?.id]);
+  const save = async () => {
+    if (!order || !f.title.trim()) return;
+    setBusy(true);
+    try {
+      await updateOrder(d, order.id, { title: f.title.trim(), due: f.due || null, kind: f.kind, periodStart: f.start || null, periodEnd: f.end || null });
+      toast.success("Entrega atualizada", { description: "As etapas não foram alteradas." });
+      onDone(); onClose();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={!!order} onClose={() => !busy && onClose()} icon="edit" title="Editar entrega" sub={order?.title}
+      footer={<><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button icon="check" loading={busy} disabled={!f.title.trim()} onClick={save}>Salvar</Button></>}>
+      <div className="e-stack" style={{ gap: 10 }}>
+        <Field label="Título" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} autoFocus />
+        <Select label="Tipo" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={Object.entries(WORK_ORDER_KINDS).map(([value, label]) => ({ value, label }))} />
+        <Field label="Prazo final" type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
+        <div className="e-row" style={{ gap: 10 }}>
+          <div className="e-grow"><Field label="Início do período" type="date" optional value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></div>
+          <div className="e-grow"><Field label="Fim do período" type="date" optional value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></div>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 // ----- Frentes --------------------------------------------------------------------------

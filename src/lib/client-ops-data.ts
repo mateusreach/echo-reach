@@ -166,6 +166,16 @@ export async function createOrder(d: ClientOps, input: { title: string; due: str
   return { ...base, tasks: [], progress: { done: 0, total: 0, percent: 0 }, external: "Recebido" };
 }
 
+export async function updateOrder(d: ClientOps, id: string, input: { title: string; due: string | null; kind: string; periodStart: string | null; periodEnd: string | null }) {
+  if (isDemoMode()) {
+    const o = demoClient(d.brand.slug, d.brand.id, d.brand.name).orders.find((x) => x.id === id);
+    if (o) Object.assign(o, { title: input.title, due: input.due, kind: input.kind, kindLabel: workOrderKindLabel(input.kind), periodStart: input.periodStart, periodEnd: input.periodEnd });
+    return;
+  }
+  const { error } = await db.from("workspace_work_orders").update({ title: input.title, internal_due_date: input.due, kind: input.kind, period_start: input.periodStart, period_end: input.periodEnd }).eq("id", id);
+  if (error) throw error;
+}
+
 export async function addTask(d: ClientOps, orderId: string | null, title: string) {
   if (isDemoMode()) { demoOps().tasks.push({ id: uid("t"), title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: null, frontName: null, workOrderId: orderId, status: "Parada", owner: null, due: null, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null }); return; }
   const { error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: orderId, title, status: "Parada" });
