@@ -60,7 +60,7 @@ function demo(slug: string): LibraryData | null {
   const b = `b-${slug}`;
   const t = now();
   const pil = (id: string, name: string, description: string, order: number): Pilar => ({ id, brand_id: b, name, description, order_index: order, created_at: t, updated_at: t });
-  const cat = (id: string, pilar_id: string, name: string, order: number, description: string | null = null): Categoria => ({ id, brand_id: b, pilar_id, name, description, order_index: order, created_at: t, updated_at: t });
+  const cat = (id: string, pilar_id: string, name: string, order: number, description: string | null = null): Categoria => ({ id, brand_id: b, pilar_id, name, description, order_index: order, color: null, created_at: t, updated_at: t });
   const pilares = [pil("p1", "Bastidores", "O processo artesanal por trás de cada fragrância.", 0), pil("p2", "Produto", "Notas, famílias olfativas e coleções.", 1), pil("p3", "Educação", "Como escolher, usar e conservar perfumes.", 2), pil("p4", "Comunidade", "Clientes, depoimentos e encontros.", 3)];
   const categorias = [cat("c1", "p1", "Ateliê", 0, "Rotina de criação"), cat("c2", "p1", "Matéria-prima", 1), cat("c3", "p2", "Lançamentos", 0), cat("c4", "p2", "Notas olfativas", 1), cat("c5", "p3", "Guia de uso", 0), cat("c6", "p3", "Mitos e verdades", 1), cat("c7", "p4", "Depoimentos", 0)];
   let n = 0;
@@ -215,7 +215,7 @@ export async function saveCategoria(slug: string, brandId: string, id: string | 
   if (isDemoMode()) {
     const d = demo(slug)!;
     if (id) d.categorias = d.categorias.map((c) => (c.id === id ? { ...c, ...input } : c));
-    else d.categorias.push({ id: uid("c"), brand_id: brandId, order_index: order, created_at: now(), updated_at: now(), ...input });
+    else d.categorias.push({ id: uid("c"), brand_id: brandId, order_index: order, created_at: now(), updated_at: now(), ...input, color: input.color ?? null });
     return;
   }
   if (id) await updateCategoria(id, input);
