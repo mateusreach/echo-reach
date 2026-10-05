@@ -8,6 +8,8 @@ import { listOpsTasks, listWeeklyGoals, listCalendarLayers, weeklyProgress, week
 import { today, toISO } from "@/lib/workspace-data";
 import { useAccess } from "./session";
 import { GoalCard } from "./goal-card";
+import { Segmented } from "./controls";
+import type { OpsTask } from "@/lib/ops-data";
 
 export function HomeOperation() {
   const { session } = useAccess();
@@ -26,7 +28,6 @@ export function HomeOperation() {
   const events = (calendar.data ?? []).filter((e) => e.date === selected);
   const offset = (month.getDay() + 6) % 7;
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const owners = [...new Set(open.map((t) => t.owner || "Sem responsável"))].map((name) => ({ name, tasks: open.filter((t) => (t.owner || "Sem responsável") === name) })).sort((a, b) => b.tasks.length - a.tasks.length);
   const link = (to: string, text: string) => <Link to={to as never} className="e-link">{text} <Icon name="arrowRight" size="sm" /></Link>;
   return <div className="home-operation">
     <Panel title="Agenda rápida" icon="calendar" action={link("/workspace/agenda", "Abrir agenda")}>
@@ -41,8 +42,36 @@ export function HomeOperation() {
     <Panel title="Metas da semana" icon="flag" action={link("/workspace/metas", "Gerenciar")}>
       {activeGoals.length ? activeGoals.slice(0, 4).map((g) => <GoalCard key={g.id} goal={g} week={week} tasks={all} />) : <EmptyState compact title="Defina as metas desta semana" icon="flag" actions={link("/workspace/metas", "Criar meta")} />}
     </Panel>
-    {session?.isAdmin && <Panel title="Onde a equipe está trabalhando" icon="users" action={link("/agencia/equipe", "Ver equipe")}>
-      {owners.slice(0, 6).map((o) => <Link key={o.name} to="/workspace/demandas" className="compact-work"><div className="e-row between"><b>{o.name}</b><Badge tone="glass">{o.tasks.length} tarefas</Badge></div><small>{[...new Set(o.tasks.map((t) => t.brand.name))].slice(0, 3).join(" · ")}{o.tasks.some((t) => t.due && t.due < toISO(today())) ? " · prazo vencido" : ""}</small></Link>)}{!owners.length && <EmptyState compact title="Nenhuma tarefa aberta" icon="checkCircle" />}
-    </Panel>}
+    {session?.isAdmin && <TeamNow open={open} />}
   </div>;
+}
+
+/** Onde a equipe está trabalhando: por padrão só as demandas do dia; escolha outra data ou veja tudo. */
+function TeamNow({ open }: { open: OpsTask[] }) {
+  const todayISO = toISO(today());
+  const [scope, setScope] = useState<"dia" | "tudo">("dia");
+  const [date, setDate] = useState(todayISO);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const list = scope === "tudo" ? open : open.filter((t) => t.due === date || (date === todayISO && !!t.due && t.due < todayISO));
+  const owners = [...new Set(list.map((t) => t.owner || "Sem responsável"))].map((name) => ({ name, tasks: list.filter((t) => (t.owner || "Sem responsável") === name) })).sort((a, b) => b.tasks.length - a.tasks.length);
+  const ddmm = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "sem prazo");
+  return <Panel title="Onde a equipe está trabalhando" icon="users" action={<Link to="/workspace/rotinas" className="e-link">Ver mais <Icon name="arrowRight" size="sm" /></Link>}>
+    <div className="team-scope">
+      <Segmented label="Mostrar" value={scope} onChange={setScope} items={[{ value: "dia", label: "Do dia" }, { value: "tudo", label: "Tudo" }]} />
+      {scope === "dia" && <input type="date" className="e-input" aria-label="Escolher data" value={date} onChange={(e) => setDate(e.target.value || todayISO)} style={{ width: "auto", padding: "6px 10px", borderRadius: 999 }} />}
+    </div>
+    {owners.slice(0, scope === "tudo" ? 20 : 8).map((o) => {
+      const isOpen = expanded === o.name;
+      return <div key={o.name}>
+        <button type="button" className="compact-work" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : o.name)} style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer" }}>
+          <div className="e-row between"><b>{o.name}</b><span className="e-row" style={{ gap: 6 }}><Badge tone="glass">{o.tasks.length} {o.tasks.length === 1 ? "tarefa" : "tarefas"}</Badge><Icon name={isOpen ? "chevUp" : "chevDown"} size="sm" /></span></div>
+          <small>{[...new Set(o.tasks.map((t) => t.brand.name))].slice(0, 3).join(" · ")}{o.tasks.some((t) => t.due && t.due < todayISO) ? " · prazo vencido" : ""}</small>
+        </button>
+        {isOpen && <div className="team-person-tasks">
+          {o.tasks.slice().sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9")).map((t) => <Link key={t.id} to={`/workspace/cliente/${t.brand.slug}` as never} className="compact-work"><b>{t.title}</b><small>{t.brand.name} · {t.status} · <span className={t.due && t.due < todayISO ? "late" : ""}>{ddmm(t.due)}</span></small></Link>)}
+        </div>}
+      </div>;
+    })}
+    {!owners.length && <EmptyState compact title={scope === "dia" ? "Nenhuma demanda neste dia" : "Nenhuma tarefa aberta"} icon="checkCircle" />}
+  </Panel>;
 }
