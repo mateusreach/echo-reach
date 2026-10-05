@@ -4626,6 +4626,7 @@ export type Database = {
           workspace_task_id: string
         }[]
       }
+      echo_accept_agency_invite: { Args: { p_invite: string }; Returns: Json }
       echo_assign_request: {
         Args: {
           p_due_date?: string
@@ -4634,6 +4635,18 @@ export type Database = {
           p_request_id: string
         }
         Returns: string
+      }
+      echo_my_invites: {
+        Args: never
+        Returns: {
+          expired: boolean
+          expires_at: string
+          id: string
+          job_title: string
+          name: string
+          organization_name: string
+          role: string
+        }[]
       }
       echo_needs_first_admin: { Args: never; Returns: boolean }
       echo_remind_task: { Args: { p_task: string }; Returns: number }

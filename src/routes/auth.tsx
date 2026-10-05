@@ -95,7 +95,12 @@ function AuthPage() {
     // O Supabase envia `type=recovery` no hash e emite PASSWORD_RECOVERY ao
     // abrir o link do e-mail. Essa sessão é temporária: leva à criação de senha.
     const context = linkContext();
-    if (context) {
+    const linkError = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("error_description");
+    if (linkError) {
+      // Link expirado/já usado: mostra o login com orientação, sem tela de senha que falharia.
+      setError("Este link já foi usado ou expirou. Se você já criou sua senha, entre com seu e-mail e senha. Se não, peça um novo convite.");
+      window.history.replaceState({}, "", "/auth");
+    } else if (context) {
       setPasswordFlow(context);
       setMode("reset");
     }
@@ -151,8 +156,17 @@ function AuthPage() {
       } else if (mode === "reset") {
         if (password.length < 8) throw new Error("A senha precisa ter pelo menos 8 caracteres.");
         if (password !== passwordConfirmation) throw new Error("As senhas não coincidem.");
+        const { data: current } = await supabase.auth.getSession();
+        if (!current.session) {
+          // Link já usado/expirado: a senha pode já ter sido criada. Segue para o login normal.
+          setPasswordFlow(null);
+          setMode("login");
+          window.history.replaceState({}, "", "/auth");
+          throw new Error("Este link já foi usado ou expirou. Se você já criou sua senha, entre com seu e-mail e senha abaixo. Se não, peça um novo convite.");
+        }
         const { error: updateError } = await supabase.auth.updateUser({ password });
-        if (updateError) throw updateError;
+        // Mesma senha já definida antes (link aberto duas vezes): não é erro, só segue.
+        if (updateError && !/different from the old password|same_password/i.test(updateError.message + ((updateError as any).code ?? ""))) throw updateError;
         const cameFromInvite = passwordFlow === "invite";
         setSuccess(cameFromInvite ? "Senha criada. Bem-vindo ao Echo." : "Senha atualizada.");
         setPassword("");
@@ -161,12 +175,15 @@ function AuthPage() {
         setMode("login");
         // Limpa o token do link para que ele não volte a valer como acesso.
         window.history.replaceState({}, "", "/auth");
-        await supabase.auth.refreshSession();
+        await supabase.auth.refreshSession().catch(() => undefined);
         // Quem chegou por convite segue para aceitar o convite (aceite explícito, validado no servidor).
         navigate({ to: (cameFromInvite ? "/convite" : redirectTarget()) as never });
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;
+        // Convite de equipe ainda aberto para este e-mail: leva direto ao aceite.
+        const { data: open } = await (supabase as any).rpc("echo_my_invites");
+        if (Array.isArray(open) && open.some((i: { expired: boolean }) => !i.expired)) { navigate({ to: "/convite" as never }); return; }
         navigate({ to: redirectTarget() as never });
       }
     } catch (err) {
