@@ -110,7 +110,7 @@ export async function listPortfolio(): Promise<ClientCard[]> {
   if (isDemoMode()) return demo();
   const todayISO = toISO(today());
   const [brands, fronts, tasks] = await Promise.all([
-    listBrands(),
+    listBrands(true),
     supabase.from("workspace_fronts").select("id, brand_id, name, recurrence, approved_until, lead_days"),
     supabase.from("workspace_tasks").select("brand_id, title, status, due_date, owner_name, updated_at").neq("status", "Concluído"),
   ]);
@@ -216,6 +216,12 @@ export async function setClientPlanKind(id: string, kind: "plano" | "consulta") 
     return;
   }
   await updateBrand(id, { plan_kind: kind } as never);
+}
+
+export async function setClientArchived(id: string, archived: boolean) {
+  const status = archived ? "arquivado" : "ativo";
+  if (isDemoMode()) { demoClients = demo().map((c) => (c.id === id ? { ...c, status } : c)); return; }
+  await updateBrand(id, { status } as never);
 }
 
 export async function saveModules(id: string, modules: BrandModules) {

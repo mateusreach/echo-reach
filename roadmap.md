@@ -85,3 +85,4 @@ Aguardando retorno externo, Ajuste, Avaliação externa, Concluído.
 - [x] Botão 🚀 reutilizável (`send-to-execution.tsx`) em Solicitações, Tarefas e Tarefas de reunião do 360
 - [ ] Calendário mensal em grade; Minha agenda com contexto de entrega
 - [ ] Testes com perfil Cliente real (RLS de entregas) e fluxo completo 360 → conclusão
+- [x] Arquivar cliente (cancelamento): some de todos os ambientes, reativável

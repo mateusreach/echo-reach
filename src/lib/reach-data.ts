@@ -64,8 +64,10 @@ export async function getProfile(userId: string): Promise<Profile | null> {
   return data;
 }
 
-export async function listBrands(): Promise<Brand[]> {
-  const { data, error } = await supabase.from("brands").select("*").order("name");
+export async function listBrands(includeArchived = false): Promise<Brand[]> {
+  let q = supabase.from("brands").select("*").order("name");
+  if (!includeArchived) q = q.or("status.is.null,status.neq.arquivado");
+  const { data, error } = await q;
   if (error) throw error;
   return data ?? [];
 }
@@ -83,7 +85,7 @@ export async function myBrands(): Promise<Brand[]> {
   if (!uid) return [];
   const { data, error } = await supabase.from("brand_members").select("brands(*)").eq("user_id", uid);
   if (error) throw error;
-  return ((data ?? []) as any[]).map((r) => r.brands).filter(Boolean) as Brand[];
+  return ((data ?? []) as any[]).map((r) => r.brands).filter((b: Brand | null) => b && b.status !== "arquivado") as Brand[];
 }
 
 /** Vínculo (se houver) do usuário autenticado com um cliente específico —
@@ -822,6 +824,7 @@ export const CLIENT_STATUSES = [
   { key: "onboarding", label: "Onboarding" },
   { key: "pausado", label: "Pausado" },
   { key: "encerrado", label: "Encerrado" },
+  { key: "arquivado", label: "Arquivado" },
 ] as const;
 
 export const CONTRACT_TYPES = [

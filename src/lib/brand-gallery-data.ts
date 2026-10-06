@@ -20,7 +20,7 @@ export async function listBrandGallery(): Promise<GalleryBrand[]> {
   let rows: any[];
   if (access.isAgency) {
     // Equipe: todas as marcas ativas da organização (a RLS limita à organização).
-    const { data, error } = await supabase.from("brands").select("id, name, slug, logo_url, cover_url, description, segment, status, modules").neq("status", "encerrado").eq("is_example", false);
+    const { data, error } = await supabase.from("brands").select("id, name, slug, logo_url, cover_url, description, segment, status, modules").not("status", "in", "(encerrado,arquivado)").eq("is_example", false);
     if (error) throw error;
     rows = data ?? [];
   } else {
