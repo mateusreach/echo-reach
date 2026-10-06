@@ -9,6 +9,8 @@ import { listWorkOrders, externalStatus, workOrderProgress, workOrderKindLabel }
 import { DONE, listOpsTasks } from "@/lib/ops-data";
 import { Badge, Button, ClientLogo, EmptyState, Skeleton } from "./primitives";
 import { Chip, Field, Select } from "./controls";
+import { Icon } from "./icon";
+import { DeliveryEditorLoader } from "./delivery-editor";
 
 type Demand = { id: string; title: string; brand: { id: string; name: string; slug: string }; due: string | null; kind: string; status: string; total: number; done: number };
 async function loadDemands(): Promise<Demand[]> {
@@ -35,16 +37,23 @@ export function DemandList() {
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState("");
   const [completed, setCompleted] = useState(false);
+  const [editing, setEditing] = useState<{ slug: string; id: string } | null>(null);
   const all = q.data ?? [];
   const brands = [...new Map(all.map((o) => [o.brand.id, o.brand])).values()];
   const shown = all.filter((o) => (completed || o.status !== DONE) && (!brand || o.brand.id === brand) && `${o.title} ${o.brand.name}`.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
   if (q.isPending) return <Skeleton h={240} r={22} />;
   if (q.isError) return <EmptyState kind="error" title="Não foi possível carregar as demandas" actions={<Button onClick={() => q.refetch()}>Tentar novamente</Button>} />;
   return <div className="stack-lg">
-    <p className="e-small">Demandas são entregas. Abra a operação do cliente para organizar e editar suas etapas, responsáveis e prazos.</p>
+    <p className="e-small">Demandas são entregas. Clique em uma para ajustar as etapas: nome, responsável, prazo, ordem, acrescentar ou apagar.</p>
     <div className="filter-bar e-glass"><Field label="Buscar demanda" icon="search" value={search} onChange={(e) => setSearch(e.target.value)} /><Select label="Cliente" value={brand} onChange={setBrand} options={[{ value: "", label: "Todos os clientes" }, ...brands.map((b) => ({ value: b.id, label: b.name }))]} /><Chip pressed={completed} onClick={() => setCompleted(!completed)}>Mostrar concluídas</Chip><span className="e-caption">{shown.length} demandas</span></div>
     <div className="e-glass" style={{ borderRadius: "var(--r-2xl)", overflow: "hidden" }}>
-      {shown.length ? shown.map((o) => <Link key={o.id} to={`/workspace/cliente/${o.brand.slug}` as never} className="now-row"><ClientLogo name={o.brand.name} size="sm" /><span className="now-main"><b>{o.title}</b><span>{o.brand.name} · {o.kind} · {o.total ? `${o.done}/${o.total} etapas concluídas` : "Aguardando definição de etapas"}</span></span><span className="e-caption">{o.due ? o.due.split("-").reverse().join("/") : "Sem prazo"}</span><Badge tone={o.status === DONE ? "done" : "todo"}>{o.status}</Badge></Link>) : <EmptyState title="Nenhuma demanda encontrada" text="Crie uma entrega pelo botão acima ou ajuste os filtros." />}
+      {shown.length ? shown.map((o) => <div key={o.id} className="now-row demand-row">
+        <button type="button" className="demand-open" onClick={() => setEditing({ slug: o.brand.slug, id: o.id })} aria-label={`Editar a entrega ${o.title}`}>
+          <ClientLogo name={o.brand.name} size="sm" /><span className="now-main"><b>{o.title}</b><span>{o.brand.name} · {o.kind} · {o.total ? `${o.done}/${o.total} etapas concluídas` : "Aguardando definição de etapas"}</span></span><span className="e-caption">{o.due ? o.due.split("-").reverse().join("/") : "Sem prazo"}</span><Badge tone={o.status === DONE ? "done" : "todo"}>{o.status}</Badge><Icon name="edit" size="sm" />
+        </button>
+        <Link to={`/workspace/cliente/${o.brand.slug}` as never} className="e-btn ghost sm icon" aria-label={`Abrir a operação de ${o.brand.name}`} title="Abrir a operação do cliente"><Icon name="arrowUpRight" size="sm" /></Link>
+      </div>) : <EmptyState title="Nenhuma demanda encontrada" text="Crie uma entrega pelo botão acima ou ajuste os filtros." />}
     </div>
+    <DeliveryEditorLoader brandSlug={editing?.slug ?? null} orderId={editing?.id ?? null} onClose={() => setEditing(null)} />
   </div>;
 }

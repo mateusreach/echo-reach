@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { brandModules, createChannel, getBrandBySlug, updateChannel, type BrandModules } from "@/lib/reach-data";
 import { addDays, createFront, frontPeriod, frontRisk, localDate, saveClientTaskOwner, toISO, today, updateFront, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
 import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, isExternalReview, workOrderKindLabel } from "@/lib/work-orders";
-import { demoOps, DONE, listOpsTasks, type OpsTask } from "@/lib/ops-data";
+import { demoOps, DONE, listOpsTasks, patchTask, type OpsTask } from "@/lib/ops-data";
 import { listExecTemplates, type ExecItem, type ExecTemplate } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
 
@@ -212,6 +212,21 @@ export async function addTask(d: ClientOps, orderId: string | null, title: strin
   if (isDemoMode()) { demoOps().tasks.push({ id: uid("t"), title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: null, frontName: null, workOrderId: orderId, status: "Parada", order: last + 1, owner: null, due: null, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null }); return; }
   const { error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: orderId, title, status: "Parada", priority: last + 1 });
   if (error) throw error;
+}
+
+/** Nova etapa já com responsável e prazo, na posição indicada do fluxo. Devolve o id. */
+export async function createStep(d: ClientOps, order: Pick<Order, "id" | "frontId">, input: { title: string; owner: string | null; due: string | null }, position: number): Promise<string> {
+  if (isDemoMode()) {
+    const id = uid("t");
+    const front = d.fronts.find((f) => f.front.id === order.frontId);
+    demoOps().tasks.push({ id, title: input.title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: order.frontId, frontName: front?.front.name ?? null, workOrderId: order.id, status: "Parada", order: position, owner: input.owner, due: input.due, sector: null, note: null, requiresReview: false, since: new Date().toISOString(), remindedAt: null, likeMaterial: null });
+    return id;
+  }
+  const { data, error } = await db.from("workspace_tasks").insert({ brand_id: d.brand.id, work_order_id: order.id, front_id: order.frontId, title: input.title, status: "Parada", priority: position, due_date: input.due }).select("id").single();
+  if (error) throw error;
+  // Responsável pelo mesmo caminho das outras telas (liga a conta quando houver).
+  if (input.owner) await patchTask(data.id, { owner: input.owner });
+  return data.id as string;
 }
 
 export async function createDeliveryForFront(d: ClientOps, frontId: string) {
