@@ -17,7 +17,7 @@ async function loadDemands(): Promise<Demand[]> {
     const data = await Promise.all(clients.map((c) => loadClientOps(c.slug)));
     return data.flatMap((d) => d ? d.orders.map((o) => ({ id: o.id, title: o.title, brand: d.brand, due: o.due, kind: o.kindLabel, status: o.external, total: o.progress.total, done: o.progress.done })) : []);
   }
-  const [orders, tasks, brands] = await Promise.all([listWorkOrders(), listOpsTasks(), supabase.from("brands").select("id,name,slug")]);
+  const [orders, tasks, brands] = await Promise.all([listWorkOrders(), listOpsTasks(), supabase.from("brands").select("id,name,slug").or("status.is.null,status.neq.arquivado")]);
   if (brands.error) throw brands.error;
   const byBrand = new Map(brands.data.map((b) => [b.id, b]));
   const byOrder = new Map<string, typeof tasks>();

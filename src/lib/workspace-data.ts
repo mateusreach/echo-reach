@@ -130,11 +130,11 @@ export type FrontWithRisk = {
 export async function listFrontsWithRisk(): Promise<FrontWithRisk[]> {
   const { data, error } = await supabase
     .from("workspace_fronts")
-    .select("*, brands!inner(id, name, slug, logo_url, modules)");
+    .select("*, brands!inner(id, name, slug, logo_url, modules, status)");
   if (error) throw error;
 
   return (data ?? [])
-    .filter((row) => (row as any).brands?.modules?.workspace !== false)
+    .filter((row) => (row as any).brands?.modules?.workspace !== false && (row as any).brands?.status !== "arquivado")
     .map((row) => {
       const { brands, ...front } = row as any;
       return {
