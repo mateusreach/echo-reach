@@ -20,7 +20,7 @@ import { NotificationBell } from "./notifications";
 
 async function loadClients(): Promise<{ name: string; slug: string; segment?: string | null }[]> {
   if (isDemoMode()) return ROSTER.map(([name, slug]) => ({ name, slug }));
-  const { data } = await supabase.from("brands").select("name, slug, segment").order("name");
+  const { data } = await supabase.from("brands").select("name, slug, segment").or("status.is.null,status.neq.arquivado").order("name");
   return (data ?? []) as { name: string; slug: string; segment: string | null }[];
 }
 import { supabase } from "@/integrations/supabase/client";

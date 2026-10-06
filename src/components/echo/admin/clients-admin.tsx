@@ -10,7 +10,7 @@ import { Chip, Field, Menu, Select } from "@/components/echo/controls";
 import { Icon } from "@/components/echo/icon";
 import { stagger } from "@/components/echo/motion";
 import { ClientForm } from "@/components/echo/client-form";
-import { listPortfolio, clientGradient, type ClientCard } from "@/lib/clients-data";
+import { listPortfolio, clientGradient, setClientArchived, type ClientCard } from "@/lib/clients-data";
 import { CLIENT_STATUSES, CONTRACT_TYPES } from "@/lib/reach-data";
 import { RISK_LABELS, type RiskLevel } from "@/lib/workspace-data";
 import { relDay } from "@/lib/home-data";
@@ -44,6 +44,19 @@ export function ClientsAdmin() {
   const [risk, setRisk] = useState<RiskLevel[]>([]);
   const [sort, setSort] = useState("risco");
   const [form, setForm] = useState<{ open: boolean; client?: ClientCard | null }>({ open: false });
+  const [archiving, setArchiving] = useState<ClientCard | null>(null);
+  const [busy, setBusy] = useState(false);
+  const qcArchive = useQueryClient();
+  const archive = async (c: ClientCard, on: boolean) => {
+    setBusy(true);
+    try {
+      await setClientArchived(c.id, on);
+      toast.success(on ? "Cliente arquivado" : "Cliente reativado", { description: on ? "Ele saiu de todos os ambientes. Nada foi apagado." : "Ele voltou a aparecer nos ambientes contratados." });
+      setArchiving(null);
+      void qcArchive.invalidateQueries();
+    } catch { toast.error("Não foi possível alterar o cliente."); }
+    finally { setBusy(false); }
+  };
   const grid = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,7 +71,7 @@ export function ClientsAdmin() {
     const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     const list = all.filter((c) =>
       norm(`${c.name} ${c.segment ?? ""}`).includes(norm(q.trim())) &&
-      (!status.length || status.includes(c.status)) &&
+      (status.length ? status.includes(c.status) : c.status !== "arquivado") &&
       (!contract.length || contract.includes(c.contract ?? "")) &&
       (!mods.length || mods.every((m) => c.modules[m as keyof typeof c.modules])) &&
       (!risk.length || c.fronts.some((f) => risk.includes(f.level))),
@@ -141,6 +154,10 @@ export function ClientsAdmin() {
                       { label: "Abrir no Workspace", icon: "grid", disabled: !c.modules.workspace, onSelect: () => { setClientContext(c.slug); navigate({ to: `/workspace/cliente/${c.slug}` as never }); } },
                       { label: "Abrir no Espaço 360", icon: "orbit", disabled: !c.modules.espaco360, onSelect: () => { setClientContext(c.slug); navigate({ to: `/e360/${c.slug}` as never }); } },
                       { label: "Abrir no Like", icon: "heart", onSelect: () => { setClientContext(c.slug); navigate({ to: `/like/${c.slug}` as never }); } },
+                      "-",
+                      c.status === "arquivado"
+                        ? { label: "Reativar cliente", icon: "refresh", onSelect: () => archive(c, false) }
+                        : { label: "Arquivar cliente", icon: "lock", onSelect: () => setArchiving(c) },
                       { label: "Ver como cliente", icon: "eye", disabled: !c.modules.espaco360, onSelect: () => { startViewAsClient(c.name); navigate({ to: `/e360/${c.slug}` as never }); } },
                     ]}
                   />
