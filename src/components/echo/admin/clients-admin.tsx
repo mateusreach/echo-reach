@@ -196,6 +196,17 @@ export function ClientsAdmin() {
         onClose={() => setForm({ open: false })}
         onSaved={(slug) => { setForm({ open: false }); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["client-hub"] }); if (!form.client) navigate({ to: `/clientes/${slug}` as never }); }}
       />
+      <Modal
+        open={!!archiving}
+        onClose={() => setArchiving(null)}
+        icon="lock"
+        tone="soft"
+        title={`Arquivar ${archiving?.name ?? "cliente"}?`}
+        sub="Use em caso de cancelamento."
+        footer={<><Button variant="secondary" onClick={() => setArchiving(null)}>Voltar</Button><Button loading={busy} onClick={() => archiving && archive(archiving, true)}>Arquivar</Button></>}
+      >
+        <p className="e-small" style={{ margin: 0 }}>O cliente deixa de aparecer no Brand, Workspace, Like e Espaço 360. Nada é apagado: para vê-lo, filtre por "Arquivado" e use "Reativar cliente".</p>
+      </Modal>
     </div>
   );
 }
