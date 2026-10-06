@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FramedImage } from "@/components/reach/framed-image";
 import { MyPanel } from "@/components/echo/my-panel";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -40,7 +41,9 @@ function BrandGallery() {
           <div className="brand-gallery">
             {shown.map((b) => (
               <Link key={b.id} to="/b/$brandSlug" params={{ brandSlug: b.slug }} className="brand-tile e-glass" onClick={() => setClientContext(b.slug)}>
-                <span className="brand-tile-cover" style={b.coverUrl ? { backgroundImage: `url(${b.coverUrl})` } : { background: clientGradient({ name: b.name, primary: null, accent: null } as never) }} aria-hidden="true" />
+                {b.coverUrl
+                  ? <FramedImage src={b.coverUrl} shape="rect" className="brand-tile-cover" />
+                  : <span className="brand-tile-cover" style={{ background: clientGradient({ name: b.name, primary: null, accent: null } as never) }} aria-hidden="true" />}
                 <span className="brand-tile-body">
                   <ClientLogo name={b.name} logoUrl={b.logoUrl} size="lg" />
                   <span className="e-grow" style={{ minWidth: 0 }}>

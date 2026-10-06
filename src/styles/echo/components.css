@@ -574,3 +574,14 @@ button { cursor: pointer; }
 .e-av.client img { border-radius: 30%; }
 .e-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .e-av .dot { z-index: 1; }
+
+/* Logos e capas de clientes: sempre inteiras, nunca cortadas. */
+.e-logo.has-img { background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; padding: 12%; }
+.e-logo.has-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.framed-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
+.framed-circle { background: var(--solid); }
+.framed-circle .framed-img { padding: 14%; box-sizing: border-box; }
+.framed-rect { background: var(--glass-strong); }
+.framed-backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(18px) saturate(1.1); opacity: .55; pointer-events: none; }
+.img-pick-prev:not(.round) img { object-fit: contain; }
+.img-pick-prev.wide img { object-fit: contain; }

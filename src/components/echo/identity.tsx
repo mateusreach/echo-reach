@@ -12,7 +12,6 @@ import { Drawer, Modal } from "./overlays";
 import { Icon } from "./icon";
 import { ImagePick } from "./image-pick";
 import { FramedImage } from "@/components/reach/framed-image";
-import { FrameConfigButton } from "@/components/reach/image-crop-editor";
 import { applyBrandColors } from "@/lib/branding";
 import { generatePaletteSuggestions, type PaletteSuggestion } from "@/lib/color-extraction";
 import { COLOR_CATEGORIES, CONTENT_FORMATS, previewNamingPattern, type BrandIdentityColor, type BrandIdentityModel, type BrandIdentityPreset } from "@/lib/identity-data";
@@ -61,12 +60,10 @@ export function SpaceCustomizer({ info, canEdit, onSaved }: { info: BrandInfo; c
       </div>
       <div className="grid-2" style={{ gap: 16 }}>
         <div className="e-stack" style={{ gap: 8 }}>
-          <ImagePick label="Logo" value={d.logo_url} disabled={!canEdit} folder={`marcas/${info.slug}`} hint="Proporção original preservada; o avatar é um enquadramento da própria logo." onChange={(v) => setD({ ...d, logo_url: v, logo_frame: null })} />
-          {canEdit && d.logo_url && <div><FrameConfigButton src={d.logo_url} shape="circle" aspect={1} frame={d.logo_frame} label="Ajustar avatar" recommendedLabel="Como a logo aparece em avatares circulares." onSave={(f) => setD({ ...d, logo_frame: f })} /></div>}
+          <ImagePick label="Logo" value={d.logo_url} disabled={!canEdit} folder={`marcas/${info.slug}`} hint="A logo aparece sempre inteira, sem cortes. PNG ou SVG com fundo transparente fica melhor." onChange={(v) => setD({ ...d, logo_url: v, logo_frame: null })} />
         </div>
         <div className="e-stack" style={{ gap: 8 }}>
           <ImagePick label="Capa" wide value={d.cover_url} disabled={!canEdit} folder={`marcas/${info.slug}`} hint="1600 × 400 px (4:1)." onChange={(v) => setD({ ...d, cover_url: v, cover_frame: null })} />
-          {canEdit && d.cover_url && <div><FrameConfigButton src={d.cover_url} shape="rect" aspect={4} frame={d.cover_frame} label="Ajustar enquadramento" recommendedLabel="1600 × 400 px · 4:1" onSave={(f) => setD({ ...d, cover_frame: f })} /></div>}
         </div>
       </div>
       <div className="color-pair">

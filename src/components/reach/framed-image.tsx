@@ -29,10 +29,14 @@ export function parseFrame(raw: unknown): ImageFrame {
   };
 }
 
-/** Mostra `src` recortado com o mesmo enquadramento em qualquer tamanho de
- * container — a mesma matemática (object-position + transform) é usada no
- * editor (ImageCropEditor) e aqui, então o que a pessoa configura é
- * exatamente o que aparece em todo o sistema, do menor ícone ao hero. */
+/**
+ * Mostra a imagem INTEIRA, sem recorte, em qualquer tamanho de container.
+ * - Logo (circle): a logo cabe toda dentro do círculo, com respiro, sobre fundo neutro.
+ * - Capa (rect): a imagem aparece inteira; as sobras são preenchidas por uma versão
+ *   desfocada da própria imagem, para não ficar faixa vazia.
+ * Zoom e foco antigos de enquadramento são ignorados de propósito (eles recortavam).
+ * A rotação leve continua valendo.
+ */
 export function FramedImage({
   src,
   frame,
@@ -48,22 +52,17 @@ export function FramedImage({
 }) {
   if (!src) return null;
   const f = parseFrame(frame);
+  const hide = (e: React.SyntheticEvent<HTMLImageElement>) => { (e.currentTarget.closest(".framed") as HTMLElement | null)?.style.setProperty("display", "none"); };
   return (
-    <div className={cn("relative overflow-hidden", shape === "circle" ? "rounded-full" : "", className)}>
+    <div className={cn("framed relative overflow-hidden", shape === "circle" ? "rounded-full framed-circle" : "framed-rect", className)}>
+      {shape === "rect" && <img src={src} alt="" aria-hidden="true" loading="lazy" className="framed-backdrop" />}
       <img
         src={src}
         alt={alt}
         loading="lazy"
-        className="h-full w-full"
-        style={{
-          objectFit: "cover",
-          objectPosition: `${f.focalX}% ${f.focalY}%`,
-          transform: `scale(${f.zoom}) rotate(${f.rotation}deg)`,
-          transformOrigin: "center center",
-        }}
-        onError={(e) => {
-          (e.currentTarget.parentElement as HTMLElement).style.display = "none";
-        }}
+        className="framed-img"
+        style={f.rotation ? { transform: `rotate(${f.rotation}deg)` } : undefined}
+        onError={hide}
       />
     </div>
   );

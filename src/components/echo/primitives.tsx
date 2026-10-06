@@ -62,8 +62,9 @@ export function Avatar({ name, gradient, size, status, src }: { name: string; sr
 export function ClientLogo({ name, logoUrl, gradient, size }: { name: string; logoUrl?: string | null; gradient?: string; size?: "sm" | "lg" }) {
   if (logoUrl)
     return (
-      <span className={`e-logo ${size ?? ""}`} style={{ background: "var(--glass-strong)", overflow: "hidden" }}>
-        <img src={logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      // Logo inteira, sem recorte: cabe no quadro com respiro, sobre fundo neutro.
+      <span className={`e-logo has-img ${size ?? ""}`}>
+        <img src={logoUrl} alt="" />
       </span>
     );
   return (
