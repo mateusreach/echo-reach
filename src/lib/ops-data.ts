@@ -106,7 +106,8 @@ export async function listOpsTasks(): Promise<OpsTask[]> {
   const data: any[] = [];
   for (let offset = 0; ; offset += 500) {
     const page = await db.from("workspace_tasks")
-      .select("*, brands!inner(id, name, slug), workspace_fronts(name)")
+      .select("*, brands!inner(id, name, slug, status), workspace_fronts(name)")
+      .or("status.is.null,status.neq.arquivado", { referencedTable: "brands" })
       .order("due_date", { ascending: true, nullsFirst: false }).order("id")
       .range(offset, offset + 499);
     if (page.error) throw page.error;
