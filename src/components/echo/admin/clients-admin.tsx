@@ -3,6 +3,8 @@
 // Lista única de cadastros de clientes; cada um abre seus dados, ambientes, pessoas e preferências.
 // ---------------------------------------------------------------------------
 import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { Modal } from "@/components/echo/overlays";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
