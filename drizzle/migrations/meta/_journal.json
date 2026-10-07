@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1791380731250,
+      "tag": "0000_20261007100000_echo_calendario_planejamento",
+      "breakpoints": true
+    }
+  ]
+}

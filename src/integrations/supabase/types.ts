@@ -1464,6 +1464,323 @@ export type Database = {
           },
         ]
       }
+      calendar_dates: {
+        Row: {
+          brand_id: string | null
+          created_at: string
+          day: number
+          id: string
+          kind: string
+          month: number
+          notes: string | null
+          organization_id: string | null
+          span: string
+          title: string
+          updated_at: string
+          year: number | null
+        }
+        Insert: {
+          brand_id?: string | null
+          created_at?: string
+          day: number
+          id?: string
+          kind?: string
+          month: number
+          notes?: string | null
+          organization_id?: string | null
+          span?: string
+          title: string
+          updated_at?: string
+          year?: number | null
+        }
+        Update: {
+          brand_id?: string | null
+          created_at?: string
+          day?: number
+          id?: string
+          kind?: string
+          month?: number
+          notes?: string | null
+          organization_id?: string | null
+          span?: string
+          title?: string
+          updated_at?: string
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_dates_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_dates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_entries: {
+        Row: {
+          brand_id: string
+          briefing: string | null
+          campaign_id: string | null
+          caption: string | null
+          channel: string | null
+          checklist: Json
+          color: string | null
+          created_at: string
+          created_by: string | null
+          cta: string | null
+          end_date: string | null
+          files: Json
+          format: string | null
+          hashtags: string | null
+          id: string
+          kind: string
+          like_item_id: string | null
+          notes: string | null
+          organization_id: string | null
+          owner_id: string | null
+          owner_name: string | null
+          position: number
+          start_date: string
+          status: string
+          time: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          briefing?: string | null
+          campaign_id?: string | null
+          caption?: string | null
+          channel?: string | null
+          checklist?: Json
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          end_date?: string | null
+          files?: Json
+          format?: string | null
+          hashtags?: string | null
+          id?: string
+          kind: string
+          like_item_id?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          owner_id?: string | null
+          owner_name?: string | null
+          position?: number
+          start_date: string
+          status?: string
+          time?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          briefing?: string | null
+          campaign_id?: string | null
+          caption?: string | null
+          channel?: string | null
+          checklist?: Json
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          end_date?: string | null
+          files?: Json
+          format?: string | null
+          hashtags?: string | null
+          id?: string
+          kind?: string
+          like_item_id?: string | null
+          notes?: string | null
+          organization_id?: string | null
+          owner_id?: string | null
+          owner_name?: string | null
+          position?: number
+          start_date?: string
+          status?: string
+          time?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_entries_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_entries_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "calendar_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_entries_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_entries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_entries_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_months: {
+        Row: {
+          brand_id: string
+          created_at: string
+          goal: string | null
+          id: string
+          month: string
+          notes: string | null
+          organization_id: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          sent_at: string | null
+          sent_by: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          goal?: string | null
+          id?: string
+          month: string
+          notes?: string | null
+          organization_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          goal?: string | null
+          id?: string
+          month?: string
+          notes?: string | null
+          organization_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_months_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_months_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_months_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_months_sent_by_fkey"
+            columns: ["sent_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_settings: {
+        Row: {
+          birthday: string | null
+          birthday_span: string
+          brand_id: string | null
+          disabled_keys: string[]
+          id: string
+          organization_id: string | null
+          segments: string[]
+          show_commercial: boolean
+          show_holidays: boolean
+          updated_at: string
+        }
+        Insert: {
+          birthday?: string | null
+          birthday_span?: string
+          brand_id?: string | null
+          disabled_keys?: string[]
+          id?: string
+          organization_id?: string | null
+          segments?: string[]
+          show_commercial?: boolean
+          show_holidays?: boolean
+          updated_at?: string
+        }
+        Update: {
+          birthday?: string | null
+          birthday_span?: string
+          brand_id?: string | null
+          disabled_keys?: string[]
+          id?: string
+          organization_id?: string | null
+          segments?: string[]
+          show_commercial?: boolean
+          show_holidays?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_settings_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conteudos: {
         Row: {
           attachments: Json
