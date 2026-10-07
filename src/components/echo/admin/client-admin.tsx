@@ -18,6 +18,7 @@ import { isViewingAsClient } from "@/lib/view-as";
 import { isDemoMode, relDay } from "@/lib/home-data";
 import { cancelInvite, inviteClientUser, linkExisting, loadAccess, loadBrandInfo, loadBrandModules, removeMember, saveBrandModules, saveBrandPatch, setMemberAccess, type BrandInfo, type Member } from "@/lib/brand-settings-data";
 import { MODULE_ROWS } from "@/components/echo/client-form";
+import { ClientCalendarSettings } from "@/components/echo/admin/calendar-dates";
 import { useLikeSuspended } from "@/lib/modules";
 import type { BrandModules } from "@/lib/reach-data";
 import { loadIntegrations } from "@/lib/settings-data";
@@ -37,10 +38,11 @@ const CLIENT_RIGHTS: { key: string; label: string; desc: string; needs?: string 
 const DEFAULT_RIGHTS = ["espaco360.visualizar", "like.visualizar", "like.comentar"];
 const ROLE_LABEL: Record<string, string> = { client: "Cliente", viewer: "Visualizador", agency: "Agência" };
 
-export type ClientAdminTab = "dados" | "ambientes" | "pessoas" | "preferencias";
+export type ClientAdminTab = "dados" | "ambientes" | "calendario" | "pessoas" | "preferencias";
 export const CLIENT_ADMIN_TABS: { value: ClientAdminTab; label: string; icon: IconName }[] = [
   { value: "dados", label: "Dados e identidade", icon: "edit" },
   { value: "ambientes", label: "Ambientes habilitados", icon: "grid" },
+  { value: "calendario", label: "Calendário", icon: "calendar" },
   { value: "pessoas", label: "Pessoas e acessos", icon: "users" },
   { value: "preferencias", label: "Preferências", icon: "sliders" },
 ];
@@ -66,7 +68,7 @@ export function ClientAdmin({ brandSlug, tab, onTab, scope }: { brandSlug: strin
   const canEdit = !!isTeam && !viewAs;
   const refreshInfo = () => qc.invalidateQueries({ queryKey: ["brand-info", brandSlug] });
   const b = info.data;
-  const tabs = CLIENT_ADMIN_TABS.filter((t) => scope === "agency" || t.value !== "ambientes");
+  const tabs = CLIENT_ADMIN_TABS.filter((t) => scope === "agency" || (t.value !== "ambientes" && t.value !== "calendario"));
   const cur = tabs.some((t) => t.value === tab) ? tab : "dados";
   if (!ready || info.isLoading) return <Skeleton h={420} r={24} />;
   if (!b) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Cliente não encontrado" actions={<Link to={"/agencia/configuracoes" as never} search={{ secao: "clientes" } as never} className="e-btn secondary">Ver clientes</Link>} /></div>;
@@ -75,6 +77,7 @@ export function ClientAdmin({ brandSlug, tab, onTab, scope }: { brandSlug: strin
       <LineTabs<ClientAdminTab> value={cur} onChange={onTab} items={tabs} />
       {cur === "dados" && <><InfoTab info={b} canEdit={canEdit} onSaved={refreshInfo} /><SpaceCustomizer info={b} canEdit={canEdit} onSaved={refreshInfo} /><IdentityEditor info={b} canEdit={canEdit} onBrandChanged={refreshInfo} /></>}
       {cur === "ambientes" && scope === "agency" && <ModulesTab info={b} canEdit={canEdit} />}
+      {cur === "calendario" && scope === "agency" && <ClientCalendarSettings brandSlug={b.slug} canEdit={canEdit} />}
       {cur === "pessoas" && <AccessTab info={b} canEdit={canEdit} />}
       {cur === "preferencias" && <><PreferencesTab /><IntegrationsTab info={b} /><HistoryTab info={b} /></>}
     </div>

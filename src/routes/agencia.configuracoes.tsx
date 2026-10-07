@@ -18,6 +18,7 @@ import { TeamAdmin } from "@/components/echo/admin/team-admin";
 import { ClientsAdmin } from "@/components/echo/admin/clients-admin";
 import { ClientAdmin, clientAdminTab } from "@/components/echo/admin/client-admin";
 import { PlanModelsAdmin } from "@/components/echo/admin/plan-models";
+import { AgencyCalendarDates } from "@/components/echo/admin/calendar-dates";
 import { ProcessModelsAdmin } from "@/components/echo/admin/process-models";
 import { InviteDiagnostics } from "@/components/echo/admin/invite-diagnostics";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
@@ -42,11 +43,12 @@ const TABS: { value: Tab; label: string; icon: IconName }[] = [
 ];
 
 // Central única de Configurações: cada seção é endereçável (?secao=…), com cliente em contexto (&cliente=…).
-type Secao = "agencia" | "equipe" | "clientes" | "modelos" | "processos" | "integracoes";
+type Secao = "agencia" | "equipe" | "clientes" | "calendario" | "modelos" | "processos" | "integracoes";
 const SECOES: { value: Secao; label: string; icon: IconName; desc: string }[] = [
   { value: "agencia", label: "Agência", icon: "home", desc: "Dados institucionais, identidade e padrões gerais." },
   { value: "equipe", label: "Equipe e acessos", icon: "users", desc: "Colaboradores, cargos, papéis, permissões e convites." },
   { value: "clientes", label: "Clientes e marcas", icon: "briefcase", desc: "Cadastro de cada cliente, ambientes, pessoas e preferências." },
+  { value: "calendario", label: "Datas e calendário", icon: "calendar", desc: "Feriados, datas comerciais e datas da agência que aparecem no calendário de todos os clientes." },
   { value: "modelos", label: "Modelos de plano", icon: "layers", desc: "Tipos de planejamento, etapas, seções e campos." },
   { value: "processos", label: "Processos da equipe", icon: "kanban", desc: "Etapas oficiais, modelos de execução e setores." },
   { value: "integracoes", label: "Integrações e e-mails", icon: "send", desc: "Envio de convites, mensagens e serviços conectados." },
@@ -105,6 +107,7 @@ function SettingsPage() {
         {secao === "clientes" && (search.cliente
           ? <ClientAdmin brandSlug={search.cliente} scope="agency" tab={clientAdminTab(search.aba)} onTab={(t) => go({ secao: "clientes", cliente: search.cliente, aba: t })} />
           : <ClientsAdmin />)}
+        {secao === "calendario" && <AgencyCalendarDates canEdit={canEdit || !!session?.isAdmin} />}
         {secao === "modelos" && <PlanModelsAdmin />}
         {secao === "processos" && <ProcessModelsAdmin />}
         {secao === "integracoes" && <>

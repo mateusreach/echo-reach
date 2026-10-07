@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "test:goals": "node tests/unit/goal-occurrences.test.mjs",
     "test:maps": "node tests/unit/brand-maps.test.mjs",
+    "test:dates": "node --test tests/unit/commercial-dates.test.mjs",
     "check:hooks": "node scripts/check-hooks.mjs"
   },
   "dependencies": {

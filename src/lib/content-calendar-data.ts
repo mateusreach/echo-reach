@@ -1,0 +1,317 @@
+// ---------------------------------------------------------------------------
+// Echo · Calendário de planejamento do cliente (dados)
+// O mês do cliente em rascunho: conteúdos (com briefing, legenda, arquivos e
+// checklist), ações, campanhas, cronogramas de WhatsApp, eventos e datas.
+// A equipe constrói, revisa e só então salva e envia os conteúdos prontos para
+// aprovação (viram materiais do Like numa rodada do mês).
+// ---------------------------------------------------------------------------
+import { supabase } from "@/integrations/supabase/client";
+import { isDemoMode } from "@/lib/home-data";
+import { getBrandBySlug } from "@/lib/reach-data";
+import { createItem, createRound, sendItems, type Asset, type ItemKind } from "@/lib/like-data";
+import { DEFAULT_SETTINGS, suggestSegments, type CalendarSettings, type CustomDate, type DateKind, type DateSpan } from "@/lib/commercial-dates";
+import type { IconName } from "@/components/echo/icon";
+
+const db = supabase as any;
+
+export type EntryKind = "conteudo" | "acao" | "campanha" | "whatsapp" | "evento" | "data" | "outro";
+export const ENTRY_KINDS: { value: EntryKind; label: string; icon: IconName; color: string; range: boolean }[] = [
+  { value: "conteudo", label: "Conteúdo", icon: "image", color: "#E9619F", range: false },
+  { value: "acao", label: "Ação", icon: "flag", color: "#E4671A", range: true },
+  { value: "campanha", label: "Campanha", icon: "target", color: "#8E74F0", range: true },
+  { value: "whatsapp", label: "WhatsApp", icon: "message", color: "#1F9D5C", range: true },
+  { value: "evento", label: "Evento", icon: "calendar", color: "#3F8FEA", range: true },
+  { value: "data", label: "Data importante", icon: "star", color: "#C9961A", range: true },
+  { value: "outro", label: "Outro", icon: "sparkle", color: "#7A7F8E", range: true },
+];
+export const kindMeta = (k: EntryKind) => ENTRY_KINDS.find((x) => x.value === k) ?? ENTRY_KINDS[ENTRY_KINDS.length - 1];
+
+export type EntryStatus = "rascunho" | "em_producao" | "pronto" | "enviado" | "aprovado" | "ajustes";
+export const ENTRY_STATUS: Record<EntryStatus, { label: string; tone: "draft" | "doing" | "review" | "approved" | "adjust" | "done" }> = {
+  rascunho: { label: "Rascunho", tone: "draft" },
+  em_producao: { label: "Em produção", tone: "doing" },
+  pronto: { label: "Pronto para aprovação", tone: "review" },
+  enviado: { label: "Com o cliente", tone: "review" },
+  aprovado: { label: "Aprovado", tone: "approved" },
+  ajustes: { label: "Ajustes pedidos", tone: "adjust" },
+};
+export const FORMATS: { value: ItemKind; label: string; steps: string[] }[] = [
+  { value: "post", label: "Post", steps: ["Ideia e briefing", "Arte", "Legenda", "Revisão interna"] },
+  { value: "carrossel", label: "Carrossel", steps: ["Roteiro dos cards", "Arte dos cards", "Legenda", "Revisão interna"] },
+  { value: "video", label: "Vídeo / Reels", steps: ["Roteiro", "Gravação", "Edição", "Legenda", "Revisão interna"] },
+  { value: "stories", label: "Stories", steps: ["Roteiro", "Arte ou gravação", "Revisão interna"] },
+  { value: "roteiro", label: "Roteiro", steps: ["Roteiro", "Revisão interna"] },
+  { value: "texto", label: "Texto", steps: ["Texto", "Revisão interna"] },
+  { value: "peca", label: "Peça gráfica", steps: ["Briefing", "Arte", "Revisão interna"] },
+  { value: "outro", label: "Outro", steps: ["Produção", "Revisão interna"] },
+];
+
+export type ChecklistItem = { id: string; text: string; done: boolean };
+export type CalEntry = {
+  id: string; brandId: string; kind: EntryKind; title: string; start: string; end: string | null; time: string | null; color: string | null; notes: string | null;
+  format: ItemKind | null; channel: string | null; campaignId: string | null; status: EntryStatus; briefing: string | null; caption: string | null; cta: string | null; hashtags: string | null;
+  owner: string | null; files: Asset[]; checklist: ChecklistItem[]; likeItemId: string | null; position: number;
+};
+export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "position"> & { id?: string };
+export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
+export type CalMonth = { id: string | null; month: string; status: MonthStatus; goal: string | null; notes: string | null; reviewedAt: string | null; sentAt: string | null };
+export type CalendarData = {
+  brand: { id: string; name: string; slug: string; segment: string | null };
+  month: CalMonth; entries: CalEntry[]; agency: CalendarSettings; client: CalendarSettings; custom: CustomDate[];
+};
+
+export const monthStart = (iso: string) => `${iso.slice(0, 7)}-01`;
+export const monthEnd = (iso: string) => { const [y, m] = iso.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
+const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const newChecklist = (format: ItemKind | null): ChecklistItem[] => (FORMATS.find((f) => f.value === format)?.steps ?? ["Produção", "Revisão interna"]).map((text) => ({ id: uid("c"), text, done: false }));
+
+// ----- Modo demonstração -------------------------------------------------------------
+type DemoStore = { months: Map<string, CalMonth>; entries: CalEntry[]; agency: CalendarSettings; clients: Map<string, CalendarSettings>; dates: (CustomDate & { brandId: string | null })[] };
+let demoStore: DemoStore | null = null;
+function demo(): DemoStore {
+  if (demoStore) return demoStore;
+  const today = new Date();
+  const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const d = (day: number) => `${ym}-${String(day).padStart(2, "0")}`;
+  const brandId = "b-fina-fragrancia";
+  const camp: CalEntry = { id: "ce-camp", brandId, kind: "campanha", title: "Campanha de lançamento", start: d(10), end: d(20), time: null, color: null, notes: "Coleção nova nas lojas e no site.", format: null, channel: null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: [], likeItemId: null, position: 0 };
+  demoStore = {
+    months: new Map(), agency: { ...DEFAULT_SETTINGS }, clients: new Map([["fina-fragrancia", { ...DEFAULT_SETTINGS, segments: ["beleza"], birthday: "2018-" + ym.slice(5) + "-22", birthdaySpan: "semana" }]]),
+    dates: [{ id: "cd1", brandId: null, title: "Aniversário da Reach", kind: "marca", month: 5, day: 20, year: null, span: "dia", scope: "agencia" }],
+    entries: [
+      camp,
+      { ...camp, id: "ce-1", kind: "conteudo", title: "Carrossel · bastidores da coleção", start: d(10), end: null, time: "11:00", format: "carrossel", channel: "Instagram", campaignId: "ce-camp", status: "em_producao", briefing: "Arte com 5 cards mostrando o processo de criação dos perfumes.", owner: "Camila Rocha", checklist: newChecklist("carrossel").map((c, i) => ({ ...c, done: i < 2 })) },
+      { ...camp, id: "ce-2", kind: "conteudo", title: "Reels · lançamento", start: d(12), end: null, time: "18:00", format: "video", channel: "Instagram", campaignId: "ce-camp", status: "rascunho", briefing: "Vídeo curto com a abertura do frasco.", owner: "Rafael Monteiro", checklist: newChecklist("video") },
+      { ...camp, id: "ce-3", kind: "whatsapp", title: "Disparo lista VIP", start: d(12), end: null, time: "10:00", campaignId: null, notes: "Cupom de 10% para a lista." },
+      { ...camp, id: "ce-4", kind: "acao", title: "Ação na loja física", start: d(15), end: d(16), campaignId: null },
+    ],
+  };
+  return demoStore;
+}
+
+// ----- Leitura ------------------------------------------------------------------------
+const mapEntry = (r: any): CalEntry => ({
+  id: r.id, brandId: r.brand_id, kind: r.kind, title: r.title, start: r.start_date, end: r.end_date, time: r.time ? String(r.time).slice(0, 5) : null, color: r.color, notes: r.notes,
+  format: r.format, channel: r.channel, campaignId: r.campaign_id, status: r.status, briefing: r.briefing, caption: r.caption, cta: r.cta, hashtags: r.hashtags,
+  owner: r.owner_name, files: Array.isArray(r.files) ? r.files : [], checklist: Array.isArray(r.checklist) ? r.checklist : [], likeItemId: r.like_item_id, position: r.position ?? 0,
+});
+const mapSettings = (r: any): CalendarSettings => r ? ({ showHolidays: r.show_holidays, showCommercial: r.show_commercial, segments: r.segments ?? [], disabledKeys: r.disabled_keys ?? [], birthday: r.birthday, birthdaySpan: r.birthday_span ?? "dia" }) : { ...DEFAULT_SETTINGS };
+const mapDate = (r: any): CustomDate => ({ id: r.id, title: r.title, kind: r.kind, month: r.month, day: r.day, year: r.year, span: r.span, scope: r.brand_id ? "cliente" : "agencia" });
+
+/** O mês do cliente: entradas que cruzam o mês, configurações e datas personalizadas. */
+export async function loadCalendar(brandSlug: string, month: string): Promise<CalendarData | null> {
+  const from = monthStart(month), to = monthEnd(month);
+  if (isDemoMode()) {
+    const s = demo();
+    const brand = { id: `b-${brandSlug}`, name: brandSlug === "fina-fragrancia" ? "Fina Fragrância" : brandSlug, slug: brandSlug, segment: brandSlug === "fina-fragrancia" ? "Perfumaria artesanal" : null };
+    const key = `${brandSlug}:${from}`;
+    return {
+      brand, month: s.months.get(key) ?? { id: null, month: from, status: "rascunho", goal: null, notes: null, reviewedAt: null, sentAt: null },
+      entries: structuredClone(s.entries.filter((e) => e.brandId === brand.id && e.start <= to && (e.end ?? e.start) >= from)),
+      agency: { ...s.agency }, client: { ...(s.clients.get(brandSlug) ?? { ...DEFAULT_SETTINGS, segments: suggestSegments(brand.segment) }) },
+      custom: s.dates.filter((d) => !d.brandId || d.brandId === brand.id).map(({ brandId: _b, ...d }) => d),
+    };
+  }
+  const b = (await getBrandBySlug(brandSlug)) as any;
+  if (!b) return null;
+  const [m, entries, agency, client, dates] = await Promise.all([
+    db.from("calendar_months").select("*").eq("brand_id", b.id).eq("month", from).maybeSingle(),
+    db.from("calendar_entries").select("*").eq("brand_id", b.id).lte("start_date", to).or(`end_date.gte.${from},and(end_date.is.null,start_date.gte.${from})`).order("start_date").order("time", { nullsFirst: true }).order("position"),
+    db.from("calendar_settings").select("*").is("brand_id", null).eq("organization_id", b.organization_id).maybeSingle(),
+    db.from("calendar_settings").select("*").eq("brand_id", b.id).maybeSingle(),
+    db.from("calendar_dates").select("*").or(`brand_id.eq.${b.id},and(brand_id.is.null,organization_id.eq.${b.organization_id})`),
+  ]);
+  for (const r of [m, entries, agency, client, dates]) if (r.error) throw r.error;
+  const list = ((entries.data ?? []) as any[]).map(mapEntry);
+  // Conteúdos já enviados acompanham a decisão do cliente no Like.
+  const sent = list.filter((e) => e.likeItemId);
+  if (sent.length) {
+    const { data: items } = await db.from("like_items").select("id, status").in("id", sent.map((e) => e.likeItemId));
+    const st = new Map<string, string>(((items ?? []) as any[]).map((i) => [i.id, i.status]));
+    for (const e of sent) {
+      const s = st.get(e.likeItemId!);
+      if (s === "aprovado" || s === "agendado" || s === "publicado") e.status = "aprovado";
+      else if (s === "ajustes" || s === "reprovado") e.status = "ajustes";
+      else if (s) e.status = "enviado";
+    }
+  }
+  const row = m.data;
+  return {
+    brand: { id: b.id, name: b.name, slug: b.slug, segment: b.segment ?? null },
+    month: row ? { id: row.id, month: from, status: row.status, goal: row.goal, notes: row.notes, reviewedAt: row.reviewed_at, sentAt: row.sent_at } : { id: null, month: from, status: "rascunho", goal: null, notes: null, reviewedAt: null, sentAt: null },
+    entries: list, agency: mapSettings(agency.data),
+    client: client.data ? mapSettings(client.data) : { ...DEFAULT_SETTINGS, segments: suggestSegments(b.segment) },
+    custom: ((dates.data ?? []) as any[]).map(mapDate),
+  };
+}
+
+// ----- Escrita: entradas e mês ------------------------------------------------------------
+const toRow = (brandId: string, e: EntryInput) => ({
+  brand_id: brandId, kind: e.kind, title: e.title.trim(), start_date: e.start, end_date: e.end && e.end > e.start ? e.end : null, time: e.time || null, color: e.color || null, notes: e.notes?.trim() || null,
+  format: e.kind === "conteudo" ? e.format ?? "post" : null, channel: e.channel?.trim() || null, campaign_id: e.campaignId || null, status: e.status,
+  briefing: e.briefing?.trim() || null, caption: e.caption?.trim() || null, cta: e.cta?.trim() || null, hashtags: e.hashtags?.trim() || null,
+  owner_name: e.owner || null, files: e.files, checklist: e.checklist,
+});
+
+export async function saveEntry(brandId: string, e: EntryInput): Promise<string> {
+  if (!e.title.trim()) throw new Error("Dê um título.");
+  if (!e.start) throw new Error("Escolha a data.");
+  if (isDemoMode()) {
+    const s = demo();
+    if (e.id) { const cur = s.entries.find((x) => x.id === e.id); if (cur) Object.assign(cur, { ...e, end: e.end && e.end > e.start ? e.end : null }); return e.id; }
+    const id = uid("ce"); s.entries.push({ ...e, id, brandId, likeItemId: null, position: s.entries.length, end: e.end && e.end > e.start ? e.end : null }); return id;
+  }
+  const row = toRow(brandId, e);
+  if (e.id) { const { error } = await db.from("calendar_entries").update(row).eq("id", e.id); if (error) throw error; return e.id; }
+  const { data, error } = await db.from("calendar_entries").insert(row).select("id").single();
+  if (error) throw error;
+  return data.id;
+}
+
+export async function moveEntry(e: CalEntry, start: string) {
+  const days = e.end ? (new Date(`${e.end}T12:00`).getTime() - new Date(`${e.start}T12:00`).getTime()) / 86_400_000 : 0;
+  const end = days ? (() => { const x = new Date(`${start}T12:00`); x.setDate(x.getDate() + days); return x.toISOString().slice(0, 10); })() : null;
+  if (isDemoMode()) { const cur = demo().entries.find((x) => x.id === e.id); if (cur) { cur.start = start; cur.end = end; } return; }
+  const { error } = await db.from("calendar_entries").update({ start_date: start, end_date: end }).eq("id", e.id);
+  if (error) throw error;
+}
+
+export async function deleteEntry(id: string) {
+  if (isDemoMode()) { const s = demo(); s.entries = s.entries.filter((x) => x.id !== id); return; }
+  const { error } = await db.from("calendar_entries").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function saveMonth(brandId: string, brandSlug: string, month: string, patch: Partial<Pick<CalMonth, "status" | "goal" | "notes">>) {
+  const from = monthStart(month);
+  if (isDemoMode()) {
+    const s = demo(); const key = `${brandSlug}:${from}`;
+    const cur = s.months.get(key) ?? { id: uid("cm"), month: from, status: "rascunho" as MonthStatus, goal: null, notes: null, reviewedAt: null, sentAt: null };
+    s.months.set(key, { ...cur, ...patch, reviewedAt: patch.status === "em_revisao" ? new Date().toISOString() : cur.reviewedAt, sentAt: patch.status === "enviado" ? new Date().toISOString() : cur.sentAt });
+    return;
+  }
+  const row: Record<string, unknown> = { brand_id: brandId, month: from };
+  if ("goal" in patch) row.goal = patch.goal?.trim() || null;
+  if ("notes" in patch) row.notes = patch.notes?.trim() || null;
+  if (patch.status) { row.status = patch.status; if (patch.status === "em_revisao") row.reviewed_at = new Date().toISOString(); if (patch.status === "enviado") row.sent_at = new Date().toISOString(); }
+  const { error } = await db.from("calendar_months").upsert(row, { onConflict: "brand_id,month" });
+  if (error) throw error;
+}
+
+/** Preenche o mês com conteúdos em rascunho nos dias da semana escolhidos (pula dias que já têm conteúdo). */
+export async function fillMonth(brandId: string, month: string, opts: { weekdays: number[]; format: ItemKind; channel: string; time: string; skip: Set<string> }, existing: CalEntry[]): Promise<number> {
+  const from = monthStart(month), to = monthEnd(month);
+  const busy = new Set(existing.filter((e) => e.kind === "conteudo").map((e) => e.start));
+  const fmt = FORMATS.find((f) => f.value === opts.format)?.label ?? "Conteúdo";
+  let n = 0;
+  for (let d = new Date(`${from}T12:00`); d.toISOString().slice(0, 10) <= to; d.setDate(d.getDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    if (!opts.weekdays.includes(d.getDay()) || busy.has(iso) || opts.skip.has(iso)) continue;
+    await saveEntry(brandId, { kind: "conteudo", title: `${fmt} · ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`, start: iso, end: null, time: opts.time || null, color: null, notes: null, format: opts.format, channel: opts.channel || null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: newChecklist(opts.format) });
+    n++;
+  }
+  return n;
+}
+
+// ----- Revisão e envio ---------------------------------------------------------------------
+export type Readiness = { ok: boolean; missing: string[] };
+/** O que falta para um conteúdo ir ao cliente. */
+export function readiness(e: CalEntry): Readiness {
+  const missing: string[] = [];
+  if (!e.files.length && e.format !== "texto" && e.format !== "roteiro") missing.push("arquivo");
+  if ((e.format === "texto" || e.format === "roteiro") && !e.caption && !e.briefing) missing.push("texto");
+  if (!e.caption && e.format !== "roteiro" && e.format !== "texto") missing.push("legenda");
+  if (e.checklist.some((c) => !c.done)) missing.push("etapas da produção");
+  return { ok: missing.length === 0, missing };
+}
+
+/**
+ * Salva o calendário e envia para aprovação: cada conteúdo marcado como pronto vira um
+ * material do Like (com arquivos, legenda e data de publicação) numa rodada do mês.
+ * Conteúdos que não estão prontos continuam no rascunho. Repetir não duplica: só vão
+ * conteúdos ainda não enviados.
+ */
+export async function sendMonth(data: CalendarData): Promise<{ sent: number; roundId: string }> {
+  const ready = data.entries.filter((e) => e.kind === "conteudo" && e.status === "pronto" && !e.likeItemId);
+  if (!ready.length) throw new Error("Nenhum conteúdo pronto para aprovação. Marque os conteúdos revisados como “Pronto para aprovação”.");
+  const label = new Date(`${data.month.month}T12:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const round = await createRound({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: `Calendário de ${label}`, periodStart: monthStart(data.month.month), periodEnd: monthEnd(data.month.month), message: data.month.goal ?? null });
+  const ids: string[] = [];
+  for (const e of ready) {
+    const publishAt = new Date(`${e.start}T${e.time ?? "11:00"}`).toISOString();
+    const item = await createItem({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: e.title, kind: e.format ?? "post", roundId: round.id, channelName: e.channel, publishAt } as never, { assets: e.files, caption: e.caption, hashtags: e.hashtags, cta: e.cta, textBody: e.format === "texto" || e.format === "roteiro" ? e.caption ?? e.briefing : null });
+    ids.push(item.id);
+    if (isDemoMode()) { const cur = demo().entries.find((x) => x.id === e.id); if (cur) { cur.status = "enviado"; cur.likeItemId = item.id; } }
+    else { const { error } = await db.from("calendar_entries").update({ status: "enviado", like_item_id: item.id }).eq("id", e.id); if (error) throw error; }
+  }
+  await sendItems(ids, round.id);
+  await saveMonth(data.brand.id, data.brand.slug, data.month.month, { status: "enviado" });
+  return { sent: ids.length, roundId: round.id };
+}
+
+// ----- Configurações de datas --------------------------------------------------------------
+async function orgId(): Promise<string> {
+  const { data: s } = await supabase.auth.getSession();
+  const { data } = await db.from("profiles").select("organization_id").eq("id", s.session?.user.id).maybeSingle();
+  if (!data?.organization_id) throw new Error("Sua conta não está ligada a uma organização.");
+  return data.organization_id;
+}
+
+export async function loadAgencyCalendar(): Promise<{ settings: CalendarSettings; dates: CustomDate[] }> {
+  if (isDemoMode()) { const s = demo(); return { settings: { ...s.agency }, dates: s.dates.filter((d) => !d.brandId).map(({ brandId: _b, ...d }) => d) }; }
+  const org = await orgId();
+  const [st, dates] = await Promise.all([
+    db.from("calendar_settings").select("*").is("brand_id", null).eq("organization_id", org).maybeSingle(),
+    db.from("calendar_dates").select("*").is("brand_id", null).eq("organization_id", org).order("month").order("day"),
+  ]);
+  if (st.error) throw st.error; if (dates.error) throw dates.error;
+  return { settings: mapSettings(st.data), dates: ((dates.data ?? []) as any[]).map(mapDate) };
+}
+
+export async function loadClientCalendar(brandSlug: string): Promise<{ brandId: string; segment: string | null; settings: CalendarSettings; saved: boolean; dates: CustomDate[] }> {
+  if (isDemoMode()) { const s = demo(); const st = s.clients.get(brandSlug); return { brandId: "b-" + brandSlug, segment: null, settings: { ...(st ?? DEFAULT_SETTINGS) }, saved: !!st, dates: s.dates.filter((d) => d.brandId === "b-" + brandSlug).map(({ brandId: _b, ...d }) => d) }; }
+  const b = (await getBrandBySlug(brandSlug)) as any;
+  if (!b) throw new Error("Cliente não encontrado.");
+  const [st, dates] = await Promise.all([
+    db.from("calendar_settings").select("*").eq("brand_id", b.id).maybeSingle(),
+    db.from("calendar_dates").select("*").eq("brand_id", b.id).order("month").order("day"),
+  ]);
+  if (st.error) throw st.error; if (dates.error) throw dates.error;
+  return { brandId: b.id, segment: b.segment ?? null, settings: st.data ? mapSettings(st.data) : { ...DEFAULT_SETTINGS, segments: suggestSegments(b.segment) }, saved: !!st.data, dates: ((dates.data ?? []) as any[]).map(mapDate) };
+}
+
+const settingsRow = (s: CalendarSettings) => ({ show_holidays: s.showHolidays, show_commercial: s.showCommercial, segments: s.segments, disabled_keys: s.disabledKeys, birthday: s.birthday || null, birthday_span: s.birthdaySpan });
+
+export async function saveAgencySettings(s: CalendarSettings) {
+  if (isDemoMode()) { demo().agency = { ...s }; return; }
+  const org = await orgId();
+  const { data: cur } = await db.from("calendar_settings").select("id").is("brand_id", null).eq("organization_id", org).maybeSingle();
+  const r = cur ? await db.from("calendar_settings").update(settingsRow(s)).eq("id", cur.id) : await db.from("calendar_settings").insert({ ...settingsRow(s), organization_id: org });
+  if (r.error) throw r.error;
+}
+
+export async function saveClientSettings(brandId: string, brandSlug: string, s: CalendarSettings) {
+  if (isDemoMode()) { demo().clients.set(brandSlug, { ...s }); return; }
+  const { data: cur } = await db.from("calendar_settings").select("id").eq("brand_id", brandId).maybeSingle();
+  const r = cur ? await db.from("calendar_settings").update(settingsRow(s)).eq("id", cur.id) : await db.from("calendar_settings").insert({ ...settingsRow(s), brand_id: brandId });
+  if (r.error) throw r.error;
+}
+
+export type DateInput = { id?: string; title: string; kind: DateKind; month: number; day: number; year: number | null; span: DateSpan };
+export async function saveCustomDate(scope: { brandId: string | null }, d: DateInput) {
+  if (!d.title.trim()) throw new Error("Dê um nome à data.");
+  if (d.day > new Date(2024, d.month, 0).getDate()) throw new Error("Esse dia não existe nesse mês.");
+  if (isDemoMode()) {
+    const s = demo(); const row = { ...d, id: d.id ?? uid("cd"), title: d.title.trim(), brandId: scope.brandId, scope: (scope.brandId ? "cliente" : "agencia") as "cliente" | "agencia" };
+    s.dates = d.id ? s.dates.map((x) => (x.id === d.id ? row : x)) : [...s.dates, row]; return;
+  }
+  const row = { title: d.title.trim(), kind: d.kind, month: d.month, day: d.day, year: d.year, span: d.span, brand_id: scope.brandId, organization_id: scope.brandId ? null : await orgId() };
+  const r = d.id ? await db.from("calendar_dates").update(row).eq("id", d.id) : await db.from("calendar_dates").insert(row);
+  if (r.error) throw r.error;
+}
+
+export async function deleteCustomDate(id: string) {
+  if (isDemoMode()) { const s = demo(); s.dates = s.dates.filter((x) => x.id !== id); return; }
+  const { error } = await db.from("calendar_dates").delete().eq("id", id);
+  if (error) throw error;
+}

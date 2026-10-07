@@ -1376,3 +1376,65 @@ a.mp-block:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2
 .step-edit-actions { display: flex; gap: 2px; flex: none; }
 @media (max-width: 520px) { .step-edit li { flex-wrap: wrap; } .step-edit-actions { width: 100%; justify-content: flex-end; } }
 .demand-row:hover { background: var(--hover); }
+
+/* ---------- Calendário de planejamento do cliente ---------- */
+.plan-head { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-xl); }
+.plan-goal { display: flex; gap: 8px; align-items: flex-end; }
+.plan-goal .e-field { flex: 1; min-width: 0; }
+.plan-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.plan-wd { text-align: center; padding: 2px 0 4px; }
+.plan-day { min-height: 128px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: var(--r-md); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.plan-day.out { opacity: .45; }
+.plan-day.today { box-shadow: inset 0 0 0 2px var(--env-like); }
+.plan-day header { display: flex; align-items: center; justify-content: space-between; }
+.plan-day header b { font-size: 13px; }
+.plan-add { border: 0; background: transparent; color: var(--ink-3); width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity var(--dur-1); }
+.plan-day:hover .plan-add, .plan-add:focus-visible { opacity: 1; }
+.plan-add:hover { background: var(--hover); color: var(--ink); }
+.plan-date { font-size: 10.5px; line-height: 1.25; font-weight: 600; color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); border-radius: 6px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-band { border: 0; font: inherit; font-size: 11px; font-weight: 600; text-align: left; color: #fff; background: var(--c); padding: 2px 6px; margin: 0 -6px; border-radius: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 18px; }
+.plan-band.first { margin-left: 0; border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.plan-band.last { margin-right: 0; border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+.plan-chip { display: flex; align-items: center; gap: 5px; width: 100%; border: 0; font: inherit; font-size: 11.5px; text-align: left; color: var(--ink); background: var(--solid); box-shadow: inset 3px 0 0 var(--c), 0 0 0 1px var(--line); border-radius: 8px; padding: 4px 6px; cursor: pointer; min-width: 0; }
+.plan-chip:hover { box-shadow: inset 3px 0 0 var(--c), 0 0 0 1px var(--line-strong), var(--sh-1); }
+.plan-chip:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 1px; }
+.plan-chip .e-ic { color: var(--c); flex: none; }
+.plan-chip-art { width: 18px; height: 18px; border-radius: 4px; object-fit: contain; background: var(--glass); flex: none; }
+.plan-chip-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-chip-txt small { color: var(--ink-3); margin-right: 4px; }
+.plan-st { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ink-4); }
+.plan-st.t-doing { background: var(--env-workspace); } .plan-st.t-review { background: var(--warn); } .plan-st.t-approved, .plan-st.t-done { background: var(--ok); } .plan-st.t-adjust { background: var(--danger); }
+.plan-list-day { display: grid; gap: 8px; padding: 14px; border-radius: var(--r-xl); }
+.plan-list-row, .plan-review-open { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; padding: 8px; border-radius: var(--r-md); cursor: pointer; min-width: 0; }
+.plan-list-row:hover, .plan-review-open:hover { background: var(--hover); }
+.plan-review-open { display: block; padding: 4px 6px; }
+.plan-review-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-md); background: var(--glass); }
+.plan-review-date { width: 42px; flex: none; font-weight: 600; font-size: 13px; }
+.plan-sent { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in oklab, var(--warn) 12%, transparent); font-size: 13.5px; }
+.plan-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.plan-file { position: relative; display: grid; gap: 4px; justify-items: center; align-content: center; padding: 6px; border-radius: var(--r-md); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); min-height: 96px; font-size: 11px; min-width: 0; }
+.plan-file img { width: 100%; height: 64px; object-fit: contain; border-radius: 6px; }
+.plan-file small { max-width: 100%; color: var(--ink-3); }
+.plan-file button { position: absolute; top: 4px; right: 4px; border: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--solid); box-shadow: var(--sh-1); display: grid; place-items: center; cursor: pointer; }
+.plan-file.add { cursor: pointer; color: var(--ink-3); border: 1.5px dashed var(--line-strong); box-shadow: none; }
+.plan-file.add:hover { color: var(--ink); background: var(--hover); }
+.plan-check { display: grid; gap: 4px; }
+.plan-check-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.plan-check-x { border: 0; background: transparent; color: var(--ink-4); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; }
+.plan-check-x:hover { color: var(--danger); background: var(--hover); }
+.plan-swatch { width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
+.plan-swatch.on { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink); }
+@media (max-width: 900px) {
+  .plan-grid { grid-template-columns: repeat(7, minmax(44px, 1fr)); overflow-x: auto; }
+  .plan-day { min-height: 92px; }
+  .plan-chip-txt, .plan-date { font-size: 10px; }
+  .plan-goal { flex-direction: column; align-items: stretch; }
+}
+
+/* Configurações · datas do calendário */
+.cd-list { display: grid; gap: 4px; max-height: 420px; overflow: auto; }
+.cd-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); background: var(--glass); }
+.cd-when { width: 58px; flex: none; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+.cd-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.plan-month-dates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.plan-month-dates .plan-date { font-size: 12px; padding: 4px 10px; }

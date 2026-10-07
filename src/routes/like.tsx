@@ -1,7 +1,17 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { ModuleGate } from "@/components/echo/module-gate";
+import { useAccess } from "@/components/echo/session";
 
 // Toda rota /like/* passa por aqui: com o Like suspenso, nenhuma tela do módulo é montada.
+// Exceção: o calendário de planejamento, para a equipe. Ele usa tabelas próprias (não as do Like);
+// só o envio para aprovação depende do Like e continua bloqueado no servidor.
 export const Route = createFileRoute("/like")({
-  component: () => <ModuleGate module="like"><Outlet /></ModuleGate>,
+  component: LikeLayout,
 });
+
+function LikeLayout() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const { isTeam } = useAccess();
+  const planning = /^\/like\/[^/]+\/calendario\/?$/.test(path);
+  return <ModuleGate module="like" allowWhileSuspended={planning && !!isTeam}><Outlet /></ModuleGate>;
+}

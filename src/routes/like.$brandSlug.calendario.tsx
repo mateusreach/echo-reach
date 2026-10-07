@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EchoLayout } from "@/components/echo/layout";
+import { PlanningCalendar } from "@/components/echo/planning-calendar";
+import { useLikeSuspended } from "@/lib/modules";
 import { Chip, Segmented, Select } from "@/components/echo/controls";
 import { Badge, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Icon } from "@/components/echo/icon";
@@ -39,8 +41,21 @@ function PublishCalendar() {
   const [cursor, setCursor] = useState(() => new Date());
   const [channel, setChannel] = useState("");
   const [campaign, setCampaign] = useState("");
+  // Equipe: o planejamento do mês (rascunho, produção, revisão e envio). Cliente: só as publicações.
+  const [tab, setTab] = useState<"planejamento" | "publicacoes">("planejamento");
+  const likeOff = useLikeSuspended();
 
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
+  // Com o Like suspenso, a equipe só usa o planejamento (as publicações são do Like).
+  if (team && (tab === "planejamento" || likeOff)) return (
+    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Calendário do cliente">
+      <div className="stack-lg">
+        {likeOff ? <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes. O planejamento do mês funciona normalmente; o envio para aprovação volta quando o Like for reativado.</div>
+          : <Segmented value={tab} onChange={setTab} label="Calendário" items={[{ value: "planejamento", label: "Planejamento do mês", icon: "edit" }, { value: "publicacoes", label: "Publicações", icon: "calendar" }]} />}
+        <PlanningCalendar brandSlug={brandSlug} />
+      </div>
+    </EchoLayout>
+  );
   if (!ready || items.isLoading) return <EchoLayout env="like" wide demoData nav={nav}><Skeleton h={560} r={24} /></EchoLayout>;
   if (items.isError) return <EchoLayout env="like" wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
 
@@ -88,6 +103,7 @@ function PublishCalendar() {
   return (
     <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Calendário de publicação">
       <div className="stack-lg">
+        {team && <Segmented value={tab} onChange={setTab} label="Calendário" items={[{ value: "planejamento", label: "Planejamento do mês", icon: "edit" }, { value: "publicacoes", label: "Publicações", icon: "calendar" }]} />}
         <div className="e-row between wrap" style={{ gap: 10 }}>
           <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "mes", label: "Mês", icon: "calendar" }, { value: "semana", label: "Semana", icon: "kanban" }, { value: "lista", label: "Lista", icon: "list" }]} />
           <div className="e-row wrap" style={{ gap: 6 }}>

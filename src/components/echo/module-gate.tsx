@@ -33,9 +33,9 @@ export function ModuleSuspended({ module, reason, guest }: { module: PlatformMod
   );
 }
 
-export function ModuleGate({ module, children }: { module: PlatformModule; children: ReactNode }) {
+export function ModuleGate({ module, children, allowWhileSuspended }: { module: PlatformModule; children: ReactNode; allowWhileSuspended?: boolean }) {
   const state = useModuleState(module);
   if (!state.data) return <div className="module-off"><Skeleton h={220} r={24} /></div>;
-  if (state.data.suspended) return <ModuleSuspended module={module} reason={state.data.reason} />;
+  if (state.data.suspended && !allowWhileSuspended) return <ModuleSuspended module={module} reason={state.data.reason} />;
   return <>{children}</>;
 }
