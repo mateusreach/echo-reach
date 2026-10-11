@@ -15,7 +15,8 @@ const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 10)}`;
 
 export type NotifyKind =
   | "like.nova_rodada" | "like.nova_versao" | "like.lembrete" | "like.mencao" | "like.resposta"
-  | "like.comentario" | "like.decisao" | "like.ajuste" | "like.rodada_vencida";
+  | "like.comentario" | "like.decisao" | "like.ajuste" | "like.rodada_vencida"
+  | "workspace.atribuicao" | "workspace.avaliacao";
 export type Notification = { id: string; userId: string; brandSlug: string | null; kind: NotifyKind | string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string; dedupeKey?: string | null };
 export type Prefs = { events: Partial<Record<NotifyKind, boolean>>; inApp: boolean; email: boolean; dailyDigest: boolean; quietStart: string | null; quietEnd: string | null };
 
@@ -41,6 +42,8 @@ function seedDemo() {
   const ago = (h: number) => new Date(Date.now() - h * 3600e3).toISOString();
   const mk = (userId: string, kind: NotifyKind, title: string, body: string | null, link: string, h: number, read = false): Notification => ({ id: uid("nt"), userId, brandSlug: "fina-fragrancia", kind, title, body, link, readAt: read ? ago(h - 0.5) : null, createdAt: ago(h) });
   demo.list.push(
+    mk("u-helena", "workspace.atribuicao", "Uma tarefa foi atribuída a você", "Artes · Feed", "/workspace/cliente/fina-fragrancia", 1),
+    mk("u-helena", "workspace.avaliacao", "Material pronto para avaliação interna", "Roteiro do Reels de lançamento", "/workspace/avaliacoes", 3),
     mk("u-helena", "like.comentario", "Carla Mendes comentou em Reels de bastidores", "Aqui dá para mostrar mais o rótulo?", "/like/fina-fragrancia", 20),
     mk("u-helena", "like.rodada_vencida", "Rodada vencida: Feed · Zelus", "O prazo de decisão passou.", "/like/zelus", 30, true),
     mk("u-helena", "like.decisao", "Paulo Nunes aprovou Post: bastidores", null, "/like/isabela-gomes", 60, true),
@@ -83,7 +86,8 @@ const isLikeNotice = (n: { kind: string; link?: string | null }) => n.kind.start
 export async function listNotifications(userId: string, limit = 30): Promise<Notification[]> {
   const likeOff = (await getModuleState("like")).suspended;
   if (isDemoMode()) { seedDemo(); return clone(demo.list.filter((n) => n.userId === userId && !(likeOff && isLikeNotice(n))).slice(0, limit)); }
-  const { data } = await db.from("notifications").select("*, brands(slug)").eq("user_id", userId).order("created_at", { ascending: false }).limit(limit);
+  const { data, error } = await db.from("notifications").select("*, brands(slug)").eq("user_id", userId).order("created_at", { ascending: false }).limit(limit);
+  if (error) throw error;
   return ((data ?? []) as any[]).filter((n) => !(likeOff && isLikeNotice(n))).map((n) => ({ id: n.id, userId: n.user_id, brandSlug: n.brands?.slug ?? null, kind: n.kind, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at }));
 }
 

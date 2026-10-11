@@ -1,3 +1,4 @@
+import { ClientWorkflowSettings } from "./client-workflow";
 // ---------------------------------------------------------------------------
 // Echo · Cliente · administração
 // Dados e identidade, ambientes habilitados, pessoas e acessos e preferências de um cliente.
@@ -26,6 +27,7 @@ import { loadIntegrations } from "@/lib/settings-data";
 
 /** O que o cliente pode fazer: ver cada área e, no Like, comentar e aprovar. */
 const CLIENT_RIGHTS: { key: string; label: string; desc: string; needs?: string }[] = [
+  { key: "workspace.visualizar", label: "Workspace · demandas compartilhadas", desc: "Vê somente as tarefas marcadas como visíveis pela equipe." },
   { key: "espaco360.visualizar", label: "Espaço 360", desc: "Plano, campanhas, agenda e solicitações." },
   { key: "like.visualizar", label: "Like · ver materiais", desc: "Abre a caixa de aprovação." },
   { key: "like.comentar", label: "Like · comentar", desc: "Comenta e marca pontos no material.", needs: "like.visualizar" },
@@ -75,11 +77,11 @@ export function ClientAdmin({ brandSlug, tab, onTab, scope }: { brandSlug: strin
   return (
     <div className="stack-lg">
       <LineTabs<ClientAdminTab> value={cur} onChange={onTab} items={tabs} />
-      {cur === "dados" && <><InfoTab info={b} canEdit={canEdit} onSaved={refreshInfo} /><SpaceCustomizer info={b} canEdit={canEdit} onSaved={refreshInfo} /><IdentityEditor info={b} canEdit={canEdit} onBrandChanged={refreshInfo} /></>}
+      {cur === "dados" && <>{scope === "agency" && <Link to={`/workspace/cliente/${b.slug}` as never} search={{ tab: "responsaveis" } as never} className="e-btn secondary">Configurar responsáveis fixos por etapa</Link>}<InfoTab info={b} canEdit={canEdit} onSaved={refreshInfo} /><SpaceCustomizer info={b} canEdit={canEdit} onSaved={refreshInfo} /><IdentityEditor info={b} canEdit={canEdit} onBrandChanged={refreshInfo} /></>}
       {cur === "ambientes" && scope === "agency" && <ModulesTab info={b} canEdit={canEdit} />}
       {cur === "calendario" && scope === "agency" && <ClientCalendarSettings brandSlug={b.slug} canEdit={canEdit} />}
       {cur === "pessoas" && <AccessTab info={b} canEdit={canEdit} />}
-      {cur === "preferencias" && <><PreferencesTab /><IntegrationsTab info={b} /><HistoryTab info={b} /></>}
+      {cur === "preferencias" && <>{scope === "agency" && <ClientWorkflowSettings brandId={b.id} canEdit={canEdit} />}<PreferencesTab /><IntegrationsTab info={b} /><HistoryTab info={b} /></>}
     </div>
   );
 }

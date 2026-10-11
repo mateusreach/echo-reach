@@ -45,6 +45,11 @@ export type OpsTask = {
   attachments?: { name: string; url: string }[];
   completedAt?: string | null;
   ownerId?: string | null;
+  clientVisible?: boolean;
+  reviewOwnerId?: string | null;
+  reviewPriority?: number;
+  reviewPosition?: number;
+  reviewAt?: string | null;
 };
 
 export const DONE: WorkStatus = "Concluído";
@@ -101,20 +106,25 @@ export async function listOpsFronts(): Promise<FrontWithRisk[]> {
   return listFrontsWithRisk();
 }
 
-export async function listOpsTasks(): Promise<OpsTask[]> {
-  if (isDemoMode()) return structuredClone(demo().tasks);
+export async function listOpsTasks(): Promise<OpsTask[]> { return fetchOpsTasks(); }
+export async function listOpsTasksForBrand(brandId: string): Promise<OpsTask[]> { return fetchOpsTasks(brandId); }
+async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
+  if (isDemoMode()) return structuredClone(demo().tasks.filter((t) => !brandId || t.brand.id === brandId));
   const data: any[] = [];
   for (let offset = 0; ; offset += 500) {
-    const page = await db.from("workspace_tasks")
+    let query = db.from("workspace_tasks")
       .select("*, brands!inner(id, name, slug, status), workspace_fronts(name)")
       .or("status.is.null,status.neq.arquivado", { referencedTable: "brands" })
       .order("due_date", { ascending: true, nullsFirst: false }).order("id")
       .range(offset, offset + 499);
+    if (brandId) query = query.eq("brand_id", brandId);
+    const page = await query;
     if (page.error) throw page.error;
     data.push(...(page.data ?? []));
     if ((page.data?.length ?? 0) < 500) break;
   }
-  return ((data ?? []) as any[]).map((t) => ({
+  return ((data ?? []) as any[]).filter((t) => !t.archived_internal_step).map((t) => ({
+    clientVisible: !!t.client_visible, reviewOwnerId: t.review_owner_id, reviewPriority: t.review_priority ?? 0, reviewPosition: t.review_position ?? 0, reviewAt: t.review_at,
     id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
@@ -134,27 +144,25 @@ export async function myName(): Promise<string> {
 // ----- escrita ----------------------------------------------------------------
 
 export const EXTERNAL: WorkStatus = "Avaliação externa";
-/** A avaliação externa é do cliente (no Like): a equipe não conclui por ele. */
-export class ClientDecisionRequired extends Error { constructor() { super("Esta tarefa está com o cliente. Só a decisão dele no Like conclui a avaliação externa."); } }
-
+/** Conclusão operacional não registra uma decisão do cliente no Like. */
 export async function setTaskStatus(id: string, status: WorkStatus, opts: { from?: WorkStatus; override?: boolean } = {}) {
   if (isDemoMode()) {
     const t = demo().tasks.find((x) => x.id === id);
-    if (t && t.status === EXTERNAL && status === DONE && !opts.override) throw new ClientDecisionRequired();
     if (t) { t.status = status; t.since = nowISO(); t.completedAt = status === DONE ? toISO(today()) : null; }
     return;
-  }
-  if (!opts.override && status === DONE) {
-    const cur = opts.from ?? ((await db.from("workspace_tasks").select("status").eq("id", id).maybeSingle()).data?.status as WorkStatus | undefined);
-    if (cur === EXTERNAL) throw new ClientDecisionRequired();
   }
   await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
 }
 
-export type TaskPatch = Partial<Pick<OpsTask, "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
+export type TaskPatch = Partial<Pick<OpsTask, "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
 export async function patchTask(id: string, patch: TaskPatch) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); return; }
   const row: Record<string, unknown> = {};
+  if ("clientVisible" in patch) row.client_visible = patch.clientVisible;
+  if ("reviewOwnerId" in patch) row.review_owner_id = patch.reviewOwnerId;
+  if ("reviewPriority" in patch) row.review_priority = patch.reviewPriority;
+  if ("reviewPosition" in patch) row.review_position = patch.reviewPosition;
+  if ("reviewAt" in patch) row.review_at = patch.reviewAt;
   if ("owner" in patch) {
     row.owner_name = patch.owner;
     row.owner_id = await resolveOwnerId(patch.owner ?? null);
@@ -223,7 +231,7 @@ export function demoApprove(frontId: string, until: string) {
 
 // ----- Demandas: criar, ações em massa (com desfazer) --------------------------------
 
-async function resolveOwnerId(name: string | null): Promise<string | null> {
+export async function resolveOwnerId(name: string | null): Promise<string | null> {
   if (!name) return null;
   const [profiles, roles] = await Promise.all([
     supabase.from("profiles").select("id, display_name, email").eq("active", true),
@@ -252,7 +260,6 @@ type Snapshot = Pick<OpsTask, "id" | "status" | "owner" | "due" | "sector">;
 export async function bulkUpdate(tasks: OpsTask[], change: { status?: WorkStatus; owner?: string | null; shiftDays?: number; sector?: string | null }): Promise<() => Promise<void>> {
   const before: Snapshot[] = tasks.map((t) => ({ id: t.id, status: t.status, owner: t.owner, due: t.due, sector: t.sector }));
   for (const t of tasks) {
-    if (change.status === DONE && t.status === EXTERNAL) continue; // decisão do cliente
     if (change.status) await setTaskStatus(t.id, change.status, { from: t.status });
     const p: TaskPatch = {};
     if ("owner" in change) p.owner = change.owner ?? null;
@@ -323,14 +330,18 @@ async function writeReview(task: OpsTask, r: Omit<TaskReview, "id" | "taskId" | 
 }
 
 /**
- * Decisão interna. Aprovado: material do Like vai para Avaliação externa (o
- * cliente decide); o resto vai para Concluído. Ajuste: volta para Ajuste.
+ * Decisão interna: conclui a produção ou devolve para ajuste. Envio ao cliente é manual.
  */
 export async function submitInternalReview(task: OpsTask, input: { decision: "aprovado" | "ajuste"; phrases: string[]; comment: string; checklist: { item: string; ok: boolean }[] }): Promise<WorkStatus> {
+  if (!isDemoMode()) {
+    const { data, error } = await db.rpc("echo_decide_internal_review", { p_task: task.id, p_decision: input.decision, p_phrases: input.phrases, p_comment: input.comment, p_checklist: input.checklist });
+    if (error) throw error;
+    return data as WorkStatus;
+  }
+  const current = demo().tasks.find((t) => t.id === task.id);
+  if (!current || current.status !== "Avaliação interna") throw new Error("A tarefa já saiu da avaliação interna. Atualize a fila.");
   await writeReview(task, { scope: "interna", decision: input.decision, phrases: input.phrases, comment: input.comment.trim() || null, checklist: input.checklist });
-  // Material do Like aprovado internamente segue para o envio ao cliente (que o leva a Avaliação externa).
-  // Com o Like em ajustes, a produção é concluída normalmente: aprovação do cliente não é presumida.
-  if (input.decision === "aprovado" && task.likeMaterial && !(await getModuleState("like")).suspended) return EXTERNAL;
+  // A aprovação interna conclui a tarefa; enviar ao cliente é uma ação manual independente.
   const next: WorkStatus = input.decision === "ajuste" ? "Ajuste" : DONE;
   await setTaskStatus(task.id, next, { from: task.status });
   if (input.decision === "ajuste") await patchTask(task.id, { note: [task.note, `Ajuste pedido: ${[...input.phrases, input.comment.trim()].filter(Boolean).join(" · ")}`].filter(Boolean).join("\n") });

@@ -1,3 +1,6 @@
+import { loadClientWorkflow } from "@/lib/client-workflow-data";
+import { loadBrandInfo } from "@/lib/brand-settings-data";
+import { ClientHeader } from "@/components/echo/client-header";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { applyBrandColors } from "@/lib/branding";
@@ -34,6 +37,9 @@ export function SpaceShell({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { isTeam } = useAccess();
   const kind = useQuery({ queryKey: ["plan-kind", brandSlug], queryFn: () => planKind(brandSlug), enabled: !!brandSlug });
+  const info = useQuery({ queryKey: ["brand-info", brandSlug], queryFn: () => loadBrandInfo(brandSlug) });
+  const workflow = useQuery({ queryKey: ["client-workflow", info.data?.id], queryFn: () => loadClientWorkflow(info.data!.id), enabled: !!info.data });
+  const visible = (tab?: string) => (!!isTeam && !isViewingAsClient()) || !tab || !!workflow.data?.visible_sections.includes(tab);
   const showPlan = kind.data === "plano" || (!!isTeam && !isViewingAsClient());
   const s = { tab: undefined, filtro: undefined };
   return (
@@ -56,7 +62,7 @@ export function SpaceShell({
             { to: "/e360/$brandSlug/agenda", params: p, search: s, label: "Agenda", icon: "calendar" },
             { to: "/e360/$brandSlug/resultados", params: p, search: s, label: "Resultados", icon: "chart" },
             { to: "/e360/$brandSlug/personalizacao", params: p, search: s, label: "Personalização", icon: "palette" },
-          ]}
+          ].filter((item) => visible(item.search?.tab))}
           secondary={[
             { to: "/e360/$brandSlug", params: p, search: { tab: "estrategias" }, label: "Estratégias", exact: true, icon: "compass" },
             { to: "/e360/$brandSlug", params: p, search: { tab: "tarefas" }, label: "Tarefas", exact: true, icon: "checks" },
@@ -64,10 +70,11 @@ export function SpaceShell({
             { to: "/e360/$brandSlug", params: p, search: { tab: "notas" }, label: "Notas", exact: true, icon: "pin" },
             { to: "/e360/$brandSlug", params: p, search: { tab: "revisoes" }, label: "Revisões mensais", exact: true, icon: "chart" },
             { to: "/e360/$brandSlug", params: p, search: { tab: "canais" }, label: "Canais", exact: true, icon: "feed" },
-          ]}
+          ].filter((item) => visible(item.search?.tab))}
         />
       }
     >
+      <ClientHeader slug={brandSlug} />
       {children}
     </EchoLayout>
   );

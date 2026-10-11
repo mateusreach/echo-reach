@@ -1,3 +1,5 @@
+import { ClientHeader } from "@/components/echo/client-header";
+import { mergeOwners } from "@/lib/task-owners-data";
 import { WorkComposer } from "@/components/echo/work-composer";
 import { DeliveryEditor } from "@/components/echo/delivery-editor";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -55,6 +57,7 @@ function ClientOpsPage() {
 
   return (
     <div className="stack-lg">
+      <ClientHeader slug={brandSlug} />
       <section className="ops-head e-glass">
         <ClientLogo name={d.brand.name} logoUrl={d.brand.logoUrl} size="lg" />
         <div className="e-grow" style={{ minWidth: 0 }}>
@@ -234,7 +237,7 @@ function ApplyModal({ d, order, onClose, onDone }: { d: ClientOps; order: Order 
   useEffect(() => { if (order) setId(d.fronts.find((f) => f.front.id === order.frontId)?.front.template_id ?? d.templates.find((t) => t.name === "Feed do Instagram")?.id ?? d.templates[0]?.id ?? ""); }, [order?.id]);
   const likeOff = useLikeSuspended();
   const t = d.templates.find((x) => x.id === id);
-  const rows = t && order ? previewTemplate(t, d.owners, order.due, likeOff) : [];
+  const rows = t && order ? previewTemplate(t, mergeOwners(d.owners, d.defaults), order.due, likeOff) : [];
   return (
     <Modal open={!!order} onClose={onClose} icon="layers" title="Aplicar modelo de execução" sub={order?.title}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={busy} disabled={!t || busy} onClick={async () => { if (!t || !order) return; setBusy(true); try { const n = await applyExecTemplate(d, order, t); toast.success(n ? `${n} ${n === 1 ? "etapa criada" : "etapas criadas"}` : "Modelo já aplicado", { description: `${t.name} em ${order.title}` }); onDone(); onClose(); } catch { toast.error("Não foi possível aplicar."); } finally { setBusy(false); } }}>Criar {rows.length} etapas</Button></>}>
@@ -318,28 +321,29 @@ function NewClientTask({ open, d, onClose, onDone }: { open: boolean; d: ClientO
 
 function Owners({ d, onChanged }: { d: ClientOps; onChanged: () => void }) {
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
-  const titles = useMemo(() => [...new Set([...d.templates.flatMap((t) => t.tasks.map((x) => x.title)), ...d.owners.map((o) => o.task_title)])], [d]);
-  const init = () => titles.map((t) => d.owners.find((o) => o.task_title.toLowerCase() === t.toLowerCase()) ?? { task_title: t, owner_name: null, days_before: d.templates.flatMap((x) => x.tasks).find((x) => x.title === t)?.days_before ?? null });
+  const titles = useMemo(() => [...new Map([...d.templates.flatMap((t) => t.tasks.map((x) => x.title)), ...d.defaults.map((o) => o.task_title), ...d.owners.map((o) => o.task_title)].filter((t) => !/^avaliação interna(?:\s|$)/i.test(t.trim())).map((t) => [t.trim().toLowerCase(), t.trim()] as const)).values()], [d]);
+  const inherited = (title: string) => d.defaults.find((x) => x.task_title.trim().toLowerCase() === title.trim().toLowerCase());
+  const init = () => titles.map((t) => d.owners.find((o) => o.task_title.trim().toLowerCase() === t.toLowerCase()) ?? { task_title: t, owner_name: null, days_before: null });
   const [rows, setRows] = useState<Owner[]>(init);
   useEffect(() => setRows(init()), [d]);
   const dirty = JSON.stringify(rows) !== JSON.stringify(init());
   const names = [...new Set([...(people.data ?? []).map((p) => p.name), ...rows.map((r) => r.owner_name).filter(Boolean) as string[]])];
   return (
     <section className="settings-section e-glass">
-      <header><h2 className="e-h3" style={{ margin: 0 }}>Responsáveis de {d.brand.name}</h2><p className="e-small" style={{ margin: "4px 0 0" }}>Quem faz cada etapa dos modelos neste cliente e com quantos dias de antecedência do prazo final. Vale ao aplicar um modelo.</p></header>
+      <header><h2 className="e-h3" style={{ margin: 0 }}>Responsáveis de {d.brand.name}</h2><p className="e-small" style={{ margin: "4px 0 0" }}>Novas demandas já nascem com o responsável. Deixe em “Padrão da agência” para seguir a regra geral e escolha alguém só quando este cliente for exceção.</p><Link to="/agencia/configuracoes" search={{ secao: "responsaveis" } as never} className="e-link">Padrões da agência <Icon name="arrowRight" size="sm" /></Link></header>
       <div className="owner-table" role="table">
         <div className="owner-row head" role="row"><span role="columnheader">Etapa</span><span role="columnheader">Responsável</span><span role="columnheader">Dias antes</span></div>
         {rows.map((r, i) => (
           <div key={r.task_title} className="owner-row" role="row">
             <b role="cell">{r.task_title}</b>
-            <div role="cell"><Select value={r.owner_name ?? ""} placeholder="Sem responsável" onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, owner_name: v || null } : x)))} options={[{ value: "", label: "Sem responsável" }, ...names.map((n) => ({ value: n, label: n }))]} /></div>
-            <div role="cell"><input className="e-input sm tnum" type="number" min={0} max={60} value={r.days_before ?? ""} aria-label={`Dias antes para ${r.task_title}`} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, days_before: e.target.value === "" ? null : Number(e.target.value) } : x)))} /></div>
+            <div role="cell"><Select value={r.owner_name ?? ""} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, owner_name: v || null } : x)))} options={[{ value: "", label: inherited(r.task_title)?.owner_name ? `Padrão da agência · ${inherited(r.task_title)!.owner_name}` : "Sem responsável" }, ...names.map((n) => ({ value: n, label: n }))]} /></div>
+            <div role="cell"><input className="e-input sm tnum" type="number" min={0} max={60} value={r.days_before ?? ""} placeholder={inherited(r.task_title)?.days_before != null ? String(inherited(r.task_title)!.days_before) : ""} aria-label={`Dias antes para ${r.task_title}`} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, days_before: e.target.value === "" ? null : Number(e.target.value) } : x)))} /></div>
           </div>
         ))}
       </div>
       <div className="e-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="ghost" disabled={!dirty} onClick={() => setRows(init())}>Desfazer</Button>
-        <Button icon="check" disabled={!dirty} onClick={async () => { await saveOwners(d, rows); toast.success("Responsáveis salvos"); onChanged(); }}>Salvar</Button>
+        <Button icon="check" disabled={!dirty} onClick={async () => { try { await saveOwners(d, rows); toast.success("Responsáveis salvos"); onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar responsáveis"); } }}>Salvar</Button>
       </div>
     </section>
   );

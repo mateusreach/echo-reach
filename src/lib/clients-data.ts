@@ -106,16 +106,18 @@ function fromBrand(b: Brand, extra: Partial<ClientCard> = {}): ClientCard {
   };
 }
 
-export async function listPortfolio(): Promise<ClientCard[]> {
+export async function listPortfolio(): Promise<ClientCard[]> { return fetchPortfolio(); }
+async function fetchPortfolio(brandId?: string): Promise<ClientCard[]> {
   if (isDemoMode()) return demo();
   const todayISO = toISO(today());
+  const scoped = (query: any) => brandId ? query.eq("brand_id", brandId) : query;
   const [brands, fronts, tasks] = await Promise.all([
     listBrands(true),
-    supabase.from("workspace_fronts").select("id, brand_id, name, recurrence, approved_until, lead_days"),
-    supabase.from("workspace_tasks").select("brand_id, title, status, due_date, owner_name, updated_at").neq("status", "Concluído"),
+    scoped(supabase.from("workspace_fronts").select("id, brand_id, name, recurrence, approved_until, lead_days")),
+    scoped(supabase.from("workspace_tasks").select("brand_id, title, status, due_date, owner_name, updated_at, archived_internal_step").neq("status", "Concluído")),
   ]);
   const fr = (fronts.data ?? []) as any[];
-  const tk = (tasks.data ?? []) as any[];
+  const tk = ((tasks.data ?? []) as any[]).filter((t) => !t.archived_internal_step);
   return brands.map((b) => {
     const mine = tk.filter((t) => t.brand_id === b.id);
     const last = [...mine].sort((a, c) => (c.updated_at ?? "").localeCompare(a.updated_at ?? ""))[0];
@@ -158,7 +160,7 @@ export async function loadClientHub(slug: string): Promise<ClientHubData | null>
   }
   const { data: b } = await supabase.from("brands").select("*").eq("slug", slug).maybeSingle();
   if (!b) return null;
-  const all = await listPortfolio();
+  const all = await fetchPortfolio(b.id);
   const client = all.find((x) => x.id === b.id) ?? fromBrand(b as Brand);
   const count = async (table: string, extra?: (q: any) => any) => {
     let q = (supabase as any).from(table).select("id", { count: "exact", head: true }).eq("brand_id", b.id);

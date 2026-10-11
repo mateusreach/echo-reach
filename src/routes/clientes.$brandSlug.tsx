@@ -1,3 +1,4 @@
+import { ClientHeader } from "@/components/echo/client-header";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { loadClientHub, clientGradient } from "@/lib/clients-data";
@@ -22,12 +23,8 @@ function ClientHub() {
   ] as const;
   return <div className="stack-lg">
     <Link to="/clientes" className="e-link"><Icon name="chevLeft" size="sm" /> Todos os clientes</Link>
-    <header className="client-hub-head e-glass" style={{ ["--client-gradient" as string]: clientGradient(c) }}>
-      <ClientLogo name={c.name} logoUrl={c.logoUrl} size="lg" />
-      <div className="e-grow"><span className="e-label">Cliente · {c.segment ?? "Marca"}</span><h1 className="e-h2" style={{ margin: "4px 0" }}>{c.name}</h1><span className="e-caption">Brand → Workspace → Like → Espaço 360</span></div>
-      <Badge tone="glass">{c.status}</Badge>
-    </header>
+    <ClientHeader slug={brandSlug} />
     <div className="client-hub-grid">{places.map((p) => <Link to={p.href as never} key={p.name} className="client-hub-place e-glass" style={{ ["--place-color" as string]: p.color }}><span className="client-hub-icon"><Icon name={p.icon} /></span><b>{p.name}</b><span className="e-caption">{p.text}</span><span className="e-link">{p.action} <Icon name="arrowRight" size="sm" /></span></Link>)}</div>
-    <div className="e-row wrap" style={{ gap: 8 }}><Link to={`/like/${c.slug}/calendario` as never} className="e-btn secondary"><Icon name="calendar" size="sm" /> Calendário de aprovações</Link><Link to={`/like/${c.slug}/enviar` as never} className="e-btn primary"><Icon name="send" size="sm" /> Enviar para aprovação</Link><Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: c.slug } as never} className="e-btn ghost"><Icon name="sliders" size="sm" /> Configurar cliente</Link></div>
+    <div className="e-row wrap" style={{ gap: 8 }}><Link to={`/workspace/cliente/${c.slug}` as never} search={{ tab: "responsaveis" } as never} className="e-btn secondary">Responsáveis fixos</Link><Link to={`/like/${c.slug}/calendario` as never} className="e-btn secondary"><Icon name="calendar" size="sm" /> Calendário de aprovações</Link><Link to={`/like/${c.slug}/enviar` as never} className="e-btn primary"><Icon name="send" size="sm" /> Enviar para aprovação</Link><Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: c.slug } as never} className="e-btn ghost"><Icon name="sliders" size="sm" /> Configurar cliente</Link></div>
   </div>;
 }

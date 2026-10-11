@@ -1135,8 +1135,6 @@ button.member-card:focus-visible { outline: none; box-shadow: var(--e-ring); }
 @media (max-width: 600px) { .echo-dock { width: calc(100vw - 20px); justify-content: space-around; gap: 0; padding: 8px 4px 7px; } .echo-dock-link { padding: 2px 2px; min-width: 0; font-size: 10px; flex: 1; } .dock-ic { width: 36px; height: 36px; } .echo-quick-idea { bottom: 100px; right: 12px; } }
 @media print { .echo-dock, .echo-quick-idea { display: none; } }
 
-.home-operation { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
-.home-operation > :first-child { grid-row: span 2; }
 .home-agenda { display: grid; gap: 18px; }
 .mini-calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
 .mini-calendar button { min-height: 36px; border: 0; border-radius: 10px; color: var(--ink); background: transparent; position: relative; }
@@ -1145,7 +1143,6 @@ button.member-card:focus-visible { outline: none; box-shadow: var(--e-ring); }
 .compact-work { display: grid; gap: 3px; padding: 8px 0; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); font-size: 13px; }
 .compact-work small { color: var(--ink-3); }
 .compact-goal { display: grid; gap: 7px; padding: 9px 0; font-size: 13px; }
-@media (max-width: 760px) { .home-operation { grid-template-columns: 1fr; } .home-operation > :first-child { grid-row: auto; } }
 
 /* ---------- Agenda: dia, 3 dias e semana (colunas por dia) ---------- */
 .cal-days { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); gap: 6px; padding: 8px; border-radius: var(--r-2xl); }
@@ -1289,18 +1286,11 @@ button.now-row { width: 100%; border: 0; background: transparent; font: inherit;
 .echo-home { width: min(1200px, calc(100% - 40px)); }
 .home-hero { padding-block: 28px; }
 .home-mark { max-width: 180px; }
-.home-operation { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
-.home-operation > :first-child { grid-column: 2; grid-row: 1 / span 2; }
-.home-operation > :nth-child(2), .home-operation > :nth-child(3) { grid-column: 1; }
-.home-operation > :nth-child(2) { grid-row: 1; }
 .goal-progress-card { padding: 16px; display: grid; gap: 14px; border-radius: var(--r-lg); text-align: left; min-width: 0; }
 .goal-progress-card + .goal-progress-card { margin-top: 12px; }
 .goal-progress-card.reached { box-shadow: inset 0 0 0 1px var(--ok-fill); }
 .goal-checklist { display: grid; gap: 10px; }
 @media (max-width: 760px) {
-  .home-operation { grid-template-columns: minmax(0, 1fr); }
-  .home-operation > :first-child { grid-column: 1; grid-row: 2; }
-  .home-operation > :nth-child(2) { grid-row: 1; }
   .echo-home { width: calc(100% - 24px); }
   .home-mark { display: none; }
 }
@@ -1438,3 +1428,58 @@ a.mp-block:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2
 .cd-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .plan-month-dates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .plan-month-dates .plan-date { font-size: 12px; padding: 4px 10px; }
+
+/* Ajustes 11/10: "Minha agenda" é a área principal; Meu Painel e metas numa coluna lateral contida. */
+.home-operation { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; align-items: start; }
+.home-operation-main, .home-operation-sidebar { display: grid; gap: 16px; min-width: 0; }
+.home-operation-sidebar .mp-grid, .mp-grid.compact { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.home-operation-sidebar .mp-block { padding: 10px 12px; }
+.mp-block { min-width: 0; overflow-wrap: anywhere; }
+.agenda-week { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)) auto; gap: 6px; align-items: center; }
+.agenda-day { display: grid; justify-items: center; gap: 2px; padding: 8px 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--ink); position: relative; cursor: pointer; min-width: 0; }
+.agenda-day small { font-size: 11px; color: var(--ink-3); text-transform: capitalize; }
+.agenda-day b { font-size: 18px; font-weight: 600; }
+.agenda-day:hover { background: var(--glass-fill-2, rgba(127,127,127,.08)); }
+.agenda-day.today b { color: var(--env-workspace); }
+.agenda-day.on { background: var(--env-workspace); }
+.agenda-day.on small, .agenda-day.on b { color: #fff; }
+.agenda-day i { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.agenda-day.on i { background: #fff; }
+.agenda-day:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
+.agenda-list { display: grid; margin: 6px 0 12px; }
+.agenda-group { padding: 10px 0 2px; }
+.agenda-work { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.agenda-work-main { display: grid; gap: 3px; flex: 1; min-width: 0; color: var(--ink); text-decoration: none; }
+.agenda-work-main b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-work-main small { color: var(--ink-3); font-size: 12px; }
+.agenda-work.late .agenda-work-main small { color: var(--late-ink, #c2410c); }
+a.agenda-work-main:hover b { text-decoration: underline; }
+@media (max-width: 900px) {
+  .home-operation { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) { .agenda-week { grid-template-columns: repeat(7, minmax(0, 1fr)); } .agenda-week > .e-btn { display: none; } }
+/* Apenas ponteiro preciso: todos os destinos continuam acessíveis por teclado. */
+@media (hover: hover) and (pointer: fine) {
+  .echo-dock-main:not(:hover):not(:focus-within) { min-height: 48px; width: min(340px, calc(100vw - 20px)); padding: 4px 8px; }
+  .echo-dock-main:not(:hover):not(:focus-within) .echo-dock-link { min-width: 0; min-height: 38px; padding: 0 8px; transform: none; }
+  /* Rótulo fica invisível, mas continua sendo o nome acessível do link. */
+  .echo-dock-main:not(:hover):not(:focus-within) .dock-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .echo-dock-main:not(:hover):not(:focus-within) .dock-note { display: none; }
+  .echo-dock-main:not(:hover):not(:focus-within) .dock-ic { width: 30px; height: 30px; box-shadow: none; }
+}
+.echo-dock-main { transition: width 220ms var(--ease-out), min-height 220ms var(--ease-out), padding 220ms var(--ease-out); }
+.echo-dock-main .dock-ic { transition: width 220ms var(--ease-out), height 220ms var(--ease-out), transform 160ms var(--ease-out); }
+/* Toque: sem hover, o dock já nasce compacto e não cobre campos. */
+@media (hover: none), (pointer: coarse) {
+  .echo-dock-main { min-height: 58px; padding: 5px 8px; width: min(400px, calc(100vw - 20px)); }
+  .echo-dock-main .dock-ic { width: 30px; height: 30px; }
+  .echo-dock-main .dock-note { display: none; }
+  .echo-dock-main .echo-dock-link { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .echo-dock-main, .echo-dock-main .dock-ic { transition: none; } }
+/* Fila de avaliação interna */
+.review-pos { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 9px; background: var(--review-fill, rgba(124,58,237,.12)); color: var(--review-ink, var(--ink)); font-size: 12px; font-weight: 700; flex: none; }
+.review-move { display: inline-flex; flex-direction: column; gap: 0; }
+.review-move .e-btn { min-height: 20px; height: 20px; padding: 0 4px; }
+.review-queue-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; padding: 12px 16px 0; }
+.review-availability summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; }

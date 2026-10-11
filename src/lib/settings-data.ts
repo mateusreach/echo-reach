@@ -109,7 +109,7 @@ export type Sector = { id: string; name: string; order_index: number; tasks: num
 
 const normItems = (raw: unknown): ExecItem[] =>
   Array.isArray(raw)
-    ? (raw as any[]).filter((x) => x && typeof x.title === "string").map((x) => ({
+    ? (raw as any[]).filter((x) => x && typeof x.title === "string" && !/^avaliação interna(?:\s|$)/i.test(x.title.trim())).map((x) => ({
       title: x.title, sector: x.sector ?? null, days_before: Number(x.days_before ?? 0) || 0, requires_review: !!x.requires_review,
       like_approval: !!x.like_approval, material_type: x.material_type ?? null,
     }))

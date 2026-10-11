@@ -1,7 +1,9 @@
+import { useClientLogo } from "./client-images";
+import { StorageImage } from "../reach/storage-image";
 // ---------------------------------------------------------------------------
 // Echo · Componentes básicos (mesma marcação e classes da Biblioteca Echo)
 // ---------------------------------------------------------------------------
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { useAvatarPhoto } from "./avatar-photos";
 
@@ -60,11 +62,14 @@ export function Avatar({ name, gradient, size, status, src }: { name: string; sr
 
 /** Logo do cliente: imagem quando existir, senão a inicial sobre o degradê do cliente. */
 export function ClientLogo({ name, logoUrl, gradient, size }: { name: string; logoUrl?: string | null; gradient?: string; size?: "sm" | "lg" }) {
-  if (logoUrl)
+  const savedLogo = useClientLogo(name, logoUrl !== undefined);
+  logoUrl = logoUrl === undefined ? savedLogo : logoUrl;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logoUrl && failed !== logoUrl)
     return (
       // Logo inteira, sem recorte: cabe no quadro com respiro, sobre fundo neutro.
       <span className={`e-logo has-img ${size ?? ""}`}>
-        <img src={logoUrl} alt="" />
+        <StorageImage src={logoUrl} alt="" onError={() => setFailed(logoUrl)} />
       </span>
     );
   return (

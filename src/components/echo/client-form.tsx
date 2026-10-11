@@ -35,7 +35,9 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
     setD(client
       ? { name: client.name, slug: client.slug, slugTouched: true, segment: client.segment ?? "", status: client.status, contract_type: client.contract ?? "recorrente", contact_name: client.contactName ?? "", contact_email: client.contactEmail ?? "", logo_url: client.logoUrl, cover_url: client.coverUrl ?? null, modules: { ...client.modules }, plan_kind: client.planKind ?? "plano" }
       : { name: "", slug: "", slugTouched: false, segment: "", status: "ativo", contract_type: "recorrente", contact_name: "", contact_email: "", logo_url: null, cover_url: null, modules: { ...DEFAULT_MODULES }, plan_kind: "plano" });
-  }, [open, client]);
+    // Só reinicia ao abrir ou trocar de cliente; recarregar os dados não descarta o que foi editado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, client?.id]);
 
   const turnedOff = () => (client && d ? MODULE_ROWS.filter((m) => client.modules[m.key] && !d.modules[m.key]).map((m) => m.label) : []);
 
@@ -92,8 +94,8 @@ export function ClientForm({ open, client, onClose, onSaved }: { open: boolean; 
             <Field label="E-mail do contato" type="email" value={d.contact_email} optional error={err.email} onChange={(e) => setD({ ...d, contact_email: e.target.value })} />
             </div>
             <div className="grid-2" style={{ gap: 12 }}>
-              <ImagePick label="Logo do cliente" value={d.logo_url} onChange={(logo_url) => setD({ ...d, logo_url })} folder={`brands/${client?.id ?? d.slug}/logo`} hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." />
-              <ImagePick label="Capa do perfil" value={d.cover_url} onChange={(cover_url) => setD({ ...d, cover_url })} folder={`brands/${client?.id ?? d.slug}/cover`} hint="Imagem horizontal. Fotos grandes são ajustadas automaticamente." wide />
+              <ImagePick label="Logo do cliente" value={d.logo_url} onChange={(logo_url) => setD((cur) => cur && { ...cur, logo_url })} folder={`brands/${client?.id ?? d.slug}/logo`} hint="JPG, PNG ou WebP. Fotos grandes são ajustadas automaticamente." />
+              <ImagePick label="Capa do perfil" value={d.cover_url} onChange={(cover_url) => setD((cur) => cur && { ...cur, cover_url })} folder={`brands/${client?.id ?? d.slug}/cover`} hint="Imagem horizontal. Fotos grandes são ajustadas automaticamente." wide />
             </div>
             <div className="e-stack" style={{ gap: 8 }}>
               <span className="e-label">Ambientes contratados</span>

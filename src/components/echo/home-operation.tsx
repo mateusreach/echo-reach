@@ -1,3 +1,4 @@
+import { MyPanel } from "./my-panel";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +10,7 @@ import { today, toISO } from "@/lib/workspace-data";
 import { useAccess } from "./session";
 import { GoalCard } from "./goal-card";
 import { Segmented } from "./controls";
+import { StatusMenu } from "./task-drawer";
 import type { OpsTask } from "@/lib/ops-data";
 
 export function HomeOperation() {
@@ -17,34 +19,65 @@ export function HomeOperation() {
   const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks });
   const goals = useQuery({ queryKey: ["weekly-goals"], queryFn: listWeeklyGoals });
   const calendar = useQuery({ queryKey: ["calendar-layers"], queryFn: listCalendarLayers });
-  const [month, setMonth] = useState(() => new Date(today().getFullYear(), today().getMonth(), 1));
+  const [weekStart, setWeekStart] = useState(() => mondayOf(today()));
   if (tasks.isLoading || goals.isLoading) return <Skeleton h={260} r={24} />;
   if (tasks.isError || goals.isError || calendar.isError) return <EmptyState kind="error" title="Não foi possível carregar a operação" actions={<Button onClick={() => { tasks.refetch(); goals.refetch(); calendar.refetch(); }}>Tentar novamente</Button>} />;
   const all = tasks.data ?? [];
+  const mine = all.filter((t) => t.status !== DONE && t.owner === session?.name);
   const open = all.filter((t) => t.status !== DONE && (session?.isAdmin || t.owner === session?.name));
   const week = weekOf(today());
   const activeGoals = (goals.data ?? []).filter((g) => goalApplies(g, week)).sort((a, b) => Number(["manual", "checklist"].includes(b.metric)) - Number(["manual", "checklist"].includes(a.metric)));
-  const dayTasks = open.filter((t) => t.due === selected);
+  const todayISO = toISO(today());
+  // A agenda é pessoal: o que está comigo no dia escolhido (e, hoje, o que ficou atrasado).
+  const dayTasks = mine.filter((t) => t.due === selected);
+  const late = selected === todayISO ? mine.filter((t) => !!t.due && t.due < todayISO) : [];
   const events = (calendar.data ?? []).filter((e) => e.date === selected);
-  const offset = (month.getDay() + 6) % 7;
-  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return toISO(d); });
+  const shift = (n: number) => { const d = new Date(weekStart); d.setDate(d.getDate() + n * 7); setWeekStart(d); };
   const link = (to: string, text: string) => <Link to={to as never} className="e-link">{text} <Icon name="arrowRight" size="sm" /></Link>;
+  const refresh = () => { void tasks.refetch(); };
+  const row = (t: OpsTask, overdue?: boolean) => (
+    <div key={t.id} className={`agenda-work${overdue ? " late" : ""}`}>
+      <Link to={`/workspace/cliente/${t.brand.slug}` as never} className="agenda-work-main"><b>{t.title}</b><small>{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""}{overdue && t.due ? ` · venceu ${new Date(`${t.due}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}` : ""}</small></Link>
+      <StatusMenu task={t} onChanged={refresh} />
+    </div>
+  );
   return <div className="home-operation">
-    <Panel title="Agenda rápida" icon="calendar" action={link("/workspace/agenda", "Abrir agenda")}>
-      <div className="home-agenda">
-        <div>
-          <div className="e-row between"><Button variant="ghost" size="sm" icon="chevLeft" aria-label="Mês anterior" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} /><b>{month.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</b><Button variant="ghost" size="sm" icon="chevRight" aria-label="Próximo mês" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} /></div>
-          <div className="mini-calendar">{["S", "T", "Q", "Q", "S", "S", "D"].map((w, i) => <span key={`w${i}`} className="e-caption">{w}</span>)}{Array.from({ length: offset }, (_, i) => <span key={`blank${i}`} />)}{Array.from({ length: days }, (_, i) => { const date = toISO(new Date(month.getFullYear(), month.getMonth(), i + 1)); const count = open.filter((t) => t.due === date).length + (calendar.data ?? []).filter((e) => e.date === date).length; return <button type="button" key={date} aria-pressed={selected === date} aria-label={`${i + 1}, ${count} compromissos`} className={selected === date ? "on" : ""} onClick={() => setSelected(date)}>{i + 1}{count > 0 && <i />}</button>; })}</div>
+    <div className="home-operation-main">
+      <Panel title="Minha agenda" icon="calendar" count={dayTasks.length + late.length || undefined} action={link("/workspace/agenda", "Agenda completa")} className="home-agenda-panel">
+        <div className="agenda-week" role="group" aria-label="Escolher dia">
+          <Button variant="ghost" size="sm" icon="chevLeft" aria-label="Semana anterior" onClick={() => shift(-1)} />
+          {days.map((date) => { const d = new Date(`${date}T12:00:00`); const count = mine.filter((t) => t.due === date).length + (calendar.data ?? []).filter((e) => e.date === date).length; return (
+            <button type="button" key={date} aria-pressed={selected === date} className={`agenda-day${selected === date ? " on" : ""}${date === todayISO ? " today" : ""}`} onClick={() => setSelected(date)}>
+              <small>{d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</small><b>{d.getDate()}</b>{count > 0 && <i aria-label={`${count} compromissos`} />}
+            </button>); })}
+          <Button variant="ghost" size="sm" icon="chevRight" aria-label="Próxima semana" onClick={() => shift(1)} />
         </div>
-        <div className="stack" style={{ gap: 8 }}><span className="e-label">{new Date(`${selected}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}</span>{dayTasks.slice(0, 4).map((t) => <Link key={t.id} to={`/workspace/cliente/${t.brand.slug}` as never} className="compact-work"><b>{t.title}</b><small>{t.brand.name} · {t.owner || "Atribuir responsável"}</small></Link>)}{events.slice(0, 3).map((e) => <div key={e.id} className="compact-work"><b>{e.title}</b><small>{e.brand.name} · {e.kind}</small></div>)}{!dayTasks.length && !events.length && <span className="e-caption">Sem compromissos neste dia.</span>}{link("/workspace/demandas", "Abrir minhas tarefas")}</div>
-      </div>
-    </Panel>
-    <Panel title="Metas da semana" icon="flag" action={link("/workspace/metas", "Gerenciar")}>
-      {activeGoals.length ? activeGoals.slice(0, 4).map((g) => <GoalCard key={g.id} goal={g} week={week} tasks={all} />) : <EmptyState compact title="Defina as metas desta semana" icon="flag" actions={link("/workspace/metas", "Criar meta")} />}
-    </Panel>
-    {session?.isAdmin && <TeamNow open={open} />}
+        <div className="e-row between" style={{ marginTop: 12 }}>
+          <span className="e-label">{selected === todayISO ? "Hoje · " : ""}{new Date(`${selected}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span>
+          {selected !== todayISO && <button type="button" className="e-link" onClick={() => { setSelected(todayISO); setWeekStart(mondayOf(today())); }}>Voltar para hoje</button>}
+        </div>
+        <div className="agenda-list">
+          {late.length > 0 && <><span className="e-caption agenda-group">Atrasadas · {late.length}</span>{late.map((t) => row(t, true))}</>}
+          {dayTasks.length > 0 && late.length > 0 && <span className="e-caption agenda-group">Para este dia</span>}
+          {dayTasks.map((t) => row(t))}
+          {events.map((e) => <div key={e.id} className="agenda-work event"><span className="agenda-work-main"><b>{e.title}</b><small>{e.brand.name} · {e.kind}</small></span></div>)}
+          {!dayTasks.length && !events.length && !late.length && <EmptyState compact icon="checkCircle" title="Nada com você neste dia" text="Escolha outro dia na semana ou abra suas tarefas." />}
+        </div>
+        {link("/workspace/demandas", "Abrir minhas tarefas")}
+      </Panel>
+      {session?.isAdmin && <TeamNow open={open} />}
+    </div>
+    <aside className="home-operation-sidebar" aria-label="Painel e metas">
+      <MyPanel page="inicio" compact />
+      <Panel title="Metas da semana" icon="flag" action={link("/workspace/metas", "Gerenciar")}>
+        {activeGoals.length ? activeGoals.slice(0, 4).map((g) => <GoalCard key={g.id} goal={g} week={week} tasks={all} />) : <EmptyState compact title="Defina as metas desta semana" icon="flag" actions={link("/workspace/metas", "Criar meta")} />}
+      </Panel>
+    </aside>
   </div>;
 }
+
+function mondayOf(d: Date) { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; }
 
 /** Onde a equipe está trabalhando: por padrão só as demandas do dia; escolha outra data ou veja tudo. */
 function TeamNow({ open }: { open: OpsTask[] }) {

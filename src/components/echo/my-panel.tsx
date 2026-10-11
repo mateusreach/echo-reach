@@ -38,9 +38,11 @@ function BlockView({ b }: { b: PanelBlock }) {
 }
 
 /** Mostra os blocos desta página. No Início aparece sempre (com convite a criar); nas outras, só se houver bloco. */
-export function MyPanel({ page }: { page: PanelPage }) {
+/** `compact`: coluna lateral, mostra os primeiros blocos e recolhe o resto. */
+export function MyPanel({ page, compact }: { page: PanelPage; compact?: boolean }) {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["my-panel"], queryFn: listPanel, enabled: ready, staleTime: 60_000 });
   const blocks = (q.data ?? []).filter((b) => b.pages.includes(page));
@@ -48,14 +50,17 @@ export function MyPanel({ page }: { page: PanelPage }) {
   return (
     <>
       <Panel title="Meu Painel" icon="grid" count={blocks.length || undefined}
-        action={<Button size="sm" variant="ghost" icon="sliders" onClick={() => setOpen(true)}>Personalizar</Button>}>
+        action={compact ? <Button size="sm" variant="ghost" icon="sliders" aria-label="Personalizar Meu Painel" title="Personalizar" onClick={() => setOpen(true)} /> : <Button size="sm" variant="ghost" icon="sliders" onClick={() => setOpen(true)}>Personalizar</Button>}>
         {!ready || q.isLoading ? <Skeleton h={90} r={16} /> : q.isError ? (
           <EmptyState compact kind="error" title="Não foi possível carregar o seu painel" actions={<Button size="sm" variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar de novo</Button>} />
         ) : blocks.length === 0 ? (
           <EmptyState compact icon="grid" title="Monte o seu painel" text="Guarde aqui os links do dia a dia (comercial, agenda, documentos, materiais), textos e imagens."
             actions={<Button size="sm" icon="plus" onClick={() => setOpen(true)}>Adicionar bloco</Button>} />
         ) : (
-          <div className="mp-grid">{blocks.map((b) => <BlockView key={b.id} b={b} />)}</div>
+          <>
+            <div className={`mp-grid${compact ? " compact" : ""}`}>{(compact && !all ? blocks.slice(0, 4) : blocks).map((b) => <BlockView key={b.id} b={b} />)}</div>
+            {compact && blocks.length > 4 && <button type="button" className="plan-toggle" aria-expanded={all} onClick={() => setAll(!all)}><Icon name={all ? "chevUp" : "chevDown"} size="sm" /> {all ? "Recolher" : `Ver todos (${blocks.length})`}</button>}
+          </>
         )}
       </Panel>
       <PanelManager open={open} onClose={() => setOpen(false)} blocks={q.data ?? []} />

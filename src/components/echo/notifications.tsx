@@ -14,6 +14,7 @@ import { listNotifications, markAllRead, markRead, subscribeNotifications, type 
 const ICON: Record<string, string> = {
   "like.nova_rodada": "inbox", "like.nova_versao": "refresh", "like.lembrete": "clock", "like.mencao": "at", "like.resposta": "reply",
   "like.comentario": "message", "like.decisao": "checkCircle", "like.ajuste": "edit", "like.rodada_vencida": "alert",
+  "workspace.atribuicao": "user", "workspace.avaliacao": "eye",
 };
 const rel = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -36,7 +37,7 @@ export function NotificationBell({ userId: liveUserId }: { userId?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const userId = isDemoMode() ? demoActor().id : liveUserId ?? "";
-  const q = useQuery({ queryKey: ["notifications", userId], queryFn: () => listNotifications(userId), enabled: !!userId, staleTime: 30_000 });
+  const q = useQuery({ queryKey: ["notifications", userId], queryFn: () => listNotifications(userId), enabled: !!userId, staleTime: 30_000, refetchInterval: 60_000 });
   useEffect(() => (userId ? subscribeNotifications(userId, () => qc.invalidateQueries({ queryKey: ["notifications", userId] })) : undefined), [userId]);
   useEffect(() => {
     if (!open) return;
@@ -59,7 +60,7 @@ export function NotificationBell({ userId: liveUserId }: { userId?: string }) {
       </button>
       {open && (
         <div className="e-pop right nt-panel" role="dialog" aria-label="Notificações">
-          <div className="nt-head"><b>Notificações</b>{unread > 0 && <button type="button" className="e-link" onClick={async () => { await markAllRead(userId); refresh(); }}>Marcar todas como lidas</button>}</div>
+          <div className="nt-head"><b>Notificações</b><button type="button" className="e-btn ghost icon sm" aria-label="Fechar notificações" onClick={() => setOpen(false)}><Icon name="x" size="sm" /></button>{unread > 0 && <button type="button" className="e-link" onClick={async () => { await markAllRead(userId); refresh(); }}>Marcar todas como lidas</button>}</div>
           {list.length === 0 ? <div className="nt-empty"><Icon name="bell" /><span>Nada por aqui ainda.</span></div> : (
             <div className="nt-list">
               {groups.map(({ g, items }) => (

@@ -1,3 +1,4 @@
+import { ClientWorkspace } from "@/components/echo/client-workspace";
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { goToLogin } from "@/lib/login-redirect";
 import { useEffect, useState } from "react";
@@ -34,6 +35,7 @@ const SECONDARY = [
  */
 function WorkspaceLayout() {
   const navigate = useNavigate();
+  const [client, setClient] = useState(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -63,7 +65,8 @@ function WorkspaceLayout() {
         );
         if (!active) return;
         if (!access.isAgency) {
-          setLoadError("O Workspace é interno da agência. Sua conta não tem acesso a esta área.");
+          setClient(true);
+          setReady(true);
           return;
         }
         if (access.permissions.includes(WORKSPACE_DENY_PERMISSION)) {
@@ -83,6 +86,8 @@ function WorkspaceLayout() {
   if (loadError) return <EchoBlocked title="Não foi possível abrir o Workspace" text={loadError} onRetry={() => setRetry((value) => value + 1)} />;
 
   if (!ready) return <EchoLoading label="Carregando Workspace…" />;
+
+  if (client) return <ClientWorkspace />;
 
   return (
     <EchoLayout

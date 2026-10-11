@@ -1,4 +1,5 @@
 import { useLikeSuspended } from "@/lib/modules";
+import { ClientWelcomeBySlug } from "@/components/echo/client-welcome";
 import { MyPanel } from "@/components/echo/my-panel";
 import { HomeOperation } from "@/components/echo/home-operation";
 import { TaskDrawer } from "@/components/echo/task-drawer";
@@ -131,9 +132,7 @@ function HomeContent({ data }: { data: HomeData }) {
         </span>
       </section>
 
-      <MyPanel page="inicio" />
-
-      {!isClient && <HomeOperation />}
+      {isClient ? <>{data.client && <ClientWelcomeBySlug slug={data.client.brand.slug} />}<MyPanel page="inicio" /></> : <HomeOperation />}
 
       <div className="home-section-head">
         <h2 className="e-h3">Agora</h2>

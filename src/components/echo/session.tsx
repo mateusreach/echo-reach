@@ -9,7 +9,7 @@ import { isSlowmo, restoreSlowmo, setSlowmo } from "./slowmo";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getFullAccess, WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
-import { brandModules, myBrands } from "@/lib/reach-data";
+import { brandModules, getBrandMembership, myBrands } from "@/lib/reach-data";
 import { isDemoMode } from "@/lib/home-data";
 import { useModuleState, type ModuleState } from "@/lib/modules";
 import { withTimeout } from "@/lib/with-timeout";
@@ -58,10 +58,12 @@ async function loadSession(): Promise<EchoSession> {
     };
   }
   const brands = await myBrands().catch(() => []);
+  const memberships = await Promise.all(brands.map((b) => getBrandMembership(b.id)));
   return {
     mode: "live", signedIn: true, name, role: "client", isAdmin: false, permissions: [], userId: access.userId ?? undefined, appearance,
     envs: {
       like: LIKE_ON,
+      workspace: { available: brands.some((b, i) => brandModules(b).workspace && memberships[i]?.permissions.includes("workspace.visualizar")), reason: "Acesso não liberado" },
       e360: brands.some((b) => brandModules(b).espaco360) ? { available: true } : { available: false, reason: "Não contratado" },
       brand: brands.some((b) => brandModules(b).biblioteca || brandModules(b).plano) ? { available: true } : { available: false, reason: "Não contratado" },
     },

@@ -35,17 +35,26 @@ function Section({ title, desc, aside, children }: { title: string; desc?: strin
 // ----- Personalização do espaço ---------------------------------------------------
 
 export function SpaceCustomizer({ info, canEdit, onSaved }: { info: BrandInfo; canEdit: boolean; onSaved: () => void }) {
+  const qc = useQueryClient();
   const [d, setD] = useState({ logo_url: info.logo_url, logo_frame: info.logo_frame, cover_url: info.cover_url, cover_frame: info.cover_frame, primary_color: info.primary_color ?? "", accent_color: info.accent_color ?? "" });
   const [saving, setSaving] = useState(false);
-  useEffect(() => setD({ logo_url: info.logo_url, logo_frame: info.logo_frame, cover_url: info.cover_url, cover_frame: info.cover_frame, primary_color: info.primary_color ?? "", accent_color: info.accent_color ?? "" }), [info]);
+  useEffect(() => setD({ logo_url: info.logo_url, logo_frame: info.logo_frame, cover_url: info.cover_url, cover_frame: info.cover_frame, primary_color: info.primary_color ?? "", accent_color: info.accent_color ?? "" }), [info.id, info.logo_url, info.logo_frame, info.cover_url, info.cover_frame, info.primary_color, info.accent_color]);
   const base = JSON.stringify({ logo_url: info.logo_url, logo_frame: info.logo_frame, cover_url: info.cover_url, cover_frame: info.cover_frame, primary_color: info.primary_color ?? "", accent_color: info.accent_color ?? "" });
   const dirty = JSON.stringify(d) !== base;
   const p1 = d.primary_color || "#6B4FE8";
   const p2 = d.accent_color || "#9C80F5";
+  const spread = () => { for (const key of ["client-images", "brand-info", "client-hub", "clients", "portfolio", "client-ops", "space", "like-box", "brand"]) void qc.invalidateQueries({ queryKey: [key] }); onSaved(); };
   const save = async () => {
     setSaving(true);
-    try { await saveBrandPatch(info.slug, info.id, { ...d, primary_color: d.primary_color || null, accent_color: d.accent_color || null }); applyBrandColors(d.primary_color || null, d.accent_color || null); toast.success("Espaço atualizado"); onSaved(); }
+    try { await saveBrandPatch(info.slug, info.id, { ...d, primary_color: d.primary_color || null, accent_color: d.accent_color || null }); applyBrandColors(d.primary_color || null, d.accent_color || null); toast.success("Espaço atualizado"); spread(); }
     catch { toast.error("Não foi possível salvar."); } finally { setSaving(false); }
+  };
+  // Imagens são gravadas assim que enviadas: um recarregamento dos dados não pode descartá-las.
+  const saveImage = async (field: "logo_url" | "cover_url", value: string | null) => {
+    const frame = field === "logo_url" ? "logo_frame" : "cover_frame";
+    setD((cur) => ({ ...cur, [field]: value, [frame]: null }));
+    try { await saveBrandPatch(info.slug, info.id, { [field]: value, [frame]: null }); toast.success(field === "logo_url" ? (value ? "Logo salva" : "Logo removida") : (value ? "Capa salva" : "Capa removida")); spread(); }
+    catch (e) { toast.error(e instanceof Error && e.message ? `Não foi possível salvar a imagem: ${e.message}` : "Não foi possível salvar a imagem."); throw e; }
   };
   return (
     <Section title="Espaço do cliente" desc="Capa, logo e cores que aparecem no cabeçalho do cliente no Espaço 360 e no Like. O caminho de cor de cada pessoa continua valendo no resto do Echo.">
@@ -60,10 +69,10 @@ export function SpaceCustomizer({ info, canEdit, onSaved }: { info: BrandInfo; c
       </div>
       <div className="grid-2" style={{ gap: 16 }}>
         <div className="e-stack" style={{ gap: 8 }}>
-          <ImagePick label="Logo" value={d.logo_url} disabled={!canEdit} folder={`marcas/${info.slug}`} hint="A logo aparece sempre inteira, sem cortes. PNG ou SVG com fundo transparente fica melhor." onChange={(v) => setD({ ...d, logo_url: v, logo_frame: null })} />
+          <ImagePick label="Logo" value={d.logo_url} disabled={!canEdit} folder={`brands/${info.id}/logo`} hint="A logo aparece sempre inteira, sem cortes. PNG ou SVG com fundo transparente fica melhor. Salva ao enviar." onChange={(v) => saveImage("logo_url", v)} />
         </div>
         <div className="e-stack" style={{ gap: 8 }}>
-          <ImagePick label="Capa" wide value={d.cover_url} disabled={!canEdit} folder={`marcas/${info.slug}`} hint="1600 × 400 px (4:1)." onChange={(v) => setD({ ...d, cover_url: v, cover_frame: null })} />
+          <ImagePick label="Capa" wide value={d.cover_url} disabled={!canEdit} folder={`brands/${info.id}/cover`} hint="1600 × 400 px (4:1). Salva ao enviar." onChange={(v) => saveImage("cover_url", v)} />
         </div>
       </div>
       <div className="color-pair">

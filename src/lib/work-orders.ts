@@ -8,6 +8,7 @@
 // e é única por item: reenviar o mesmo item devolve sempre a mesma entrega.
 // ---------------------------------------------------------------------------
 import { getModuleState } from "@/lib/modules";
+import { listOwnerDefaults, mergeOwners } from "@/lib/task-owners-data";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import {
@@ -200,12 +201,14 @@ export async function applyTemplateToWorkOrder(
   const items = templateTasks(template);
   if (items.length === 0) return 0;
   // Responsável e antecedência configurados para ESTE cliente têm prioridade sobre o modelo.
-  const [owners, members, like] = await Promise.all([listClientTaskOwners(target.brandId), listAssignableMembers(), getModuleState("like")]);
+  const [clientOwners, defaults, members, like] = await Promise.all([listClientTaskOwners(target.brandId), listOwnerDefaults().catch(() => []), listAssignableMembers(), getModuleState("like")]);
+  // O que o cliente não definiu herda o padrão da agência (ex.: Artes → Guilherme em todos os clientes).
+  const owners = mergeOwners(clientOwners, defaults);
   // Com o Like suspenso, nenhuma etapa nova depende da aprovação do cliente: a avaliação externa
   // não é criada e nenhuma etapa vira material do Like. A posição no modelo é mantida (idempotência).
-  const rows = items.map((item, i) => ({ item, i })).filter(({ item }) => !(like.suspended && isExternalReview(item.title))).map(({ item, i }) => {
+  const rows = items.map((item, i) => ({ item, i })).filter(({ item }) => !/^avaliação interna(?:\s|$)/i.test(item.title.trim()) && !(like.suspended && isExternalReview(item.title))).map(({ item, i }) => {
     const toLike = !!item.like_approval && !like.suspended;
-    const cfg = owners.find((o) => o.task_title.toLowerCase() === item.title.toLowerCase());
+    const cfg = owners.find((o) => o.task_title.trim().toLowerCase() === item.title.trim().toLowerCase());
     const ownerName = cfg?.owner_name ?? item.owner_name ?? null;
     const member = members.find((m) => m.name === ownerName);
     return {

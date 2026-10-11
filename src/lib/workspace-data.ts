@@ -352,7 +352,7 @@ export async function applyTemplate(
   template: WorkTemplate,
   target: { brand_id: string; front_id?: string | null; due_date?: string | null },
 ) {
-  const items = templateTasks(template);
+  const items = templateTasks(template).filter((item) => !/^avaliação interna(?:\s|$)/i.test(item.title.trim()));
   if (items.length === 0) return 0;
   const rows = items.map((item, i) => ({
     brand_id: target.brand_id,

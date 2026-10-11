@@ -4,7 +4,7 @@ import { routeTree } from "./routeTree.gen";
 import { RouteTransition } from "./components/reach/route-transition";
 
 export const getRouter = () => {
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
   const router = createRouter({
     routeTree,

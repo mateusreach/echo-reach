@@ -1,6 +1,7 @@
+import { StorageImage } from "./storage-image";
 // Renderização única do enquadramento de logo/capa do cliente. Qualquer
 // lugar do sistema que precise mostrar a logo aplicada (avatar circular) ou
-// a capa deve usar este componente — nunca um <img> com object-position
+// a capa deve usar este componente — nunca um <StorageImage> com object-position
 // próprio. Um único arquivo original (brand.logo_url / brand.cover_url) +
 // uma configuração de enquadramento (brand.logo_frame / brand.cover_frame),
 // nunca uma segunda imagem processada.
@@ -52,11 +53,12 @@ export function FramedImage({
 }) {
   if (!src) return null;
   const f = parseFrame(frame);
-  const hide = (e: React.SyntheticEvent<HTMLImageElement>) => { (e.currentTarget.closest(".framed") as HTMLElement | null)?.style.setProperty("display", "none"); };
+  const hide = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.visibility = "hidden"; };
   return (
     <div className={cn("framed relative overflow-hidden", shape === "circle" ? "rounded-full framed-circle" : "framed-rect", className)}>
-      {shape === "rect" && <img src={src} alt="" aria-hidden="true" loading="lazy" className="framed-backdrop" />}
-      <img
+      {shape === "rect" && <StorageImage src={src} alt="" aria-hidden="true" loading="lazy" className="framed-backdrop" />}
+      <StorageImage
+        key={src}
         src={src}
         alt={alt}
         loading="lazy"

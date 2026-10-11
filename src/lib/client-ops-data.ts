@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { brandModules, createChannel, getBrandBySlug, updateChannel, type BrandModules } from "@/lib/reach-data";
 import { addDays, createFront, frontPeriod, frontRisk, localDate, saveClientTaskOwner, toISO, today, updateFront, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
 import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, isExternalReview, workOrderKindLabel } from "@/lib/work-orders";
-import { demoOps, DONE, listOpsTasks, patchTask, type OpsTask } from "@/lib/ops-data";
+import { demoOps, resolveOwnerId, DONE, listOpsTasksForBrand, patchTask, type OpsTask } from "@/lib/ops-data";
+import { listOwnerDefaults, mergeOwners, type OwnerDefault } from "@/lib/task-owners-data";
 import { listExecTemplates, type ExecItem, type ExecTemplate } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
 
@@ -28,6 +29,8 @@ export type ClientOps = {
   orders: Order[];
   loose: OpsTask[];
   owners: Owner[];
+  /** Padrão da agência por tipo de etapa; o cliente só grava exceções. */
+  defaults: OwnerDefault[];
   templates: ExecTemplate[];
 };
 
@@ -91,19 +94,21 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
       orders: structuredClone(orders),
       loose: structuredClone(tasks.filter((t) => !t.workOrderId)),
       owners: structuredClone(c.owners),
+      defaults: await listOwnerDefaults(),
       templates: await listExecTemplates(),
     };
   }
   const b = (await getBrandBySlug(slug)) as any;
   if (!b) return null;
-  const [fr, wo, src, ch, ow, templates, all] = await Promise.all([
+  const [fr, wo, src, ch, ow, templates, all, defaults] = await Promise.all([
     db.from("workspace_fronts").select("*").eq("brand_id", b.id).order("order_index"),
     db.from("workspace_work_orders").select("*").eq("brand_id", b.id).order("period_start", { ascending: false }),
     db.from("workspace_work_order_sources").select("*").eq("brand_id", b.id),
     db.from("espaco360_channels").select("id, name, status").eq("brand_id", b.id).order("order_index"),
     db.from("workspace_client_task_owners").select("task_title, owner_name, days_before").eq("brand_id", b.id),
     listExecTemplates(),
-    listOpsTasks(),
+    listOpsTasksForBrand(b.id),
+    listOwnerDefaults().catch(() => [] as OwnerDefault[]),
   ]);
   for (const result of [fr, wo, src, ch, ow]) if (result.error) throw result.error;
   const tasks = all.filter((t) => t.brand.id === b.id);
@@ -123,13 +128,13 @@ export async function loadClientOps(slug: string): Promise<ClientOps | null> {
     modules: brandModules(b),
     channels: ch.data ?? [],
     fronts: ((fr.data ?? []) as Front[]).map((f) => ({ front: f, brand, ...frontRisk(f), period: frontPeriod(f) })),
-    orders, loose: tasks.filter((t) => !t.workOrderId), owners: ow.data ?? [], templates,
+    orders, loose: tasks.filter((t) => !t.workOrderId), owners: ow.data ?? [], defaults, templates,
   };
 }
 
 /** Prévia do modelo numa entrega: responsável e prazo pelo que o cliente definiu. */
 export function previewTemplate(template: ExecTemplate, owners: Owner[], due: string | null, likeSuspended = true) {
-  return template.tasks.filter((item: ExecItem) => !(likeSuspended && isExternalReview(item.title))).map((item: ExecItem) => {
+  return template.tasks.filter((item: ExecItem) => !/^avaliação interna(?:\s|$)/i.test(item.title.trim()) && !(likeSuspended && isExternalReview(item.title))).map((item: ExecItem) => {
     const toLike = !!item.like_approval && !likeSuspended;
     const cfg = owners.find((o) => o.task_title.toLowerCase() === item.title.toLowerCase());
     const days = cfg?.days_before ?? item.days_before ?? 0;
@@ -145,7 +150,7 @@ export async function applyExecTemplate(d: ClientOps, order: Order, template: Ex
     const key = `${order.id}:${template.id}`;
     if (appliedDemoTemplates.has(key)) return 0;
     const ops = demoOps();
-    const rows = previewTemplate(template, d.owners, order.due);
+    const rows = previewTemplate(template, mergeOwners(d.owners, d.defaults), order.due);
     const front = d.fronts.find((f) => f.front.id === order.frontId);
     for (const r of rows) ops.tasks.push({ id: uid("t"), title: r.title, brand: { id: d.brand.id, name: d.brand.name, slug: d.brand.slug }, frontId: order.frontId, frontName: front?.front.name ?? null, workOrderId: order.id, status: "Parada", owner: r.owner, due: r.due, sector: r.sector, note: null, requiresReview: r.review, since: new Date().toISOString(), remindedAt: null, likeMaterial: r.material });
     appliedDemoTemplates.add(key);
@@ -260,7 +265,10 @@ export async function saveFront(d: ClientOps, id: string | null, input: FrontInp
 
 export async function saveOwners(d: ClientOps, rows: Owner[]) {
   if (isDemoMode()) { demoClient(d.brand.slug, d.brand.id, d.brand.name).owners = structuredClone(rows); return; }
-  for (const r of rows) await saveClientTaskOwner({ brandId: d.brand.id, taskTitle: r.task_title, ownerName: r.owner_name, ownerId: null, daysBefore: r.days_before });
+  const names = [...new Set(rows.map((r) => r.owner_name).filter((name): name is string => !!name))];
+  const ids = new Map(await Promise.all(names.map(async (name) => [name, await resolveOwnerId(name)] as const)));
+  const { error } = await db.from("workspace_client_task_owners").upsert(rows.map((r) => ({ brand_id: d.brand.id, task_title: r.task_title.trim(), owner_name: r.owner_name, owner_id: r.owner_name ? ids.get(r.owner_name) ?? null : null, days_before: r.days_before })), { onConflict: "brand_id,task_title" });
+  if (error) throw error;
 }
 
 export async function saveChannel(d: ClientOps, id: string | null, patch: { name?: string; status?: string }) {

@@ -1,3 +1,5 @@
+import { loadClientWorkflow } from "@/lib/client-workflow-data";
+import { ClientWelcome } from "@/components/echo/client-welcome";
 import { useLikeSuspended } from "@/lib/modules";
 import { DispatchSpaceWork } from "@/components/echo/dispatch-space-work";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -54,6 +56,7 @@ function SpaceCenter() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["space", brandSlug], queryFn: () => loadSpace(brandSlug), enabled: ready });
+  const workflow = useQuery({ queryKey: ["client-workflow", q.data?.brand.id], queryFn: () => loadClientWorkflow(q.data!.brand.id), enabled: !!q.data });
   const refresh = () => { for (const key of ["space", "request-inbox", "work-orders", "client-ops", "echo-home", "plan"]) void qc.invalidateQueries({ queryKey: [key] }); };
   const raw = LEGACY[search.tab ?? ""] ?? search.tab;
   const tab: Tab = TABS.some((t) => t.value === raw) ? (raw as Tab) : "visao";
@@ -64,10 +67,13 @@ function SpaceCenter() {
   if (q.isError) return shell(<div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível abrir o espaço" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>);
   if (!s) return shell(<div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="lock" title="Espaço 360 indisponível" text="Este cliente não tem o Espaço 360 ativo, ou você não tem acesso a ele." actions={<Link to="/e360" className="e-btn secondary">Ver espaços</Link>} /></div>);
 
+  // O banco já bloqueia as áreas ocultas; aqui só se evita mostrar uma tela vazia.
+  if (!s.isTeam && workflow.data && !workflow.data.visible_sections.includes(tab)) return shell(<EmptyState icon="lock" title="Área indisponível" text="Esta área não está disponível para seu acesso." />);
+
   return shell(
     <div className="stack-lg">
       <h2 className="e-h3" style={{ marginBottom: 20 }}>{TABS.find((item) => item.value === tab)?.label}</h2>
-      {tab === "visao" && <Overview s={s} go={go} />}
+      {tab === "visao" && <><ClientWelcome brandId={s.brand.id} /><Overview s={s} go={go} /></>}
       {tab === "estrategias" && <Strategies s={s} onChanged={refresh} />}
       {tab === "campanhas" && <Campaigns s={s} onChanged={refresh} />}
       {tab === "tarefas" && <Tasks s={s} filtro={search.filtro} onChanged={refresh} />}
