@@ -4658,6 +4658,54 @@ export type Database = {
           },
         ]
       }
+      workspace_task_owner_defaults: {
+        Row: {
+          days_before: number | null
+          id: string
+          organization_id: string
+          owner_id: string | null
+          owner_name: string | null
+          task_key: string | null
+          task_title: string
+          updated_at: string
+        }
+        Insert: {
+          days_before?: number | null
+          id?: string
+          organization_id: string
+          owner_id?: string | null
+          owner_name?: string | null
+          task_key?: string | null
+          task_title: string
+          updated_at?: string
+        }
+        Update: {
+          days_before?: number | null
+          id?: string
+          organization_id?: string
+          owner_id?: string | null
+          owner_name?: string | null
+          task_key?: string | null
+          task_title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_task_owner_defaults_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_task_owner_defaults_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_task_sources: {
         Row: {
           brand_id: string
@@ -4923,6 +4971,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      workspace_templates_backup_20261011: {
+        Row: {
+          copied_at: string | null
+          id: string | null
+          name: string | null
+          tasks: Json | null
+        }
+        Insert: {
+          copied_at?: string | null
+          id?: string | null
+          name?: string | null
+          tasks?: Json | null
+        }
+        Update: {
+          copied_at?: string | null
+          id?: string | null
+          name?: string | null
+          tasks?: Json | null
+        }
+        Relationships: []
       }
       workspace_work_order_sources: {
         Row: {

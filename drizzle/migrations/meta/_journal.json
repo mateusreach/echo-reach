@@ -15,6 +15,13 @@
       "when": 1791763315571,
       "tag": "0001_echo_client_workflow",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791763341096,
+      "tag": "0002_echo_responsaveis_padrao",
+      "breakpoints": true
     }
   ]
 }
