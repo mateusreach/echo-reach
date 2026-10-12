@@ -1366,6 +1366,7 @@ export type Database = {
       brand_workflow_settings: {
         Row: {
           brand_id: string
+          client_hidden: string[]
           coverage_until: string | null
           reviewer_id: string | null
           visible_sections: string[]
@@ -1373,6 +1374,7 @@ export type Database = {
         }
         Insert: {
           brand_id: string
+          client_hidden?: string[]
           coverage_until?: string | null
           reviewer_id?: string | null
           visible_sections?: string[]
@@ -1380,6 +1382,7 @@ export type Database = {
         }
         Update: {
           brand_id?: string
+          client_hidden?: string[]
           coverage_until?: string | null
           reviewer_id?: string | null
           visible_sections?: string[]
@@ -5177,6 +5180,10 @@ export type Database = {
           p_request_id: string
         }
         Returns: string
+      }
+      echo_client_area_visible: {
+        Args: { p_area: string; p_brand: string }
+        Returns: boolean
       }
       echo_client_section_visible: {
         Args: { p_brand: string; p_section: string }
