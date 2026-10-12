@@ -8,6 +8,20 @@
       "when": 1791380731250,
       "tag": "0000_20261007100000_echo_calendario_planejamento",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791763315571,
+      "tag": "0001_echo_client_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791763341096,
+      "tag": "0002_echo_responsaveis_padrao",
+      "breakpoints": true
     }
   ]
 }

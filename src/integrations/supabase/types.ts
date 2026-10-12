@@ -1363,6 +1363,45 @@ export type Database = {
           },
         ]
       }
+      brand_workflow_settings: {
+        Row: {
+          brand_id: string
+          coverage_until: string | null
+          reviewer_id: string | null
+          visible_sections: string[]
+          welcome: string
+        }
+        Insert: {
+          brand_id: string
+          coverage_until?: string | null
+          reviewer_id?: string | null
+          visible_sections?: string[]
+          welcome?: string
+        }
+        Update: {
+          brand_id?: string
+          coverage_until?: string | null
+          reviewer_id?: string | null
+          visible_sections?: string[]
+          welcome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_workflow_settings_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: true
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brand_workflow_settings_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           accent_color: string | null
@@ -4488,6 +4527,35 @@ export type Database = {
           },
         ]
       }
+      workspace_review_availability: {
+        Row: {
+          ends_at: string
+          id: string
+          starts_at: string
+          user_id: string
+        }
+        Insert: {
+          ends_at: string
+          id?: string
+          starts_at: string
+          user_id?: string
+        }
+        Update: {
+          ends_at?: string
+          id?: string
+          starts_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_review_availability_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_reviews: {
         Row: {
           brand_id: string
@@ -4590,6 +4658,54 @@ export type Database = {
           },
         ]
       }
+      workspace_task_owner_defaults: {
+        Row: {
+          days_before: number | null
+          id: string
+          organization_id: string
+          owner_id: string | null
+          owner_name: string | null
+          task_key: string | null
+          task_title: string
+          updated_at: string
+        }
+        Insert: {
+          days_before?: number | null
+          id?: string
+          organization_id: string
+          owner_id?: string | null
+          owner_name?: string | null
+          task_key?: string | null
+          task_title: string
+          updated_at?: string
+        }
+        Update: {
+          days_before?: number | null
+          id?: string
+          organization_id?: string
+          owner_id?: string | null
+          owner_name?: string | null
+          task_key?: string | null
+          task_title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_task_owner_defaults_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_task_owner_defaults_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_task_sources: {
         Row: {
           brand_id: string
@@ -4640,8 +4756,10 @@ export type Database = {
       }
       workspace_tasks: {
         Row: {
+          archived_internal_step: boolean
           attachments: Json
           brand_id: string
+          client_visible: boolean
           completed_at: string | null
           created_at: string
           created_by: string | null
@@ -4660,7 +4778,11 @@ export type Database = {
           pinned: boolean
           priority: number
           requires_review: boolean
+          review_at: string | null
           review_checklist: string | null
+          review_owner_id: string | null
+          review_position: number
+          review_priority: number
           review_text: string | null
           sector: string | null
           source_template_id: string | null
@@ -4673,8 +4795,10 @@ export type Database = {
           work_order_id: string | null
         }
         Insert: {
+          archived_internal_step?: boolean
           attachments?: Json
           brand_id: string
+          client_visible?: boolean
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -4693,7 +4817,11 @@ export type Database = {
           pinned?: boolean
           priority?: number
           requires_review?: boolean
+          review_at?: string | null
           review_checklist?: string | null
+          review_owner_id?: string | null
+          review_position?: number
+          review_priority?: number
           review_text?: string | null
           sector?: string | null
           source_template_id?: string | null
@@ -4706,8 +4834,10 @@ export type Database = {
           work_order_id?: string | null
         }
         Update: {
+          archived_internal_step?: boolean
           attachments?: Json
           brand_id?: string
+          client_visible?: boolean
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -4726,7 +4856,11 @@ export type Database = {
           pinned?: boolean
           priority?: number
           requires_review?: boolean
+          review_at?: string | null
           review_checklist?: string | null
+          review_owner_id?: string | null
+          review_position?: number
+          review_priority?: number
           review_text?: string | null
           sector?: string | null
           source_template_id?: string | null
@@ -4763,6 +4897,13 @@ export type Database = {
           {
             foreignKeyName: "workspace_tasks_owner_id_fkey"
             columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_tasks_review_owner_id_fkey"
+            columns: ["review_owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -4830,6 +4971,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      workspace_templates_backup_20261011: {
+        Row: {
+          copied_at: string | null
+          id: string | null
+          name: string | null
+          tasks: Json | null
+        }
+        Insert: {
+          copied_at?: string | null
+          id?: string | null
+          name?: string | null
+          tasks?: Json | null
+        }
+        Update: {
+          copied_at?: string | null
+          id?: string | null
+          name?: string | null
+          tasks?: Json | null
+        }
+        Relationships: []
       }
       workspace_work_order_sources: {
         Row: {
@@ -5013,6 +5175,29 @@ export type Database = {
           p_member_id?: string
           p_owner_id: string
           p_request_id: string
+        }
+        Returns: string
+      }
+      echo_client_section_visible: {
+        Args: { p_brand: string; p_section: string }
+        Returns: boolean
+      }
+      echo_client_workspace: {
+        Args: { p_brand: string }
+        Returns: {
+          due_date: string
+          id: string
+          status: string
+          title: string
+        }[]
+      }
+      echo_decide_internal_review: {
+        Args: {
+          p_checklist: Json
+          p_comment: string
+          p_decision: string
+          p_phrases: string[]
+          p_task: string
         }
         Returns: string
       }
