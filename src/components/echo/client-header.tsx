@@ -2,6 +2,7 @@ import { FramedImage } from "../reach/framed-image";
 import { useQuery } from "@tanstack/react-query";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
 import { ClientLogo } from "./primitives";
+import { ClientEnvNav } from "./client-card";
 
 /** Identidade do mesmo cadastro em todos os ambientes: capa, logo, nome e segmento. */
 export function ClientHeader({ slug }: { slug: string }) {
@@ -15,5 +16,6 @@ export function ClientHeader({ slug }: { slug: string }) {
       <span className="space-avatar">{b.logo_url ? <FramedImage src={b.logo_url} frame={b.logo_frame} shape="circle" className="space-avatar-img" alt="" /> : <ClientLogo name={b.name} size="lg" />}</span>
       <div style={{ minWidth: 0 }}><h2 className="e-h3" style={{ margin: 0 }}>{b.name}</h2>{b.segment && <span className="e-caption">{b.segment}</span>}</div>
     </div>
+    <ClientEnvNav slug={slug} />
   </header>;
 }

@@ -4,6 +4,7 @@
 // interna (setor, responsável, prioridade, comentários internos) aparece aqui.
 // ---------------------------------------------------------------------------
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ClientEnvNav } from "./client-card";
 import { LoadFailed } from "@/components/echo/blocks";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -93,6 +94,7 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
             {brands.length > 1 && <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" size="sm" icon="grid" onClick={toggle}>Trocar marca</Button>} items={[{ title: "Clientes" }, ...(isTeamPreview ? [{ label: "Ver todos e buscar", onSelect: () => navigate({ to: "/like" as never }) }] : []), ...brands.map((x) => ({ label: x.name, onSelect: () => navigate({ to: `/like/${x.slug}` as never }) }))]} />}
             <span className="box-mark" aria-hidden="true"><EchoLogo size={20} /></span>
           </div>
+          <ClientEnvNav slug={brandSlug} />
         </section>
         {isTeamPreview && <Alert kind="info" title="Você está vendo a caixa como o cliente vê">A equipe não decide por aqui. Use “Ver como cliente” para testar a decisão.</Alert>}
 

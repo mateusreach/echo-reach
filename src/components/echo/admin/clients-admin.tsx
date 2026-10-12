@@ -8,6 +8,7 @@ import { Modal } from "@/components/echo/overlays";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
+import { ClientCard as IdentityCard } from "@/components/echo/client-card";
 import { Chip, Field, Menu, Select } from "@/components/echo/controls";
 import { Icon } from "@/components/echo/icon";
 import { stagger } from "@/components/echo/motion";
@@ -137,37 +138,28 @@ export function ClientsAdmin() {
       ) : (
         <div className="client-grid" ref={grid}>
           {visible.map((c) => (
-            <article key={c.id} className="client-card e-glass">
-              <div className="client-cover" style={{ background: clientGradient(c) }}>
-                <Badge tone="glass">{CLIENT_STATUSES.find((s) => s.key === c.status)?.label ?? c.status}{c.contract ? ` · ${CONTRACT_TYPES.find((t) => t.key === c.contract)?.label ?? c.contract}` : ""}</Badge>
-                <span className="mods" aria-label="Ambientes ativos">{MODS.map((m) => <i key={m.key} title={`${m.label}${c.modules[m.key] ? "" : " (não contratado)"}`} style={{ background: c.modules[m.key] ? m.color : "rgba(255,255,255,.25)" }} />)}</span>
-              </div>
-              <div className="client-body">
-                <div className="e-row" style={{ gap: 12, marginTop: -30 }}>
-                  <span className="client-logo-wrap"><ClientLogo name={c.name} logoUrl={c.logoUrl} gradient={clientGradient(c)} size="lg" /></span>
-                  <span className="sp" style={{ flex: 1 }} />
+            <IdentityCard key={c.id} slug={c.slug} fallback={{ id: c.id, name: c.name, segment: c.segment, logoUrl: c.logoUrl, coverUrl: c.coverUrl ?? null, primary: c.primary, accent: c.accent }} to={`/clientes/${c.slug}`}
+              badge={<Badge tone="glass">{CLIENT_STATUSES.find((s) => s.key === c.status)?.label ?? c.status}</Badge>}>
+              <div className="e-row between" style={{ gap: 8 }}>
+                <span className="ccard-mods" aria-label="Ambientes ativos">{MODS.map((m) => <i key={m.key} title={`${m.label}${c.modules[m.key] ? "" : " (não contratado)"}`} style={{ background: c.modules[m.key] ? m.color : "var(--line)" }} />)}{c.contract && <span className="e-caption">{CONTRACT_TYPES.find((t) => t.key === c.contract)?.label ?? c.contract}</span>}</span>
                   <Menu
-                    align="right"
-                    trigger={({ open, toggle: t }) => <Button variant="secondary" size="sm" iconOnly icon="more" aria-label={`Ações de ${c.name}`} aria-expanded={open} onClick={t} />}
-                    items={[
-                      { label: "Abrir cliente", icon: "briefcase", onSelect: () => navigate({ to: `/clientes/${c.slug}` as never }) },
-                      { label: "Editar cadastro", icon: "edit", onSelect: () => setForm({ open: true, client: c }) },
-                      "-",
-                      { label: "Abrir no Workspace", icon: "grid", disabled: !c.modules.workspace, onSelect: () => { setClientContext(c.slug); navigate({ to: `/workspace/cliente/${c.slug}` as never }); } },
-                      { label: "Abrir no Espaço 360", icon: "orbit", disabled: !c.modules.espaco360, onSelect: () => { setClientContext(c.slug); navigate({ to: `/e360/${c.slug}` as never }); } },
-                      { label: "Abrir no Like", icon: "heart", onSelect: () => { setClientContext(c.slug); navigate({ to: `/like/${c.slug}` as never }); } },
-                      "-",
-                      c.status === "arquivado"
-                        ? { label: "Reativar cliente", icon: "refresh", onSelect: () => archive(c, false) }
-                        : { label: "Arquivar cliente", icon: "lock", onSelect: () => setArchiving(c) },
-                      { label: "Ver como cliente", icon: "eye", disabled: !c.modules.espaco360, onSelect: () => { startViewAsClient(c.name); navigate({ to: `/e360/${c.slug}` as never }); } },
-                    ]}
-                  />
-                </div>
-                <Link to={`/clientes/${c.slug}` as never} className="client-name">
-                  <h3 className="e-h4 e-ellipsis" style={{ margin: 0 }}>{c.name}</h3>
-                  <span className="e-caption e-ellipsis">{c.segment ?? "Sem segmento"}</span>
-                </Link>
+                  align="right"
+                  trigger={({ open, toggle: t }) => <Button variant="secondary" size="sm" iconOnly icon="more" aria-label={`Ações de ${c.name}`} aria-expanded={open} onClick={t} />}
+                  items={[
+                    { label: "Abrir cliente", icon: "briefcase", onSelect: () => navigate({ to: `/clientes/${c.slug}` as never }) },
+                    { label: "Editar cadastro", icon: "edit", onSelect: () => setForm({ open: true, client: c }) },
+                    "-",
+                    { label: "Abrir no Workspace", icon: "grid", disabled: !c.modules.workspace, onSelect: () => { setClientContext(c.slug); navigate({ to: `/workspace/cliente/${c.slug}` as never }); } },
+                    { label: "Abrir no Espaço 360", icon: "orbit", disabled: !c.modules.espaco360, onSelect: () => { setClientContext(c.slug); navigate({ to: `/e360/${c.slug}` as never }); } },
+                    { label: "Abrir no Like", icon: "heart", onSelect: () => { setClientContext(c.slug); navigate({ to: `/like/${c.slug}` as never }); } },
+                    "-",
+                    c.status === "arquivado"
+                      ? { label: "Reativar cliente", icon: "refresh", onSelect: () => archive(c, false) }
+                      : { label: "Arquivar cliente", icon: "lock", onSelect: () => setArchiving(c) },
+                    { label: "Ver como cliente", icon: "eye", disabled: !c.modules.espaco360, onSelect: () => { startViewAsClient(c.name); navigate({ to: `/e360/${c.slug}` as never }); } },
+                  ]}
+                />
+              </div>
                 {c.modules.workspace && (
                   <div className="client-fronts">
                     {c.fronts.length === 0 ? <span className="e-caption">Nenhuma frente de conteúdo cadastrada.</span> : c.fronts.map((f) => (
@@ -186,8 +178,7 @@ export function ClientsAdmin() {
                   {c.nextDue && <span>próximo prazo <b>{relDay(c.nextDue).toLowerCase()}</b></span>}
                 </div>
                 {c.lastActivity && <p className="client-last"><Icon name="history" size="sm" /><span className="e-clamp2">{c.lastActivity.text} · {relDay(c.lastActivity.at).toLowerCase()}</span></p>}
-              </div>
-            </article>
+            </IdentityCard>
           ))}
         </div>
       )}
@@ -196,7 +187,7 @@ export function ClientsAdmin() {
         open={form.open}
         client={form.client}
         onClose={() => setForm({ open: false })}
-        onSaved={(slug) => { setForm({ open: false }); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["client-hub"] }); if (!form.client) navigate({ to: `/clientes/${slug}` as never }); }}
+        onSaved={(slug) => { setForm({ open: false }); qc.invalidateQueries({ queryKey: ["portfolio"] }); qc.invalidateQueries({ queryKey: ["client-hub"] }); qc.invalidateQueries({ queryKey: ["client-identities"] }); qc.invalidateQueries({ queryKey: ["brand-info"] }); if (!form.client) navigate({ to: `/clientes/${slug}` as never }); }}
       />
       <Modal
         open={!!archiving}

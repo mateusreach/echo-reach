@@ -40,8 +40,8 @@ function History() {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
 
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
-  if (!ready || items.isLoading) return <EchoLayout env="like" wide demoData nav={nav}><Skeleton h={520} r={24} /></EchoLayout>;
-  if (items.isError) return <EchoLayout env="like" wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
+  if (!ready || items.isLoading) return <EchoLayout env="like" client={brandSlug} wide demoData nav={nav}><Skeleton h={520} r={24} /></EchoLayout>;
+  if (items.isError) return <EchoLayout env="like" client={brandSlug} wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
 
   const from = new Date(cursor.y, cursor.m, 1).toISOString();
   const to = new Date(cursor.y, cursor.m + 1, 1).toISOString();
@@ -55,7 +55,7 @@ function History() {
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
 
   return (
-    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Histórico e relatório"
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Histórico e relatório"
       titleAside={team ? <div className="e-row no-print" style={{ gap: 8 }}>
         <Button variant="secondary" size="sm" icon="download" disabled={!r.decisions.length} onClick={() => downloadText(`like-${brandSlug}-${cursor.y}-${String(cursor.m + 1).padStart(2, "0")}.csv`, decisionsCsv(r))}>CSV</Button>
         <Button variant="secondary" size="sm" icon="file" onClick={() => window.print()}>PDF</Button>

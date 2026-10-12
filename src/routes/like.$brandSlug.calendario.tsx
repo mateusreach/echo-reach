@@ -48,7 +48,7 @@ function PublishCalendar() {
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
   // Com o Like suspenso, a equipe só usa o planejamento (as publicações são do Like).
   if (team && (tab === "planejamento" || likeOff)) return (
-    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Calendário do cliente">
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Calendário do cliente">
       <div className="stack-lg">
         {likeOff ? <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes. O planejamento do mês funciona normalmente; o envio para aprovação volta quando o Like for reativado.</div>
           : <Segmented value={tab} onChange={setTab} label="Calendário" items={[{ value: "planejamento", label: "Planejamento do mês", icon: "edit" }, { value: "publicacoes", label: "Publicações", icon: "calendar" }]} />}
@@ -56,8 +56,8 @@ function PublishCalendar() {
       </div>
     </EchoLayout>
   );
-  if (!ready || items.isLoading) return <EchoLayout env="like" wide demoData nav={nav}><Skeleton h={560} r={24} /></EchoLayout>;
-  if (items.isError) return <EchoLayout env="like" wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
+  if (!ready || items.isLoading) return <EchoLayout env="like" client={brandSlug} wide demoData nav={nav}><Skeleton h={560} r={24} /></EchoLayout>;
+  if (items.isError) return <EchoLayout env="like" client={brandSlug} wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
 
   const campaigns = space.data?.campaigns ?? [];
   const campaignName = (id: string) => campaigns.find((c) => c.id === id)?.title ?? "Campanha";
@@ -101,7 +101,7 @@ function PublishCalendar() {
   };
 
   return (
-    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Calendário de publicação">
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Calendário de publicação">
       <div className="stack-lg">
         {team && <Segmented value={tab} onChange={setTab} label="Calendário" items={[{ value: "planejamento", label: "Planejamento do mês", icon: "edit" }, { value: "publicacoes", label: "Publicações", icon: "calendar" }]} />}
         <div className="e-row between wrap" style={{ gap: 10 }}>

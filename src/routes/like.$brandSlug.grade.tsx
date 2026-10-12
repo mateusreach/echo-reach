@@ -44,8 +44,8 @@ function FeedGrid() {
   const [busy, setBusy] = useState(false);
 
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
-  if (!ready || items.isLoading || brand.isLoading) return <EchoLayout env="like" wide demoData nav={nav}><Skeleton h={520} r={24} /></EchoLayout>;
-  if (items.isError) return <EchoLayout env="like" wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
+  if (!ready || items.isLoading || brand.isLoading) return <EchoLayout env="like" client={brandSlug} wide demoData nav={nav}><Skeleton h={520} r={24} /></EchoLayout>;
+  if (items.isError) return <EchoLayout env="like" client={brandSlug} wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
   const b = brand.data;
   const since = new Date(Date.now() - 30 * 86400e3).toISOString();
   const all = (items.data ?? []).filter((i) => i.status !== "cancelado" && i.status !== "reprovado" && (team || i.status !== "rascunho"));
@@ -68,7 +68,7 @@ function FeedGrid() {
   };
 
   return (
-    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Como o feed vai ficar">
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Como o feed vai ficar">
       <div className="stack-lg">
         <div className="e-row between wrap" style={{ gap: 10 }}>
           <div className="e-row wrap" style={{ gap: 6 }}>{CHANNELS.map((c) => <Chip key={c.value} icon={c.icon} pressed={channel === c.value} onClick={() => setChannel(c.value)} count={all.filter((i) => channelOf(i) === c.value).length}>{c.label}</Chip>)}</div>

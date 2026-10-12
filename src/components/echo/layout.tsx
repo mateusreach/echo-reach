@@ -4,6 +4,7 @@
 // de acesso continuam nos layouts de cada ambiente; aqui só a moldura.
 // ---------------------------------------------------------------------------
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { ClientHeader } from "./client-header";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { OrbitLoader } from "./logo";
@@ -84,6 +85,7 @@ export function EchoLayout({
   wide,
   demoData,
   demoPersistent,
+  client,
 }: {
   env?: EnvDef["id"];
   eyebrow?: ReactNode;
@@ -95,6 +97,8 @@ export function EchoLayout({
   /** Esta área tem dados de exemplo no modo demonstração. */
   demoData?: boolean;
   demoPersistent?: boolean;
+  /** Página de um cliente: mostra o cabeçalho único (capa, logo, ambientes do cliente). */
+  client?: string;
 }) {
   return (
     <div className="echo-app">
@@ -113,7 +117,7 @@ export function EchoLayout({
         )}
         <div className={nav ? "echo-workarea has-context-nav" : "echo-workarea"}>
           {nav}
-          <main className="echo-main">{children}</main>
+          <main className="echo-main">{client && <ClientHeader slug={client} />}{children}</main>
         </div>
       </div>
     </div>

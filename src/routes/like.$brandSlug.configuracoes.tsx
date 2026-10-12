@@ -54,8 +54,8 @@ function LikeSettings() {
   useEffect(() => { if (prefsQ.data && !prefs) setPrefs(prefsQ.data); }, [prefsQ.data]);
 
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
-  if (approversQ.isError || settingsQ.isError || brand.isError) return <EchoLayout env="like" wide nav={nav} eyebrow="Like" title="Configurações"><LoadFailed what="as configurações do Like" onRetry={() => { brand.refetch(); approversQ.refetch(); settingsQ.refetch(); }} /></EchoLayout>;
-  if (!ready || !b || !appr || !st) return <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Configurações"><Skeleton h={480} r={24} /></EchoLayout>;
+  if (approversQ.isError || settingsQ.isError || brand.isError) return <EchoLayout env="like" client={brandSlug} wide nav={nav} eyebrow="Like" title="Configurações"><LoadFailed what="as configurações do Like" onRetry={() => { brand.refetch(); approversQ.refetch(); settingsQ.refetch(); }} /></EchoLayout>;
+  if (!ready || !b || !appr || !st) return <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Configurações"><Skeleton h={480} r={24} /></EchoLayout>;
 
   const dirtyA = JSON.stringify(appr) !== JSON.stringify(approversQ.data);
   const dirtyS = JSON.stringify(st) !== JSON.stringify(settingsQ.data);
@@ -87,7 +87,7 @@ function LikeSettings() {
   };
 
   return (
-    <EchoLayout env="like" wide demoData nav={nav} eyebrow="Like" title="Configurações"
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Configurações"
       titleAside={team && (dirtyA || dirtyS) ? <Button icon="save" onClick={saveAll}>Salvar</Button> : undefined}>
       <div className="stack-lg ls-page">
         {!team && <Alert kind="info" title="Somente leitura">Quem ajusta aprovadores e regras é a equipe da Reach. Aqui você escolhe como quer ser avisado.</Alert>}

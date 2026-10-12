@@ -43,7 +43,7 @@ export function SpaceCustomizer({ info, canEdit, onSaved }: { info: BrandInfo; c
   const dirty = JSON.stringify(d) !== base;
   const p1 = d.primary_color || "#6B4FE8";
   const p2 = d.accent_color || "#9C80F5";
-  const spread = () => { for (const key of ["client-images", "brand-info", "client-hub", "clients", "portfolio", "client-ops", "space", "like-box", "brand"]) void qc.invalidateQueries({ queryKey: [key] }); onSaved(); };
+  const spread = () => { for (const key of ["client-identities", "brand-gallery", "spaces", "client-images", "brand-info", "client-hub", "clients", "portfolio", "client-ops", "space", "like-box", "brand"]) void qc.invalidateQueries({ queryKey: [key] }); onSaved(); };
   const save = async () => {
     setSaving(true);
     try { await saveBrandPatch(info.slug, info.id, { ...d, primary_color: d.primary_color || null, accent_color: d.accent_color || null }); applyBrandColors(d.primary_color || null, d.accent_color || null); toast.success("Espaço atualizado"); spread(); }

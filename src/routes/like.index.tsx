@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ClientCard } from "@/components/echo/client-card";
 import { LoadFailed } from "@/components/echo/blocks";
 import { isViewingAsClient, viewingAsClientBrandName } from "@/lib/view-as";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +52,10 @@ function LikeHome() {
           <section className="settings-section e-glass">
             <div className="e-row between wrap" style={{ gap: 12 }}><div><h2 className="e-h3" style={{ margin: 0 }}>Clientes no Like</h2><p className="e-caption" style={{ margin: "4px 0 0" }}>Encontre qualquer cliente para ver aprovações, calendário ou enviar materiais.</p></div><span className="e-caption">{clients.data?.length ?? 0} clientes</span></div>
             <Field label="Buscar cliente" value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} placeholder="Nome do cliente…" />
-            {clients.isError ? <LoadFailed what="os clientes" onRetry={() => clients.refetch()} /> : <div className="like-client-grid">{(clients.data ?? []).filter((c) => c.status !== "encerrado" && c.name.toLocaleLowerCase("pt-BR").includes(clientSearch.toLocaleLowerCase("pt-BR"))).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((c) => <div className="like-client-card" key={c.id}><Link to={`/like/${c.slug}` as never} className="like-client-name"><ClientLogo name={c.name} logoUrl={c.logoUrl} size="sm" /><b>{c.name}</b></Link><div className="e-row wrap" style={{ gap: 6 }}><Link to={`/like/${c.slug}` as never} className="e-btn secondary sm">Caixa</Link><Link to={`/like/${c.slug}/calendario` as never} className="e-btn secondary sm"><Icon name="calendar" size="sm" /> Calendário</Link><Link to={`/like/${c.slug}/enviar` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Enviar</Link></div></div>)}</div>}
+            {clients.isError ? <LoadFailed what="os clientes" onRetry={() => clients.refetch()} /> : <div className="client-grid">{(clients.data ?? []).filter((c) => c.status !== "encerrado" && c.name.toLocaleLowerCase("pt-BR").includes(clientSearch.toLocaleLowerCase("pt-BR"))).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((c) => (
+              <ClientCard key={c.id} slug={c.slug} fallback={{ id: c.id, name: c.name, logoUrl: c.logoUrl, segment: c.segment, primary: c.primary, accent: c.accent }} to={`/like/${c.slug}`}>
+                <div className="e-row wrap" style={{ gap: 6 }}><Link to={`/like/${c.slug}` as never} className="e-btn secondary sm">Caixa</Link><Link to={`/like/${c.slug}/calendario` as never} className="e-btn secondary sm"><Icon name="calendar" size="sm" /> Calendário</Link><Link to={`/like/${c.slug}/enviar` as never} className="e-btn primary sm"><Icon name="send" size="sm" /> Enviar</Link></div>
+              </ClientCard>))}</div>}
           </section>
         )}
         {adjust.length > 0 && isTeam && (

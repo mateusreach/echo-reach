@@ -31,7 +31,6 @@ const EXT_TONE: Record<string, Tone> = { Recebido: "todo", "Em execução": "doi
 const RISK_TONE: Record<RiskLevel, Tone> = { red: "late", orange: "adjust", yellow: "review", green: "done" };
 const RISK_COLOR: Record<RiskLevel, string> = { red: "var(--danger)", orange: "var(--warn)", yellow: "var(--review)", green: "var(--ok)" };
 const ddmm = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
-const MODULE_LABEL: Record<string, string> = { biblioteca: "Biblioteca", plano: "Plano", workspace: "Workspace", espaco360: "Espaço 360", like: "Like" };
 
 function ClientOpsPage() {
   const { brandSlug } = Route.useParams();
@@ -60,15 +59,10 @@ function ClientOpsPage() {
       <ClientHeader slug={brandSlug} />
       <section className="ops-head e-glass">
         <div className="e-grow" style={{ minWidth: 0 }}>
-          <h1 className="e-h2" style={{ margin: 0 }}>{d.brand.name}</h1>
-          <div className="e-row wrap" style={{ gap: 6, marginTop: 6 }}>
-            {Object.entries(d.modules).filter(([, on]) => on).map(([k]) => <Badge key={k} tone="glass">{MODULE_LABEL[k] ?? k}</Badge>)}
-          </div>
+          <Link to="/workspace/clientes" className="e-link"><Icon name="chevLeft" size="sm" /> Clientes do Workspace</Link>
         </div>
         <div className="e-row wrap" style={{ gap: 6 }}>
           <Button variant="secondary" icon="plus" onClick={() => setCreatingTask(true)}>Nova tarefa</Button>
-          <Link to={`/b/${d.brand.slug}/biblioteca` as never} className="e-btn secondary sm"><Icon name="layers" size="sm" /> Consultar Brand</Link>
-          <Link to={`/clientes/${d.brand.slug}` as never} className="e-btn ghost sm"><Icon name="briefcase" size="sm" /> Hub</Link>
         </div>
         <Channels d={d} onChanged={refresh} />
       </section>

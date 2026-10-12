@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FramedImage } from "@/components/reach/framed-image";
+import { ClientCard } from "@/components/echo/client-card";
+import { Icon } from "@/components/echo/icon";
 import { MyPanel } from "@/components/echo/my-panel";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { EchoLayout } from "@/components/echo/layout";
-import { Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
+import { Badge, Button, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Field } from "@/components/echo/controls";
 import { useAccess } from "@/components/echo/session";
 import { listBrandGallery } from "@/lib/brand-gallery-data";
-import { clientGradient } from "@/lib/clients-data";
 import { setClientContext } from "@/lib/ecosystem";
 
 export const Route = createFileRoute("/brand")({
@@ -32,27 +32,19 @@ function BrandGallery() {
         <MyPanel page="brand" />
         {ready && (list.data?.length ?? 0) > 6 && <Field icon="search" placeholder="Buscar marca" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar marca" />}
         {!ready || list.isLoading ? (
-          <div className="brand-gallery">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={220} r={24} />)}</div>
+          <div className="client-grid">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={220} r={24} />)}</div>
         ) : list.isError ? (
           <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as marcas" actions={<Button variant="secondary" icon="refresh" onClick={() => list.refetch()}>Tentar novamente</Button>} /></div>
         ) : shown.length === 0 ? (
           <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title={q ? "Nenhuma marca com esse nome" : "Nenhuma marca com Brand ainda"} text={q ? "Confira a grafia ou limpe a busca." : isTeam ? "Cadastre um cliente em Configurações → Clientes e marcas." : "Fale com a Reach para liberar o Brand da sua marca."} /></div>
         ) : (
-          <div className="brand-gallery">
+          <div className="client-grid">
             {shown.map((b) => (
-              <Link key={b.id} to="/b/$brandSlug" params={{ brandSlug: b.slug }} className="brand-tile e-glass" onClick={() => setClientContext(b.slug)}>
-                {b.coverUrl
-                  ? <FramedImage src={b.coverUrl} shape="rect" className="brand-tile-cover" />
-                  : <span className="brand-tile-cover" style={{ background: clientGradient({ name: b.name, primary: null, accent: null } as never) }} aria-hidden="true" />}
-                <span className="brand-tile-body">
-                  <ClientLogo name={b.name} logoUrl={b.logoUrl} size="lg" />
-                  <span className="e-grow" style={{ minWidth: 0 }}>
-                    <b className="brand-tile-name">{b.name}</b>
-                    {b.summary && <span className="brand-tile-sum">{b.summary}</span>}
-                  </span>
-                  {b.onboarding && <Badge tone="glass">Começando</Badge>}
-                </span>
-              </Link>
+              <ClientCard key={b.id} slug={b.slug} fallback={{ id: b.id, name: b.name, logoUrl: b.logoUrl, coverUrl: b.coverUrl }} to={`/b/${b.slug}`}
+                badge={b.onboarding ? <Badge tone="glass">Começando</Badge> : undefined}>
+                {b.summary && <p className="e-small e-clamp2" style={{ margin: 0 }}>{b.summary}</p>}
+                <Link to="/b/$brandSlug" params={{ brandSlug: b.slug }} className="e-link" onClick={() => setClientContext(b.slug)}>Abrir Brand <Icon name="arrowRight" size="sm" /></Link>
+              </ClientCard>
             ))}
           </div>
         )}

@@ -219,17 +219,17 @@ function SendPage() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível enviar."); } finally { setBusy(null); }
   };
 
-  if ([brand, identity, tasks, fronts, library, ops, settings, approvers, existing].some(q => q.isError)) return <EchoLayout env="like" wide eyebrow="Like" title="Enviar para aprovação"><LoadFailed what="os dados do envio" onRetry={() => { for (const q of [brand, identity, tasks, fronts, library, ops, settings, approvers, existing]) if (q.isError) q.refetch(); }} /></EchoLayout>;
-  if (brand.isSuccess && !b) return <EchoLayout env="like" eyebrow="Like" title="Enviar para aprovação"><EmptyState kind="search" title="Cliente não encontrado" /></EchoLayout>;
-  if (!ready || brand.isLoading || !seeded || !d) return <EchoLayout env="like" wide demoData eyebrow="Like" title="Enviar para aprovação"><div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={520} r={24} /></div></EchoLayout>;
-  if (!b) return <EchoLayout env="like" eyebrow="Like" title="Enviar para aprovação"><div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Cliente não encontrado" /></div></EchoLayout>;
+  if ([brand, identity, tasks, fronts, library, ops, settings, approvers, existing].some(q => q.isError)) return <EchoLayout env="like" client={brandSlug} wide eyebrow="Like" title="Enviar para aprovação"><LoadFailed what="os dados do envio" onRetry={() => { for (const q of [brand, identity, tasks, fronts, library, ops, settings, approvers, existing]) if (q.isError) q.refetch(); }} /></EchoLayout>;
+  if (brand.isSuccess && !b) return <EchoLayout env="like" client={brandSlug} eyebrow="Like" title="Enviar para aprovação"><EmptyState kind="search" title="Cliente não encontrado" /></EchoLayout>;
+  if (!ready || brand.isLoading || !seeded || !d) return <EchoLayout env="like" client={brandSlug} wide demoData eyebrow="Like" title="Enviar para aprovação"><div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={520} r={24} /></div></EchoLayout>;
+  if (!b) return <EchoLayout env="like" client={brandSlug} eyebrow="Like" title="Enviar para aprovação"><div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="search" title="Cliente não encontrado" /></div></EchoLayout>;
 
   const lim = LIMIT[ch?.name ?? "Instagram"] ?? 2200;
   const cl = checklistOf(d);
   const ruleNow = rule ?? settings.data?.rule ?? "qualquer";
 
   return (
-    <EchoLayout env="like" wide demoData eyebrow={<Link to={"/like" as never} className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Like</Link>} title={newVersion ? `Nova versão · ${existing.data?.title ?? ""}` : `Enviar para aprovação · ${b.name}`}>
+    <EchoLayout env="like" client={brandSlug} wide demoData eyebrow={<Link to={"/like" as never} className="e-link" style={{ fontSize: "inherit", fontWeight: 500 }}><Icon name="chevLeft" size="sm" /> Like</Link>} title={newVersion ? `Nova versão · ${existing.data?.title ?? ""}` : `Enviar para aprovação · ${b.name}`}>
       <div className={`send-layout${done ? " is-done" : ""}`}>
         <aside className="send-list">
           {drafts.map((x) => {
