@@ -88,6 +88,8 @@ function buildDemo(): DemoOps {
   });
   // A pessoa do exemplo (Helena) tem algumas tarefas para hoje.
   tasks.filter((t) => t.status !== DONE && t.due && t.due <= iso(0)).slice(0, 4).forEach((t, i) => { t.owner = "Helena Duarte"; if (i < 2) t.due = iso(0); });
+  // Exemplo do portal: duas demandas da Fina compartilhadas com a cliente.
+  tasks.filter((t) => t.brand.slug === "fina-fragrancia").slice(0, 2).forEach((t) => { t.clientVisible = true; });
   return { fronts, tasks, cycles: new Map() };
 }
 const demo = () => (store ??= buildDemo());

@@ -12,6 +12,9 @@ import { useAccess } from "@/components/echo/session";
 import { useQuery } from "@tanstack/react-query";
 import { planKind } from "@/lib/visual-plan-data";
 import { isViewingAsClient } from "@/lib/view-as";
+import { loadBrandInfo } from "@/lib/brand-settings-data";
+import { ClientHeader } from "@/components/echo/client-header";
+import { brandAreaOf, loadClientWorkflow } from "@/lib/client-workflow-data";
 
 /**
  * Moldura do Brand: barra do Echo, cliente em contexto e navegação do ambiente.
@@ -43,6 +46,14 @@ export function BrandShell({
   const { isTeam } = useAccess();
   const kind = useQuery({ queryKey: ["plan-kind", slug], queryFn: () => planKind(slug), enabled: !!slug });
   const consultationHidden = kind.data === "consulta" && (!isTeam || isViewingAsClient());
+  // Áreas que a equipe escondeu deste cliente (Configurações → cliente → Preferências).
+  const clientView = !isTeam || isViewingAsClient();
+  const tab = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
+  const info = useQuery({ queryKey: ["brand-info", slug], queryFn: () => loadBrandInfo(slug), enabled: !!slug && clientView, staleTime: 60_000 });
+  const workflow = useQuery({ queryKey: ["client-workflow", info.data?.id], queryFn: () => loadClientWorkflow(info.data!.id), enabled: !!info.data && clientView, staleTime: 60_000 });
+  const hidden = (area: string) => clientView && !!workflow.data?.client_hidden.includes(area);
+  const currentArea = brandAreaOf(pathname, tab);
+  const areaBlocked = !!currentArea && hidden(currentArea);
   const moduleKey = pathname.includes("/configuracoes") ? "configuracoes" : (pathname.includes("/plano") || pathname.includes("/mapa")) ? "plano" : "biblioteca";
   const requiredPermission = modulePermissionKey(moduleKey, moduleKey === "configuracoes" ? "administrar" : "visualizar");
 
@@ -92,18 +103,21 @@ export function BrandShell({
   const name = brandName ?? brand?.name ?? "";
   const logo = brandLogoUrl ?? brand?.logo_url ?? null;
   const p = { brandSlug: slug };
+  const libraryTabs = [["ideias", "brand.ideias"], ["estrutura", "brand.estrutura"], ["conteudos", "brand.conteudos"], ["referencias", "brand.referencias"]] as const;
+  const firstLibraryTab = libraryTabs.find(([, area]) => !hidden(area))?.[0];
+  const libraryAllHidden = !firstLibraryTab;
   const items = [
     { to: "/b/$brandSlug/", params: p, label: "Visão geral", exact: true, icon: "home" as const },
-    modules?.biblioteca !== false && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: undefined }, label: "Biblioteca", icon: "layers" as const },
+    modules?.biblioteca !== false && !libraryAllHidden && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: firstLibraryTab }, label: "Biblioteca", icon: "layers" as const },
     ...(pathname.includes("/biblioteca") ? [
-      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "ideias" }, label: "Banco de ideias", depth: 1 },
-      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "construir" }, label: "A construir", depth: 1 },
-      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "estrutura" }, label: "Pilares e categorias", depth: 1 },
-      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "conteudos" }, label: "Conteúdos", depth: 1 },
-      { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "referencias" }, label: "Referências", depth: 1 },
+      !hidden("brand.ideias") && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "ideias" }, label: "Banco de ideias", depth: 1 },
+      !hidden("brand.ideias") && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "construir" }, label: "A construir", depth: 1 },
+      !hidden("brand.estrutura") && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "estrutura" }, label: "Pilares e categorias", depth: 1 },
+      !hidden("brand.conteudos") && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "conteudos" }, label: "Conteúdos", depth: 1 },
+      !hidden("brand.referencias") && { to: "/b/$brandSlug/biblioteca", params: p, search: { tab: "referencias" }, label: "Referências", depth: 1 },
     ] : []),
-    modules?.plano !== false && !consultationHidden && { to: "/b/$brandSlug/plano", params: p, search: {}, label: kind.data === "consulta" ? "Consulta" : "Plano", icon: "target" as const },
-    modules?.plano !== false && { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", icon: "compass" as const },
+    modules?.plano !== false && !consultationHidden && !hidden("brand.plano") && { to: "/b/$brandSlug/plano", params: p, search: {}, label: kind.data === "consulta" ? "Consulta" : "Plano", icon: "target" as const },
+    modules?.plano !== false && !hidden("brand.mapa") && { to: "/b/$brandSlug/mapa", params: p, label: "MAPA", icon: "compass" as const },
     isAgencyUser && { to: "/b/$brandSlug/configuracoes", params: p, search: {}, label: "Configurações da marca", icon: "sliders" as const },
   ].filter(Boolean) as never[];
 
@@ -120,7 +134,9 @@ export function BrandShell({
     >
       {gate === "loading" && <div className="stack-lg" aria-busy="true"><Skeleton h={48} r={16} /><Skeleton h={320} r={24} /></div>}
       {gate === "blocked" && <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="lock" title="Acesso não autorizado" text="Você não tem permissão para abrir esta área deste cliente. Fale com a equipe se precisar de acesso." /></div>}
-      {gate === "allowed" && children}
+      {gate === "allowed" && (areaBlocked
+        ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="lock" title="Área indisponível" text="Esta área não está liberada para o seu acesso. Fale com a equipe se precisar dela." /></div>
+        : <><ClientHeader slug={slug} />{children}</>)}
     </EchoLayout>
   );
 }

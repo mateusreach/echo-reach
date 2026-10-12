@@ -1,11 +1,10 @@
 import { ClientWorkspace } from "@/components/echo/client-workspace";
-import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { goToLogin } from "@/lib/login-redirect";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { EchoBlocked, EchoLayout, EchoLoading, EchoSubnav } from "@/components/echo/layout";
-import { supabase } from "@/integrations/supabase/client";
-import { getFullAccess, WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
-import { withTimeout } from "@/lib/with-timeout";
+import { WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
+import { useEchoSession } from "@/components/echo/session";
 import { isDemoMode } from "@/lib/home-data";
 
 
@@ -35,58 +34,16 @@ const SECONDARY = [
  */
 function WorkspaceLayout() {
   const navigate = useNavigate();
-  const [client, setClient] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const [retry, setRetry] = useState(0);
-  const [demo, setDemo] = useState(false);
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  // Reaproveita a sessão já carregada pelo Echo (em cache): entrar no Workspace não refaz a verificação de acesso.
+  const q = useEchoSession();
+  const s = q.data;
+  const demo = s?.mode === "demo" || isDemoMode();
+  useEffect(() => { if (s && s.mode === "live" && !s.signedIn) goToLogin(navigate as never); }, [s, navigate]);
 
-  useEffect(() => {
-    let active = true;
-    setLoadError("");
-    if (isDemoMode()) { setDemo(true); setReady(true); return; }
-    (async () => {
-      try {
-        const { data } = await withTimeout(
-          supabase.auth.getSession(),
-          8000,
-          "A verificação da sessão demorou demais. Abra o login e tente novamente.",
-        );
-        if (!active) return;
-        if (!data.session) {
-          goToLogin(navigate as never);
-          return;
-        }
-        const access = await withTimeout(
-          getFullAccess(),
-          12000,
-          "A verificação do seu acesso demorou demais. Tente novamente.",
-        );
-        if (!active) return;
-        if (!access.isAgency) {
-          setClient(true);
-          setReady(true);
-          return;
-        }
-        if (access.permissions.includes(WORKSPACE_DENY_PERMISSION)) {
-          setLoadError("O acesso ao Workspace foi desativado para este colaborador nas permissões da equipe.");
-          return;
-        }
-        setReady(true);
-      } catch (error) {
-        if (active) setLoadError(`Não foi possível abrir o Workspace: ${(error as Error).message}`);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [navigate, retry]);
-
-  if (loadError) return <EchoBlocked title="Não foi possível abrir o Workspace" text={loadError} onRetry={() => setRetry((value) => value + 1)} />;
-
-  if (!ready) return <EchoLoading label="Carregando Workspace…" />;
-
+  if (q.isError) return <EchoBlocked title="Não foi possível abrir o Workspace" text={`Não foi possível abrir o Workspace: ${(q.error as Error).message}`} onRetry={() => q.refetch()} />;
+  if (!s || !s.signedIn) return <EchoLoading label="Carregando Workspace…" />;
+  if (s.role === "team" && s.permissions.includes(WORKSPACE_DENY_PERMISSION)) return <EchoBlocked title="Não foi possível abrir o Workspace" text="O acesso ao Workspace foi desativado para este colaborador nas permissões da equipe." onRetry={() => q.refetch()} />;
+  const client = s.role === "client";
   if (client) return <ClientWorkspace />;
 
   return (

@@ -59,7 +59,6 @@ function ClientOpsPage() {
     <div className="stack-lg">
       <ClientHeader slug={brandSlug} />
       <section className="ops-head e-glass">
-        <ClientLogo name={d.brand.name} logoUrl={d.brand.logoUrl} size="lg" />
         <div className="e-grow" style={{ minWidth: 0 }}>
           <h1 className="e-h2" style={{ margin: 0 }}>{d.brand.name}</h1>
           <div className="e-row wrap" style={{ gap: 6, marginTop: 6 }}>

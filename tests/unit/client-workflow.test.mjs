@@ -47,3 +47,18 @@ assert.equal(rows[0].owner, 'João');
 assert.equal(rows[0].due, '2026-10-18');
 assert.equal(rows[1].due, '2026-10-17');
 console.log('Fluxo do cliente: conclusão manual, avaliação atômica, remoção de etapas redundantes e responsáveis verificados.');
+
+// Cobertura do plano: aviso só abaixo de 50 dias.
+const wf = load('client-workflow-data.ts', { supabase: {}, isDemoMode: () => false });
+const today = new Date(2026, 9, 11);
+assert.equal(wf.coverageNotice(null, today), null);
+assert.equal(wf.coverageNotice('2027-01-31', today).warn, false, '112 dias: sem aviso');
+assert.equal(wf.coverageNotice('2026-11-29', today).label, 'A cobertura expira em 49 dias');
+assert.equal(wf.coverageNotice('2026-11-30', today).warn, false, '50 dias: ainda sem aviso');
+assert.equal(wf.coverageNotice('2026-10-11', today).label, 'A cobertura termina hoje');
+assert.equal(wf.coverageNotice('2026-10-01', today).label, 'Cobertura encerrada há 10 dias');
+assert.equal(wf.brandAreaOf('/b/x/biblioteca', 'referencias'), 'brand.referencias');
+assert.equal(wf.brandAreaOf('/b/x/biblioteca', undefined), 'brand.ideias');
+assert.equal(wf.brandAreaOf('/b/x/mapa'), 'brand.mapa');
+assert.equal(wf.brandAreaOf('/b/x/'), null);
+console.log('Cobertura (aviso abaixo de 50 dias) e áreas do Brand verificadas.');

@@ -40,16 +40,18 @@ async function loadSession(): Promise<EchoSession> {
     try { if (sessionStorage.getItem("echo.demo-role") === "client") role = "client"; } catch { /* ok */ }
     return role === "team"
       ? { mode: "demo", signedIn: true, name: "Helena Duarte", role, isAdmin: true, permissions: [], envs: { brand: { available: true }, workspace: { available: true }, like: LIKE_ON, e360: { available: true } } }
-      : { mode: "demo", signedIn: true, name: "Carla Mendes", role, isAdmin: false, permissions: [], envs: { like: LIKE_ON, e360: { available: true }, brand: { available: true } } };
+      : { mode: "demo", signedIn: true, name: "Carla Mendes", role, isAdmin: false, permissions: [], envs: { like: LIKE_ON, e360: { available: true }, brand: { available: true }, workspace: { available: true } } };
   }
   const { data } = await supabase.auth.getSession();
   if (!data.session) return { mode: "live", signedIn: false, name: "", role: "client", isAdmin: false, permissions: [], envs: {} };
-  const access = await getFullAccess();
-  const { data: profile } = await supabase.from("profiles").select("display_name, email").eq("id", access.userId!).maybeSingle();
+  // Acesso e perfil em paralelo: a sessão é o primeiro passo de toda tela.
+  const [access, ui] = await Promise.all([
+    getFullAccess(),
+    (supabase as any).from("profiles").select("display_name, email, ui_base, ui_path, ui_mix, ui_angle, ui_aura").eq("id", data.session.user.id).maybeSingle(),
+  ]);
+  const profile = ui.error ? null : ui.data;
   const name = profile?.display_name || profile?.email || data.session.user.email || "";
-  // Colunas de aparência: ausentes até a migração ser aplicada — nesse caso, segue só o navegador.
-  const ui = await (supabase as any).from("profiles").select("ui_base, ui_path, ui_mix, ui_angle, ui_aura").eq("id", access.userId!).maybeSingle();
-  const appearance = ui.error || !ui.data ? null : { base: ui.data.ui_base, path: ui.data.ui_path, mix: ui.data.ui_mix, angle: ui.data.ui_angle, aura: ui.data.ui_aura };
+  const appearance = !profile || profile.ui_base == null ? null : { base: profile.ui_base, path: profile.ui_path, mix: profile.ui_mix, angle: profile.ui_angle, aura: profile.ui_aura };
   if (access.isAgency) {
     const blocked = access.permissions.includes(WORKSPACE_DENY_PERMISSION);
     return {

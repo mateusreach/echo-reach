@@ -1483,3 +1483,5 @@ a.agenda-work-main:hover b { text-decoration: underline; }
 .review-move .e-btn { min-height: 20px; height: 20px; padding: 0 4px; }
 .review-queue-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; padding: 12px 16px 0; }
 .review-availability summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.client-header { margin-bottom: 16px; }
+.client-welcome { display: grid; gap: 10px; padding: 18px 20px; border-radius: var(--r-xl, 20px); margin-bottom: 16px; }
