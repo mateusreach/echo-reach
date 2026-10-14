@@ -4054,6 +4054,104 @@ export type Database = {
           },
         ]
       }
+      team_routines: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          description: string | null
+          duration_min: number | null
+          frequency: string
+          id: string
+          month_day: number | null
+          organization_id: string
+          people: string[]
+          start_date: string
+          start_time: string | null
+          title: string
+          updated_at: string
+          weekday: number | null
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          duration_min?: number | null
+          frequency: string
+          id?: string
+          month_day?: number | null
+          organization_id: string
+          people?: string[]
+          start_date?: string
+          start_time?: string | null
+          title: string
+          updated_at?: string
+          weekday?: number | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          duration_min?: number | null
+          frequency?: string
+          id?: string
+          month_day?: number | null
+          organization_id?: string
+          people?: string[]
+          start_date?: string
+          start_time?: string | null
+          title?: string
+          updated_at?: string
+          weekday?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_routines_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_routines_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_calendar_links: {
+        Row: {
+          export_token: string
+          google_ics_url: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          export_token?: string
+          google_ics_url?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          export_token?: string
+          google_ics_url?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_calendar_links_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_panel_blocks: {
         Row: {
           body: string | null
