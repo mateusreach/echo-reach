@@ -39,6 +39,7 @@ import { Route as AgenciaComunicacaoRouteImport } from './routes/agencia.comunic
 import { Route as AgenciaConfiguracoesRouteImport } from './routes/agencia.configuracoes'
 import { Route as AgenciaEquipeRouteImport } from './routes/agencia.equipe'
 import { Route as AgenciaModelosRouteImport } from './routes/agencia.modelos'
+import { Route as AgendaEchoTokenRouteImport } from './routes/agenda-echo.$token'
 import { Route as ClientesIndexRouteImport } from './routes/clientes.index'
 import { Route as ClientesBrandSlugRouteImport } from './routes/clientes.$brandSlug'
 import { Route as E360IndexRouteImport } from './routes/e360.index'
@@ -232,6 +233,11 @@ const AgenciaModelosRoute = AgenciaModelosRouteImport.update({
   id: '/modelos',
   path: '/modelos',
   getParentRoute: () => AgenciaRoute,
+} as any)
+const AgendaEchoTokenRoute = AgendaEchoTokenRouteImport.update({
+  id: '/agenda-echo/$token',
+  path: '/agenda-echo/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ClientesIndexRoute = ClientesIndexRouteImport.update({
   id: '/',
@@ -485,6 +491,7 @@ export interface FileRoutesByFullPath {
   '/agencia/configuracoes': typeof AgenciaConfiguracoesRoute
   '/agencia/equipe': typeof AgenciaEquipeRoute
   '/agencia/modelos': typeof AgenciaModelosRoute
+  '/agenda-echo/$token': typeof AgendaEchoTokenRoute
   '/clientes/$brandSlug': typeof ClientesBrandSlugRoute
   '/e360/$brandSlug': typeof E360BrandSlugRouteWithChildren
   '/l/$token': typeof LTokenRoute
@@ -555,6 +562,7 @@ export interface FileRoutesByTo {
   '/agencia/configuracoes': typeof AgenciaConfiguracoesRoute
   '/agencia/equipe': typeof AgenciaEquipeRoute
   '/agencia/modelos': typeof AgenciaModelosRoute
+  '/agenda-echo/$token': typeof AgendaEchoTokenRoute
   '/clientes/$brandSlug': typeof ClientesBrandSlugRoute
   '/e360/$brandSlug': typeof E360BrandSlugRouteWithChildren
   '/l/$token': typeof LTokenRoute
@@ -631,6 +639,7 @@ export interface FileRoutesById {
   '/agencia/configuracoes': typeof AgenciaConfiguracoesRoute
   '/agencia/equipe': typeof AgenciaEquipeRoute
   '/agencia/modelos': typeof AgenciaModelosRoute
+  '/agenda-echo/$token': typeof AgendaEchoTokenRoute
   '/clientes/$brandSlug': typeof ClientesBrandSlugRoute
   '/e360/$brandSlug': typeof E360BrandSlugRouteWithChildren
   '/l/$token': typeof LTokenRoute
@@ -708,6 +717,7 @@ export interface FileRouteTypes {
     | '/agencia/configuracoes'
     | '/agencia/equipe'
     | '/agencia/modelos'
+    | '/agenda-echo/$token'
     | '/clientes/$brandSlug'
     | '/e360/$brandSlug'
     | '/l/$token'
@@ -778,6 +788,7 @@ export interface FileRouteTypes {
     | '/agencia/configuracoes'
     | '/agencia/equipe'
     | '/agencia/modelos'
+    | '/agenda-echo/$token'
     | '/clientes/$brandSlug'
     | '/e360/$brandSlug'
     | '/l/$token'
@@ -853,6 +864,7 @@ export interface FileRouteTypes {
     | '/agencia/configuracoes'
     | '/agencia/equipe'
     | '/agencia/modelos'
+    | '/agenda-echo/$token'
     | '/clientes/$brandSlug'
     | '/e360/$brandSlug'
     | '/l/$token'
@@ -923,6 +935,7 @@ export interface RootRouteChildren {
   ResultadosRoute: typeof ResultadosRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   WorkspaceRoute: typeof WorkspaceRouteWithChildren
+  AgendaEchoTokenRoute: typeof AgendaEchoTokenRoute
   LTokenRoute: typeof LTokenRoute
   BBrandSlugAgendaRoute: typeof BBrandSlugAgendaRoute
   BBrandSlugBibliotecaRoute: typeof BBrandSlugBibliotecaRoute
@@ -1146,6 +1159,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/agencia/modelos'
       preLoaderRoute: typeof AgenciaModelosRouteImport
       parentRoute: typeof AgenciaRoute
+    }
+    '/agenda-echo/$token': {
+      id: '/agenda-echo/$token'
+      path: '/agenda-echo/$token'
+      fullPath: '/agenda-echo/$token'
+      preLoaderRoute: typeof AgendaEchoTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/clientes/': {
       id: '/clientes/'
@@ -1610,6 +1630,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResultadosRoute: ResultadosRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
+  AgendaEchoTokenRoute: AgendaEchoTokenRoute,
   LTokenRoute: LTokenRoute,
   BBrandSlugAgendaRoute: BBrandSlugAgendaRoute,
   BBrandSlugBibliotecaRoute: BBrandSlugBibliotecaRoute,

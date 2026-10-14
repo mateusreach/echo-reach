@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
-import { Segmented } from "@/components/echo/controls";
+import { LineTabs, Segmented } from "@/components/echo/controls";
+import { TeamRoutines } from "@/components/echo/team-routines";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { WORK_TONE } from "@/components/echo/blocks";
@@ -11,8 +12,22 @@ import { DONE, isLateTask, listOpsTasks, type OpsTask } from "@/lib/ops-data";
 
 export const Route = createFileRoute("/workspace/rotinas")({
   head: () => ({ meta: [{ title: "Rotinas · Workspace · Echo" }, { name: "description", content: "O trabalho aberto da equipe, agrupado como você precisar." }] }),
-  component: Routines,
+  validateSearch: (s: Record<string, unknown>): { aba?: "trabalho" | "fixas" } => ({ aba: s.aba === "fixas" ? "fixas" : undefined }),
+  component: RoutinesPage,
 });
+
+function RoutinesPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.aba ?? "trabalho";
+  return (
+    <div className="stack-lg">
+      <LineTabs<"trabalho" | "fixas"> value={tab} onChange={(t) => navigate({ search: { aba: t === "fixas" ? "fixas" : undefined }, replace: true })}
+        items={[{ value: "trabalho", label: "Trabalho aberto", icon: "kanban" }, { value: "fixas", label: "Rotinas fixas da equipe", icon: "refresh" }]} />
+      {tab === "fixas" ? <TeamRoutines /> : <Routines />}
+    </div>
+  );
+}
 
 type Group = "status" | "pessoa" | "setor" | "cliente";
 type Period = "semana" | "quinzena" | "mes" | "tudo";

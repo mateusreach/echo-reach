@@ -1,5 +1,6 @@
 import { useEchoSession } from "@/components/echo/session";
 import { WorkComposer } from "@/components/echo/work-composer";
+import { GoogleCalendarPanel } from "@/components/echo/google-calendar-panel";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -32,6 +33,7 @@ function MyAgenda() {
   const [view, setView] = useState<"lista" | ScheduleMode>("semana");
   const [onlyMine, setOnlyMine] = useState(true);
   const [createDate, setCreateDate] = useState<string | undefined>(undefined);
+  const [googleOpen, setGoogleOpen] = useState(false);
   useEffect(() => setReady(true), []);
   const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: ready, staleTime: Infinity });
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
@@ -69,7 +71,9 @@ function MyAgenda() {
         <div className="e-grow"><h2 className="e-h3" style={{ margin: 0 }}>Agenda de {me.data || "você"}</h2><span className="e-caption">{mine.length} {mine.length === 1 ? "item" : "itens"} sob sua responsabilidade · {dated.filter((t) => t.due! < todayISO).length} atrasados</span></div>
         <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "lista", label: "Lista", icon: "list" }, { value: "dia", label: "Dia" }, { value: "3dias", label: "3 dias" }, { value: "semana", label: "Semana" }, { value: "mes", label: "Mês", icon: "calendar" }]} />
         {view !== "lista" && <Switch label="Só as minhas" checked={onlyMine} onChange={setOnlyMine} />}
+        <Button variant={googleOpen ? "secondary" : "ghost"} icon="calendar" aria-expanded={googleOpen} onClick={() => setGoogleOpen(!googleOpen)}>Google Agenda</Button>
       </div>
+      {googleOpen && <GoogleCalendarPanel />}
       {view !== "lista" ? (
         <ScheduleView mode={view} tasks={q.data ?? []} mine={onlyMine ? isMine : null} onOpen={setOpen} onChanged={refresh} onCreate={(d) => { setCreateDate(d); setCreating(true); }} />
       ) : mine.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada com você agora" text="Quando alguém atribuir uma tarefa a você, ela aparece aqui." /></div> : (

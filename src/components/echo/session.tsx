@@ -39,7 +39,7 @@ async function loadSession(): Promise<EchoSession> {
     let role: "team" | "client" = "team";
     try { if (sessionStorage.getItem("echo.demo-role") === "client") role = "client"; } catch { /* ok */ }
     return role === "team"
-      ? { mode: "demo", signedIn: true, name: "Helena Duarte", role, isAdmin: true, permissions: [], envs: { brand: { available: true }, workspace: { available: true }, like: LIKE_ON, e360: { available: true } } }
+      ? { mode: "demo", signedIn: true, name: "Helena Duarte", role, isAdmin: true, permissions: [], userId: "u-helena", envs: { brand: { available: true }, workspace: { available: true }, like: LIKE_ON, e360: { available: true } } }
       : { mode: "demo", signedIn: true, name: "Carla Mendes", role, isAdmin: false, permissions: [], envs: { like: LIKE_ON, e360: { available: true }, brand: { available: true }, workspace: { available: true } } };
   }
   const { data } = await supabase.auth.getSession();

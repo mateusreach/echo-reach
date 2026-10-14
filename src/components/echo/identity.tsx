@@ -61,7 +61,7 @@ export function SpaceCustomizer({ info, canEdit, onSaved }: { info: BrandInfo; c
       <div className="space-preview" style={{ ["--p1" as string]: p1, ["--p2" as string]: p2 }}>
         <div className="space-cover">{d.cover_url ? <FramedImage src={d.cover_url} frame={d.cover_frame} shape="rect" className="space-cover-img" /> : <span className="space-cover-fallback" />}</div>
         <div className="space-id">
-          <span className="space-avatar">{d.logo_url ? <FramedImage src={d.logo_url} frame={d.logo_frame} shape="circle" className="space-avatar-img" alt="" /> : <ClientLogo name={info.name} size="lg" gradient={`linear-gradient(135deg, ${p1}, ${p2})`} />}</span>
+          <span className="space-logo"><ClientLogo logoUrl={d.logo_url} name={info.name} size="lg" gradient={`linear-gradient(135deg, ${p1}, ${p2})`} /></span>
           <div><b>{info.name}</b><span className="e-caption">Prévia do cabeçalho</span></div>
           <span style={{ flex: 1 }} />
           <span className="space-chip">Aguardando você · 2</span>

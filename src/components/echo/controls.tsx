@@ -134,7 +134,7 @@ export function Floating({ p, align = "left", match = false, className = "", chi
 
 export type Option = { value: string; label: string; icon?: IconName };
 
-export function Select({ label, value, options, placeholder = "Selecione", onChange, error, disabled, icon }: { label?: string; value?: string; options: Option[]; placeholder?: string; onChange: (v: string) => void; error?: string; disabled?: boolean; icon?: IconName }) {
+export function Select({ label, value, options, placeholder = "Selecione", onChange, error, disabled, icon, "aria-label": ariaLabel }: { label?: string; value?: string; options: Option[]; placeholder?: string; onChange: (v: string) => void; error?: string; disabled?: boolean; icon?: IconName; "aria-label"?: string }) {
   const id = useId();
   const p = usePopover();
   const cur = options.find((o) => o.value === value);
@@ -143,7 +143,7 @@ export function Select({ label, value, options, placeholder = "Selecione", onCha
     <div className="e-field">
       {label && <span className="e-field-label" id={`${id}-l`}>{label}</span>}
       <div className={`e-select${p.open ? " open" : ""}`} ref={p.wrap} onKeyDown={p.arrows}>
-        <button type="button" className={`e-input e-select-btn${error ? " is-error" : ""}`} aria-haspopup="listbox" aria-expanded={p.open} aria-labelledby={label ? `${id}-l` : undefined} disabled={disabled} onClick={() => (p.open ? p.close() : p.setOpen(true))}>
+        <button type="button" className={`e-input e-select-btn${error ? " is-error" : ""}`} aria-haspopup="listbox" aria-expanded={p.open} aria-labelledby={label ? `${id}-l` : undefined} aria-label={!label && ariaLabel ? `${ariaLabel}: ${cur?.label ?? placeholder}` : undefined} disabled={disabled} onClick={() => (p.open ? p.close() : p.setOpen(true))}>
           {icon && <Icon name={icon} size="md" />}
           <span className={`val${cur ? "" : " ph"}`}>{cur?.label ?? placeholder}</span>
           <Icon name="chevDown" size="md" className="chev" />

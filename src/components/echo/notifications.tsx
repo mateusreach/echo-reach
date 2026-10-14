@@ -14,7 +14,7 @@ import { listNotifications, markAllRead, markRead, subscribeNotifications, type 
 const ICON: Record<string, string> = {
   "like.nova_rodada": "inbox", "like.nova_versao": "refresh", "like.lembrete": "clock", "like.mencao": "at", "like.resposta": "reply",
   "like.comentario": "message", "like.decisao": "checkCircle", "like.ajuste": "edit", "like.rodada_vencida": "alert",
-  "workspace.atribuicao": "user", "workspace.avaliacao": "eye",
+  "workspace.atribuicao": "checks", "workspace.avaliacao": "eye",
 };
 const rel = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -69,7 +69,7 @@ export function NotificationBell({ userId: liveUserId }: { userId?: string }) {
                   {items.map((n) => (
                     <div key={n.id} className={`nt-item${n.readAt ? "" : " unread"}`}>
                       <button type="button" className="nt-main" onClick={() => go(n)}>
-                        <span className="nt-ic"><Icon name={ICON[n.kind] ?? "bell"} size="sm" /></span>
+                        <span className="nt-ic" data-env={n.kind.split(".")[0]}><Icon name={ICON[n.kind] ?? "bell"} size="sm" /></span>
                         <span className="nt-txt"><b>{n.title}</b>{n.body && <small>{n.body}</small>}<small className="nt-time">{rel(n.createdAt)}</small></span>
                       </button>
                       {!n.readAt && <button type="button" className="nt-read" aria-label="Marcar como lida" title="Marcar como lida" onClick={async () => { await markRead([n.id]); refresh(); }}><i /></button>}

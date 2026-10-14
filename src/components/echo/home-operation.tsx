@@ -6,7 +6,8 @@ import { Panel } from "./blocks";
 import { Badge, Button, EmptyState, Skeleton } from "./primitives";
 import { Icon } from "./icon";
 import { listOpsTasks, listWeeklyGoals, listCalendarLayers, weeklyProgress, weekOf, goalApplies, DONE } from "@/lib/ops-data";
-import { today, toISO } from "@/lib/workspace-data";
+import { addDays, today, toISO } from "@/lib/workspace-data";
+import { useAgendaExtras } from "@/lib/agenda-data";
 import { useAccess } from "./session";
 import { GoalCard } from "./goal-card";
 import { Segmented } from "./controls";
@@ -20,6 +21,7 @@ export function HomeOperation() {
   const goals = useQuery({ queryKey: ["weekly-goals"], queryFn: listWeeklyGoals });
   const calendar = useQuery({ queryKey: ["calendar-layers"], queryFn: listCalendarLayers });
   const [weekStart, setWeekStart] = useState(() => mondayOf(today()));
+  const extras = useAgendaExtras(toISO(weekStart), toISO(addDays(weekStart, 6)), session?.userId);
   if (tasks.isLoading || goals.isLoading) return <Skeleton h={260} r={24} />;
   if (tasks.isError || goals.isError || calendar.isError) return <EmptyState kind="error" title="Não foi possível carregar a operação" actions={<Button onClick={() => { tasks.refetch(); goals.refetch(); calendar.refetch(); }}>Tentar novamente</Button>} />;
   const all = tasks.data ?? [];
@@ -32,6 +34,7 @@ export function HomeOperation() {
   const dayTasks = mine.filter((t) => t.due === selected);
   const late = selected === todayISO ? mine.filter((t) => !!t.due && t.due < todayISO) : [];
   const events = (calendar.data ?? []).filter((e) => e.date === selected);
+  const dayExtras = extras.events.filter((e) => e.date === selected).sort((a, b) => (a.time ?? "00").localeCompare(b.time ?? "00"));
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return toISO(d); });
   const shift = (n: number) => { const d = new Date(weekStart); d.setDate(d.getDate() + n * 7); setWeekStart(d); };
   const link = (to: string, text: string) => <Link to={to as never} className="e-link">{text} <Icon name="arrowRight" size="sm" /></Link>;
@@ -47,7 +50,7 @@ export function HomeOperation() {
       <Panel title="Minha agenda" icon="calendar" count={dayTasks.length + late.length || undefined} action={link("/workspace/agenda", "Agenda completa")} className="home-agenda-panel">
         <div className="agenda-week" role="group" aria-label="Escolher dia">
           <Button variant="ghost" size="sm" icon="chevLeft" aria-label="Semana anterior" onClick={() => shift(-1)} />
-          {days.map((date) => { const d = new Date(`${date}T12:00:00`); const count = mine.filter((t) => t.due === date).length + (calendar.data ?? []).filter((e) => e.date === date).length; return (
+          {days.map((date) => { const d = new Date(`${date}T12:00:00`); const count = mine.filter((t) => t.due === date).length + (calendar.data ?? []).filter((e) => e.date === date).length + extras.events.filter((e) => e.date === date).length; return (
             <button type="button" key={date} aria-pressed={selected === date} className={`agenda-day${selected === date ? " on" : ""}${date === todayISO ? " today" : ""}`} onClick={() => setSelected(date)}>
               <small>{d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</small><b>{d.getDate()}</b>{count > 0 && <i aria-label={`${count} compromissos`} />}
             </button>); })}
@@ -61,8 +64,9 @@ export function HomeOperation() {
           {late.length > 0 && <><span className="e-caption agenda-group">Atrasadas · {late.length}</span>{late.map((t) => row(t, true))}</>}
           {dayTasks.length > 0 && late.length > 0 && <span className="e-caption agenda-group">Para este dia</span>}
           {dayTasks.map((t) => row(t))}
+          {dayExtras.map((e) => <div key={e.id} className={`agenda-work extra ${e.kind}`}><Icon name={e.kind === "google" ? "calendar" : "refresh"} size="sm" /><span className="agenda-work-main"><b>{e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""} · ` : ""}{e.title}</b><small>{e.kind === "google" ? "Google Agenda" : "Rotina da equipe"}{e.detail ? ` · ${e.detail}` : ""}</small></span></div>)}
           {events.map((e) => <div key={e.id} className="agenda-work event"><span className="agenda-work-main"><b>{e.title}</b><small>{e.brand.name} · {e.kind}</small></span></div>)}
-          {!dayTasks.length && !events.length && !late.length && <EmptyState compact icon="checkCircle" title="Nada com você neste dia" text="Escolha outro dia na semana ou abra suas tarefas." />}
+          {!dayTasks.length && !events.length && !late.length && !dayExtras.length && <EmptyState compact icon="checkCircle" title="Nada com você neste dia" text="Escolha outro dia na semana ou abra suas tarefas." />}
         </div>
         {link("/workspace/demandas", "Abrir minhas tarefas")}
       </Panel>

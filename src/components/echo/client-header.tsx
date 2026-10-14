@@ -13,7 +13,7 @@ export function ClientHeader({ slug }: { slug: string }) {
   return <header className="space-preview client-header" style={colors}>
     <div className="space-cover">{b.cover_url ? <FramedImage src={b.cover_url} frame={b.cover_frame} shape="rect" className="space-cover-img" /> : <span className="space-cover-fallback" />}</div>
     <div className="space-id">
-      <span className="space-avatar">{b.logo_url ? <FramedImage src={b.logo_url} frame={b.logo_frame} shape="circle" className="space-avatar-img" alt="" /> : <ClientLogo name={b.name} size="lg" />}</span>
+      <span className="space-logo"><ClientLogo logoUrl={b.logo_url} name={b.name} size="lg" /></span>
       <div style={{ minWidth: 0 }}><h2 className="e-h3" style={{ margin: 0 }}>{b.name}</h2>{b.segment && <span className="e-caption">{b.segment}</span>}</div>
     </div>
     <ClientEnvNav slug={slug} />

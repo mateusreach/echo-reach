@@ -1512,3 +1512,60 @@ a.agenda-work-main:hover b { text-decoration: underline; }
 .ccard-mods { display: inline-flex; align-items: center; gap: 5px; }
 .ccard-mods i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .ccard-mods .e-caption { margin-left: 6px; }
+.cal-chip.google { --c: #1a73e8; color: #1a73e8; cursor: default; }
+.cal-chip.rotina { --c: var(--env-workspace); color: var(--env-workspace); cursor: default; }
+.cal-chip.google em, .cal-chip.rotina em { font-style: normal; margin-right: 4px; opacity: .8; }
+/* Conexão com o Google Agenda */
+.gcal-panel { display: grid; gap: 14px; padding: 18px 20px; border-radius: var(--r-xl, 20px); }
+.gcal-panel ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.gcal-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 18px; }
+.gcal-col { display: grid; gap: 10px; align-content: start; }
+.gcal-copy { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.gcal-copy code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 8px 10px; border-radius: 10px; background: var(--hover); }
+.agenda-work.extra > .e-ic { flex: none; }
+.agenda-work.extra.google > .e-ic { color: #1a73e8; }
+.agenda-work.extra.rotina > .e-ic { color: var(--env-workspace); }
+/* Rotinas fixas da equipe */
+.routine-list { display: grid; gap: 10px; }
+.routine-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-xl, 18px); min-width: 0; }
+.routine-item.paused { opacity: .6; }
+.routine-ic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--env-workspace); background: color-mix(in srgb, var(--env-workspace) 12%, transparent); }
+.routine-people { display: inline-flex; gap: 2px; flex: none; }
+@media (max-width: 640px) { .routine-item { flex-wrap: wrap; } .routine-people { order: 3; } }
+/* Avaliações: fila do avaliador e organização da liderança */
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; align-items: start; }
+@media (max-width: 980px) { .review-layout { grid-template-columns: minmax(0, 1fr); } }
+.rq-list, .oq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rq-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-xl, 18px); min-width: 0; }
+.rq-row.next { box-shadow: var(--glass-inset), inset 0 0 0 2px color-mix(in srgb, var(--review-ink, var(--e-accent)) 45%, transparent); }
+.oq-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-xl, 18px); }
+.oq-row.unassigned { box-shadow: var(--glass-inset), inset 3px 0 0 var(--warn, #d97706); }
+.oq-order { display: flex; align-items: center; gap: 4px; }
+.oq-main { display: flex; align-items: center; gap: 10px; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.oq-main:hover b { text-decoration: underline; }
+.oq-fields { display: grid; grid-template-columns: 1.2fr .8fr 1.2fr; gap: 6px; min-width: 0; }
+.oq-fields .e-field { min-width: 0; }
+.oq-fields .e-select-btn { min-height: 36px; font-size: 13px; }
+@media (max-width: 1180px) { .oq-row { grid-template-columns: auto minmax(0, 1fr) auto; } .oq-fields { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .oq-fields { grid-template-columns: 1fr; } }
+.oq-load { display: grid; gap: 4px; }
+.oq-load-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 6px; border-radius: 12px; text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.oq-load-row:hover { background: var(--hover); }
+.oq-load-row.warn { color: var(--warn, #b45309); }
+.review-note { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--hover); }
+/* Menu lateral: o bloco secundário não herda o recuo/borda da barra horizontal. */
+.echo-context-links .echo-subnav-side { margin-left: 0; padding-left: 0; border-left: 0; }
+.echo-context-links .echo-sublink { height: auto; min-height: 40px; align-items: center; }
+.echo-context-links .echo-sublink > .e-ic { flex: none; }
+/* Logo do cliente no cabeçalho: quadro arredondado, logo inteira (nunca recortada em círculo). */
+.space-logo { flex: none; display: inline-flex; }
+.space-logo .e-logo { --sz: 64px; box-shadow: 0 0 0 3px var(--glass-strong, #fff), var(--sh-2); }
+/* Prévia do envio de imagem: imagem posicionada no quadro (o grid não dá referência de tamanho). */
+.img-pick-prev { position: relative; }
+.img-pick-prev img { position: absolute; inset: 8%; width: 84%; height: 84%; object-fit: contain; }
+.img-pick-prev.wide img { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.img-pick-prev.round img { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Notificações: sempre um ícone (nunca silhueta de pessoa), na cor do ambiente de origem. */
+.nt-ic[data-env="workspace"] { background: color-mix(in oklab, var(--env-workspace) 14%, var(--solid)); color: var(--env-workspace); }
+.nt-ic[data-env="brand"] { background: color-mix(in oklab, var(--env-brand) 14%, var(--solid)); color: var(--env-brand); }
+.nt-ic[data-env="espaco360"], .nt-ic[data-env="e360"] { background: color-mix(in oklab, var(--env-360) 14%, var(--solid)); color: var(--env-360); }

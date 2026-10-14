@@ -1,0 +1,188 @@
+// ---------------------------------------------------------------------------
+// Echo · Agenda no formato iCal (RFC 5545), sem dependências.
+// Lê a agenda do Google (endereço secreto iCal) e gera a agenda do Echo para
+// assinar no Google. Também calcula as datas das rotinas fixas da equipe.
+// Horários são exibidos no fuso de Brasília.
+// ---------------------------------------------------------------------------
+
+export type AgendaEvent = {
+  id: string; title: string; date: string; allDay: boolean;
+  time: string | null; endTime: string | null; location: string | null;
+};
+
+const TZ = "America/Sao_Paulo";
+const pad = (n: number) => String(n).padStart(2, "0");
+const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const addDaysUTC = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
+
+/** Linhas "dobradas" do iCal começam com espaço: juntam-se à anterior. */
+function unfold(text: string) {
+  return text.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+}
+const unescape = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+
+type Stamp = { date: string; time: string | null; allDay: boolean; utc: Date };
+
+/** Converte um valor DTSTART/DTEND para data e hora de parede em Brasília. */
+function parseStamp(params: string, value: string): Stamp | null {
+  const v = value.trim();
+  if (/VALUE=DATE(?!-)/i.test(params) || /^\d{8}$/.test(v)) {
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})/);
+    if (!m) return null;
+    const utc = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return { date: isoDate(utc), time: null, allDay: true, utc };
+  }
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+  if (!m) return null;
+  if (m[7] === "Z") {
+    const utc = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(utc);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+    return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}`, allDay: false, utc };
+  }
+  // Hora local (com ou sem TZID): usada como hora de parede.
+  const utc = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+  return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}`, allDay: false, utc };
+}
+
+type Raw = { uid: string; summary: string; location: string | null; start: Stamp; end: Stamp | null; rrule: Record<string, string> | null; exdates: Set<string>; recurrenceId: string | null; cancelled: boolean };
+
+function readEvents(text: string): Raw[] {
+  const out: Raw[] = [];
+  let cur: Partial<Raw> & { exdates?: Set<string> } | null = null;
+  for (const line of unfold(text)) {
+    if (line === "BEGIN:VEVENT") { cur = { exdates: new Set() }; continue; }
+    if (line === "END:VEVENT") {
+      if (cur?.start) out.push({ uid: cur.uid ?? `ev-${out.length}`, summary: cur.summary ?? "(sem título)", location: cur.location ?? null, start: cur.start, end: cur.end ?? null, rrule: cur.rrule ?? null, exdates: cur.exdates ?? new Set(), recurrenceId: cur.recurrenceId ?? null, cancelled: !!cur.cancelled });
+      cur = null; continue;
+    }
+    if (!cur) continue;
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const head = line.slice(0, i); const value = line.slice(i + 1);
+    const [name, ...rest] = head.split(";"); const params = rest.join(";");
+    switch (name.toUpperCase()) {
+      case "UID": cur.uid = value; break;
+      case "SUMMARY": cur.summary = unescape(value); break;
+      case "LOCATION": cur.location = unescape(value) || null; break;
+      case "DTSTART": cur.start = parseStamp(params, value) ?? undefined; break;
+      case "DTEND": cur.end = parseStamp(params, value); break;
+      case "STATUS": cur.cancelled = value.trim().toUpperCase() === "CANCELLED"; break;
+      case "RECURRENCE-ID": cur.recurrenceId = parseStamp(params, value)?.date ?? null; break;
+      case "RRULE": cur.rrule = Object.fromEntries(value.split(";").map((kv) => kv.split("=") as [string, string])); break;
+      case "EXDATE": for (const v of value.split(",")) { const s = parseStamp(params, v); if (s) cur.exdates!.add(s.date); } break;
+    }
+  }
+  return out;
+}
+
+const DAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+/** Datas (YYYY-MM-DD) de um evento repetido dentro do intervalo, com limite de segurança. */
+function occurrences(e: Raw, from: string, to: string): string[] {
+  const start = new Date(`${e.start.date}T00:00:00Z`);
+  if (!e.rrule) return e.start.date >= from && e.start.date <= to ? [e.start.date] : [];
+  const r = e.rrule;
+  const freq = (r.FREQ ?? "").toUpperCase();
+  const interval = Math.max(1, Number(r.INTERVAL ?? 1) || 1);
+  const count = r.COUNT ? Number(r.COUNT) : Infinity;
+  const until = r.UNTIL ? (parseStamp("", r.UNTIL)?.date ?? "9999-12-31") : "9999-12-31";
+  const byday = (r.BYDAY ?? "").split(",").map((d) => d.replace(/^[+-]?\d+/, "")).filter(Boolean);
+  const out: string[] = [];
+  let n = 0;
+  const push = (d: Date) => { const s = isoDate(d); if (s > until || n >= count) return false; n++; if (s >= from && s <= to && !e.exdates.has(s)) out.push(s); return true; };
+  for (let k = 0, cur = start; k < 2000; k++) {
+    if (isoDate(cur) > to || isoDate(cur) > until || n >= count) break;
+    if (freq === "DAILY") { push(cur); cur = addDaysUTC(cur, interval); }
+    else if (freq === "WEEKLY") {
+      const days = byday.length ? byday.map((d) => DAY.indexOf(d)).filter((d) => d >= 0).sort() : [start.getUTCDay()];
+      const weekStart = addDaysUTC(cur, -cur.getUTCDay());
+      for (const d of days) { const day = addDaysUTC(weekStart, d); if (day >= start && !push(day)) break; }
+      cur = addDaysUTC(weekStart, 7 * interval);
+    } else if (freq === "MONTHLY") {
+      const m = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + k * interval, start.getUTCDate()));
+      if (m.getUTCDate() === start.getUTCDate()) push(m);
+      cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + (k + 1) * interval, 1));
+    } else if (freq === "YEARLY") {
+      push(new Date(Date.UTC(start.getUTCFullYear() + k * interval, start.getUTCMonth(), start.getUTCDate())));
+      cur = new Date(Date.UTC(start.getUTCFullYear() + (k + 1) * interval, start.getUTCMonth(), start.getUTCDate()));
+    } else { push(cur); break; }
+  }
+  return out;
+}
+
+/** Eventos do iCal entre `from` e `to` (inclusive), já com as repetições expandidas. */
+export function parseICS(text: string, from: string, to: string): AgendaEvent[] {
+  const raws = readEvents(text);
+  // Ocorrências alteradas (RECURRENCE-ID) substituem a original naquele dia.
+  const overridden = new Set(raws.filter((r) => r.recurrenceId).map((r) => `${r.uid}|${r.recurrenceId}`));
+  const out: AgendaEvent[] = [];
+  for (const r of raws) {
+    if (r.cancelled) continue;
+    const dates = r.recurrenceId ? (r.start.date >= from && r.start.date <= to ? [r.start.date] : []) : occurrences(r, from, to).filter((d) => !overridden.has(`${r.uid}|${d}`));
+    for (const date of dates) out.push({ id: `${r.uid}|${date}`, title: r.summary, date, allDay: r.start.allDay, time: r.start.time, endTime: r.end?.time ?? null, location: r.location });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
+}
+
+// ----- Rotinas fixas da equipe ------------------------------------------------------------
+
+export type RoutineRule = { frequency: "semanal" | "quinzenal" | "mensal"; weekday: number | null; month_day: number | null; start_date: string };
+
+/** Datas da rotina entre `from` e `to`. Quinzenal conta a partir da semana de início. */
+export function routineDates(r: RoutineRule, from: string, to: string): string[] {
+  const out: string[] = [];
+  const start = new Date(`${r.start_date}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  let d = new Date(`${from > r.start_date ? from : r.start_date}T00:00:00Z`);
+  if (r.frequency === "mensal") {
+    for (let m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); m <= end; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))) {
+      const last = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 0)).getUTCDate();
+      const day = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), Math.min(r.month_day ?? 1, last)));
+      const s = isoDate(day);
+      if (s >= from && s <= to && s >= r.start_date) out.push(s);
+    }
+    return out;
+  }
+  const wd = r.weekday ?? 1;
+  while (d.getUTCDay() !== wd) d = addDaysUTC(d, 1);
+  // Semana de referência: a primeira ocorrência a partir do início.
+  let first = new Date(start); while (first.getUTCDay() !== wd) first = addDaysUTC(first, 1);
+  for (; d <= end; d = addDaysUTC(d, 7)) {
+    const weeks = Math.round((d.getTime() - first.getTime()) / (7 * 86400000));
+    if (r.frequency === "quinzenal" && weeks % 2 !== 0) continue;
+    out.push(isoDate(d));
+  }
+  return out;
+}
+
+// ----- Geração (Echo → Google) ------------------------------------------------------------
+
+const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+/** Quebra linhas longas em 75 octetos, como pede o formato. */
+const fold = (line: string) => line.length <= 74 ? line : line.match(/.{1,73}/g)!.join("\r\n ");
+
+export type FeedItem = { uid: string; title: string; date: string; time?: string | null; durationMin?: number | null; description?: string | null; url?: string | null };
+
+export function buildICS(name: string, items: FeedItem[], now = new Date()): string {
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reach//Echo//PT-BR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(name)}`, `X-WR-TIMEZONE:${TZ}`, "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"];
+  for (const it of items) {
+    const d = it.date.replace(/-/g, "");
+    lines.push("BEGIN:VEVENT", `UID:${it.uid}@echo.reach`, `DTSTAMP:${stamp}`);
+    if (it.time) {
+      const [h, m] = it.time.split(":").map(Number);
+      const endMin = h * 60 + m + (it.durationMin ?? 60);
+      lines.push(`DTSTART;TZID=${TZ}:${d}T${pad(h)}${pad(m)}00`, `DTEND;TZID=${TZ}:${d}T${pad(Math.min(23, Math.floor(endMin / 60)))}${pad(endMin >= 24 * 60 ? 59 : endMin % 60)}00`);
+    } else {
+      const next = isoDate(addDaysUTC(new Date(`${it.date}T00:00:00Z`), 1)).replace(/-/g, "");
+      lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`);
+    }
+    lines.push(`SUMMARY:${esc(it.title)}`);
+    if (it.description) lines.push(`DESCRIPTION:${esc(it.description)}`);
+    if (it.url) lines.push(`URL:${it.url}`);
+    lines.push("END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(fold).join("\r\n") + "\r\n";
+}

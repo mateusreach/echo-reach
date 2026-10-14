@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
-import { Checkbox, Chip, Segmented, Select, LineTabs, TextArea } from "@/components/echo/controls";
-import { Modal } from "@/components/echo/overlays";
+import { Checkbox, Chip, Select, LineTabs, TextArea } from "@/components/echo/controls";
+import { Drawer, Modal } from "@/components/echo/overlays";
 import { Icon } from "@/components/echo/icon";
 import { TaskDrawer } from "@/components/echo/task-drawer";
 import { useAccess } from "@/components/echo/session";
@@ -19,58 +19,53 @@ export const Route = createFileRoute("/workspace/avaliacoes")({
   component: Reviews,
 });
 
-type Tab = "interna" | "cliente";
+/**
+ * Avaliações, separadas por papel:
+ * - Minhas avaliações: a fila do avaliador, uma peça por vez, na ordem definida pela liderança.
+ * - Organizar fila: a liderança distribui (avaliador), prioriza, ordena e agenda; vê a carga e a disponibilidade de cada um.
+ * - Com o cliente: o que está no Like aguardando decisão.
+ */
+type Tab = "minhas" | "organizar" | "cliente";
 const ADJUST = ["Ajustar texto", "Ajustar informação", "Ajustar estratégia", "Ajustar CTA", "Rever briefing", "Rever formato", "Falta informação", "Precisa complementar"];
 const FORMAT_OF: Record<string, string> = { carrossel: "carrossel", post: "estatico", peca: "estatico", stories: "stories", video: "stories" };
+const PRIORITY = [{ value: "0", label: "Normal" }, { value: "1", label: "Alta" }, { value: "2", label: "Urgente" }];
+const PRIORITY_TONE: Record<number, "glass" | "review" | "late"> = { 0: "glass", 1: "review", 2: "late" };
+const when = (iso: string | null | undefined) => (iso ? slotLabel({ starts_at: iso, ends_at: iso }).replace(/–.*/, "") : null);
+const queueSort = (a: OpsTask, b: OpsTask) => (b.reviewPriority ?? 0) - (a.reviewPriority ?? 0) || (a.reviewPosition ?? 0) - (b.reviewPosition ?? 0) || (a.reviewAt ?? "9999").localeCompare(b.reviewAt ?? "9999") || a.since.localeCompare(b.since);
 
 function Reviews() {
   const qc = useQueryClient();
   const { session } = useAccess();
+  const lead = !!session?.isAdmin;
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>("interna");
+  const [tab, setTab] = useState<Tab | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const [outside, setOutside] = useState<OpsTask | null>(null);
-  const [mine, setMine] = useState(false);
-  const [moving, setMoving] = useState(false);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
+  const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: ready, staleTime: 60_000 });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ops-tasks"] }); qc.invalidateQueries({ queryKey: ["task-reviews"] }); };
   if (!ready || q.isLoading) return <div className="stack-lg"><Skeleton h={44} r={14} /><Skeleton h={300} r={22} /></div>;
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as avaliações" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
   const all = q.data ?? [];
-  const internal = all.filter((t) => t.status === "Avaliação interna").sort((a, b) => (b.reviewPriority ?? 0) - (a.reviewPriority ?? 0) || (a.reviewPosition ?? 0) - (b.reviewPosition ?? 0) || Number(!!b.pinned) - Number(!!a.pinned) || (a.reviewAt ?? "9999").localeCompare(b.reviewAt ?? "9999") || a.since.localeCompare(b.since));
+  const internal = all.filter((t) => t.status === "Avaliação interna").sort(queueSort);
   const external = all.filter((t) => t.status === "Avaliação externa").sort((a, b) => daysSince(b.since) - daysSince(a.since));
-  const lead = !!session?.isAdmin;
-  const shown = mine ? internal.filter((t) => t.reviewOwnerId === session?.userId || (!t.reviewOwnerId && lead)) : internal;
-  // A liderança reordena dentro da mesma prioridade: a fila inteira é renumerada e só o que mudou é gravado.
-  const move = async (t: OpsTask, dir: -1 | 1) => {
-    const group = internal.filter((x) => (x.reviewPriority ?? 0) === (t.reviewPriority ?? 0));
-    const i = group.findIndex((x) => x.id === t.id), j = i + dir;
-    if (j < 0 || j >= group.length) return;
-    const next = [...group];
-    [next[i], next[j]] = [next[j], next[i]];
-    setMoving(true);
-    try { for (const [k, x] of next.entries()) if ((x.reviewPosition ?? 0) !== k) await patchTask(x.id, { reviewPosition: k }); refresh(); }
-    catch { toast.error("Não foi possível reordenar a fila."); } finally { setMoving(false); }
-  };
+  const mine = session?.userId ? internal.filter((t) => t.reviewOwnerId === session.userId) : [];
+  const current: Tab = tab ?? (mine.length || !lead ? "minhas" : "organizar");
+  const reviewTask = internal.find((t) => t.id === reviewing) ?? null;
 
   return (
     <div className="stack-lg">
-      <ReviewAvailability />
-      <LineTabs<Tab> value={tab} onChange={setTab} items={[{ value: "interna", label: `Avaliação interna · ${internal.length}`, icon: "eye" }, { value: "cliente", label: `Com o cliente · ${external.length}`, icon: "heart" }]} />
-      {tab === "interna" && (internal.length === 0
-        ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada esperando avaliação interna" text="Quando alguém mover uma tarefa para Avaliação interna, ela aparece aqui." /></div>
-        : <div className="stack">
-          <div className="e-row between wrap" style={{ gap: 8 }}>
-            <p className="e-small" style={{ margin: 0 }}>Ordem de avaliação: prioridade primeiro, depois a ordem definida pela liderança.</p>
-            <Segmented<"todas" | "minhas"> label="Filtrar a fila" value={mine ? "minhas" : "todas"} onChange={(v) => setMine(v === "minhas")} items={[{ value: "todas", label: "Todas" }, { value: "minhas", label: "Minhas avaliações" }]} />
-          </div>
-          {shown.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState compact icon="checkCircle" title="Nada na sua fila" text="Nenhuma tarefa com você como avaliador." /></div>}
-          {shown.map((t) => { const group = internal.filter((x) => (x.reviewPriority ?? 0) === (t.reviewPriority ?? 0)); const gi = group.findIndex((x) => x.id === t.id); return (
-            <ReviewCard key={t.id} task={t} n={internal.indexOf(t) + 1} lead={lead} onOpen={() => setOpen(t.id)} onDone={refresh}
-              onMove={lead && !mine ? { up: gi > 0 ? () => move(t, -1) : undefined, down: gi < group.length - 1 ? () => move(t, 1) : undefined, busy: moving } : undefined} />); })}
-        </div>)}
-      {tab === "cliente" && (
+      <LineTabs<Tab> value={current} onChange={setTab} items={[
+        { value: "minhas", label: "Minhas avaliações", icon: "eye", count: mine.length },
+        ...(lead ? [{ value: "organizar" as const, label: "Organizar fila", icon: "kanban" as const, count: internal.length }] : []),
+        { value: "cliente", label: "Com o cliente", icon: "heart", count: external.length },
+      ]} />
+
+      {current === "minhas" && <MyQueue tasks={mine} all={internal} onReview={setReviewing} onOpen={setOpen} />}
+      {current === "organizar" && lead && <OrganizeQueue tasks={internal} people={(people.data ?? []).filter((p) => !p.id.startsWith("member:"))} onOpen={setOpen} onReview={setReviewing} onChanged={refresh} />}
+      {current === "cliente" && (
         <div className="stack">
           <p className="e-small" style={{ margin: 0 }}><Icon name="lock" size="sm" /> A decisão é do cliente, no Like. Aqui a equipe acompanha e lembra quem precisa decidir.</p>
           {external.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="heart" title="Nada com o cliente agora" /></div> : external.map((t) => (
@@ -86,28 +81,140 @@ function Reviews() {
           ))}
         </div>
       )}
+      <ReviewDrawer task={reviewTask} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); refresh(); }} onOpen={() => reviewTask && setOpen(reviewTask.id)} />
       <TaskDrawer task={all.find((t) => t.id === open) ?? null} onClose={() => setOpen(null)} onChanged={refresh} />
       <OutsideApproval task={outside} onClose={() => setOutside(null)} onDone={refresh} />
     </div>
   );
 }
 
-function ReviewCard({ task: t, n, lead, onOpen, onDone, onMove }: { task: OpsTask; n: number; lead: boolean; onOpen: () => void; onDone: () => void; onMove?: { up?: () => void; down?: () => void; busy: boolean } }) {
-  const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
+// ----- Avaliador: a minha fila ---------------------------------------------------------------
+
+function MyQueue({ tasks, all, onReview, onOpen }: { tasks: OpsTask[]; all: OpsTask[]; onReview: (id: string) => void; onOpen: (id: string) => void }) {
+  const unassigned = all.filter((t) => !t.reviewOwnerId).length;
+  return (
+    <div className="review-layout">
+      <div className="stack">
+        {tasks.length === 0
+          ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada para você avaliar" text={unassigned ? `${unassigned} ${unassigned === 1 ? "material aguarda" : "materiais aguardam"} a liderança definir o avaliador.` : "Quando a liderança atribuir um material a você, ele aparece aqui na ordem de avaliação."} /></div>
+          : <>
+            <p className="e-small" style={{ margin: 0 }}>Na ordem definida pela liderança. Abra um por vez, avalie e siga para o próximo.</p>
+            <ol className="rq-list">
+              {tasks.map((t, i) => (
+                <li key={t.id} className={`rq-row e-glass${i === 0 ? " next" : ""}`}>
+                  <span className="review-pos tnum">{i + 1}</span>
+                  <ClientLogo name={t.brand.name} size="sm" />
+                  <span className="e-grow" style={{ minWidth: 0 }}>
+                    <b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b>
+                    <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.owner ? ` · feito por ${t.owner}` : ""}{when(t.reviewAt) ? ` · avaliar ${when(t.reviewAt)}` : ""}</span>
+                  </span>
+                  {(t.reviewPriority ?? 0) > 0 && <Badge tone={PRIORITY_TONE[t.reviewPriority ?? 0]}>{PRIORITY[t.reviewPriority ?? 0].label}</Badge>}
+                  <Button size="sm" variant="ghost" icon="info" aria-label={`Detalhes de ${t.title}`} onClick={() => onOpen(t.id)} />
+                  <Button size="sm" variant={i === 0 ? "primary" : "secondary"} icon="eye" onClick={() => onReview(t.id)}>Avaliar</Button>
+                </li>
+              ))}
+            </ol>
+          </>}
+      </div>
+      <aside className="stack"><ReviewAvailability /></aside>
+    </div>
+  );
+}
+
+// ----- Liderança: organizar a fila --------------------------------------------------------------
+
+function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: OpsTask[]; people: { id: string; name: string }[]; onOpen: (id: string) => void; onReview: (id: string) => void; onChanged: () => void }) {
   const slots = useReviewSlots();
-  const save = async (patch: TaskPatch, fail: string) => { try { await patchTask(t.id, patch); onDone(); } catch { toast.error(fail); } };
-  const reviewerSlots = (slots.data ?? []).filter((x) => !t.reviewOwnerId || x.user_id === t.reviewOwnerId);
-  const reviewer = people.data?.find((p) => p.id === t.reviewOwnerId)?.name;
-  const identity = useQuery({ queryKey: ["identity", t.brand.slug], queryFn: () => loadIdentity(t.brand.slug, t.brand.id), staleTime: 60_000 });
+  const [moving, setMoving] = useState(false);
+  const [filter, setFilter] = useState<string>("todas");
+  const save = async (t: OpsTask, patch: TaskPatch, fail: string) => { try { await patchTask(t.id, patch); onChanged(); } catch { toast.error(fail); } };
+  // Reordena dentro da mesma prioridade: a fila é renumerada e só o que mudou é gravado.
+  const move = async (t: OpsTask, dir: -1 | 1) => {
+    const group = tasks.filter((x) => (x.reviewPriority ?? 0) === (t.reviewPriority ?? 0));
+    const i = group.findIndex((x) => x.id === t.id), j = i + dir;
+    if (j < 0 || j >= group.length) return;
+    const next = [...group]; [next[i], next[j]] = [next[j], next[i]];
+    setMoving(true);
+    try { for (const [k, x] of next.entries()) if ((x.reviewPosition ?? 0) !== k) await patchTask(x.id, { reviewPosition: k }); onChanged(); }
+    catch { toast.error("Não foi possível reordenar a fila."); } finally { setMoving(false); }
+  };
+  const nameOf = (id: string | null | undefined) => people.find((p) => p.id === id)?.name;
+  const load = people.map((p) => ({ ...p, count: tasks.filter((t) => t.reviewOwnerId === p.id).length, slots: (slots.data ?? []).filter((s) => s.user_id === p.id) })).filter((p) => p.count || p.slots.length);
+  const unassigned = tasks.filter((t) => !t.reviewOwnerId);
+  const shown = filter === "todas" ? tasks : filter === "sem" ? unassigned : tasks.filter((t) => t.reviewOwnerId === filter);
+
+  return (
+    <div className="review-layout">
+      <div className="stack">
+        <div className="e-row between wrap" style={{ gap: 8 }}>
+          <p className="e-small" style={{ margin: 0 }}>Prioridade primeiro; dentro dela, a ordem que você definir. Escolha o avaliador e um horário livre dele.</p>
+          <Select value={filter} onChange={setFilter} icon="user" options={[{ value: "todas", label: `Toda a fila (${tasks.length})` }, { value: "sem", label: `Sem avaliador (${unassigned.length})` }, ...people.filter((p) => tasks.some((t) => t.reviewOwnerId === p.id)).map((p) => ({ value: p.id, label: `${p.name} (${tasks.filter((t) => t.reviewOwnerId === p.id).length})` }))]} />
+        </div>
+        {shown.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState compact icon="checkCircle" title={tasks.length ? "Nada neste filtro" : "Fila vazia"} text={tasks.length ? undefined : "Quando alguém mover uma tarefa para Avaliação interna, ela aparece aqui."} /></div> : (
+          <ol className="oq-list">
+            {shown.map((t) => {
+              const group = tasks.filter((x) => (x.reviewPriority ?? 0) === (t.reviewPriority ?? 0));
+              const gi = group.findIndex((x) => x.id === t.id);
+              const free = (slots.data ?? []).filter((x) => !t.reviewOwnerId || x.user_id === t.reviewOwnerId);
+              return (
+                <li key={t.id} className={`oq-row e-glass${t.reviewOwnerId ? "" : " unassigned"}`}>
+                  <div className="oq-order">
+                    <span className="review-pos tnum">{tasks.indexOf(t) + 1}</span>
+                    <span className="review-move">
+                      <Button size="sm" variant="ghost" icon="chevUp" aria-label="Subir na fila" disabled={gi <= 0 || moving || filter !== "todas"} onClick={() => move(t, -1)} />
+                      <Button size="sm" variant="ghost" icon="chevDown" aria-label="Descer na fila" disabled={gi >= group.length - 1 || moving || filter !== "todas"} onClick={() => move(t, 1)} />
+                    </span>
+                  </div>
+                  <button type="button" className="oq-main" onClick={() => onOpen(t.id)}>
+                    <ClientLogo name={t.brand.name} size="sm" />
+                    <span style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.owner ? ` · ${t.owner}` : ""} · há {daysSince(t.since)} {daysSince(t.since) === 1 ? "dia" : "dias"}</span></span>
+                  </button>
+                  <div className="oq-fields">
+                    <Select aria-label="Avaliador" value={t.reviewOwnerId ?? ""} onChange={(v) => save(t, { reviewOwnerId: v || null }, "Não foi possível atribuir avaliador")} options={[{ value: "", label: "Sem avaliador" }, ...people.map((p) => ({ value: p.id, label: p.name }))]} icon="user" />
+                    <Select aria-label="Prioridade" value={String(t.reviewPriority ?? 0)} onChange={(v) => save(t, { reviewPriority: Number(v), reviewPosition: 0 }, "Não foi possível alterar prioridade")} options={PRIORITY} icon="flag" />
+                    <Select aria-label="Avaliar em" value={t.reviewAt ?? ""} onChange={(v) => save(t, { reviewAt: v || null }, "Não foi possível salvar o horário")} icon="clock"
+                      options={[{ value: "", label: free.length ? "Escolher horário" : "Sem horário livre" }, ...(t.reviewAt && !free.some((x) => x.starts_at === t.reviewAt) ? [{ value: t.reviewAt, label: when(t.reviewAt)! }] : []), ...free.map((x) => ({ value: x.starts_at, label: `${slotLabel(x)}${t.reviewOwnerId ? "" : ` · ${nameOf(x.user_id) ?? ""}`}` }))]} />
+                  </div>
+                  <Button size="sm" variant="ghost" icon="eye" aria-label={`Avaliar ${t.title}`} title="Avaliar agora" onClick={() => onReview(t.id)} />
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+      <aside className="stack">
+        <section className="settings-section e-glass oq-load">
+          <h3 className="e-h4" style={{ margin: 0 }}>Avaliadores</h3>
+          {unassigned.length > 0 && <button type="button" className="oq-load-row warn" onClick={() => setFilter("sem")}><Icon name="alert" size="sm" /><span className="e-grow">Sem avaliador</span><b className="tnum">{unassigned.length}</b></button>}
+          {load.length === 0 ? <span className="e-caption">Ninguém com avaliações ou horários ainda.</span> : load.map((p) => (
+            <button key={p.id} type="button" className="oq-load-row" onClick={() => setFilter(p.id)}>
+              <Avatar name={p.name} size="xs" />
+              <span className="e-grow" style={{ minWidth: 0 }}><span className="e-ellipsis" style={{ display: "block" }}>{p.name}</span><span className="e-caption">{p.slots.length ? `próximo horário: ${slotLabel(p.slots[0])}` : "sem horário livre"}</span></span>
+              <b className="tnum">{p.count}</b>
+            </button>
+          ))}
+        </section>
+        <ReviewAvailability />
+      </aside>
+    </div>
+  );
+}
+
+// ----- Avaliar uma peça ----------------------------------------------------------------------
+
+function ReviewDrawer({ task: t, onClose, onDone, onOpen }: { task: OpsTask | null; onClose: () => void; onDone: () => void; onOpen: () => void }) {
+  const identity = useQuery({ queryKey: ["identity", t?.brand.slug], queryFn: () => loadIdentity(t!.brand.slug, t!.brand.id), staleTime: 60_000, enabled: !!t });
+  const [checked, setChecked] = useState<string[]>([]);
+  const [phrases, setPhrases] = useState<string[]>([]);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState<"aprovado" | "ajuste" | null>(null);
+  useEffect(() => { setChecked([]); setPhrases([]); setComment(""); }, [t?.id]);
+  if (!t) return <Drawer open={false} onClose={onClose} title="" />;
   const format = t.likeMaterial ? FORMAT_OF[t.likeMaterial] : null;
   const models = (identity.data?.channels ?? []).filter((c) => c.active).flatMap((c) => c.models.filter((m) => m.status !== "inativo" && (!format || m.format === format)));
   const modelItems = [...new Set(models.flatMap((m) => (m.carousel_required_elements ?? "").split("\n").map((x) => x.trim()).filter(Boolean)))];
   const taskItems = (t.reviewChecklist ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
   const items = [...taskItems.map((i) => ({ item: i, from: "tarefa" })), ...modelItems.map((i) => ({ item: i, from: "modelo" }))];
-  const [checked, setChecked] = useState<string[]>([]);
-  const [phrases, setPhrases] = useState<string[]>([]);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState<"aprovado" | "ajuste" | null>(null);
   const toggle = (p: string) => setPhrases((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
   const decide = async (decision: "aprovado" | "ajuste") => {
     if (decision === "ajuste" && !phrases.some((p) => ADJUST.includes(p)) && !comment.trim()) { toast.error("Diga o que ajustar: escolha uma frase ou escreva um comentário."); return; }
@@ -119,47 +226,31 @@ function ReviewCard({ task: t, n, lead, onOpen, onDone, onMove }: { task: OpsTas
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível registrar."); } finally { setBusy(null); }
   };
   return (
-    <article className="review-card e-glass">
-      <header className="e-row" style={{ gap: 10 }}>
-        <span className="review-pos tnum" aria-label={`${n}º na fila`}>{n}</span>
-        {onMove && <span className="review-move"><Button size="sm" variant="ghost" icon="chevUp" aria-label="Subir na fila" disabled={!onMove.up || onMove.busy} onClick={onMove.up} /><Button size="sm" variant="ghost" icon="chevDown" aria-label="Descer na fila" disabled={!onMove.down || onMove.busy} onClick={onMove.down} /></span>}
-        <ClientLogo name={t.brand.name} size="sm" />
-        <span className="e-grow" style={{ minWidth: 0 }}><button type="button" className="e-link" onClick={onOpen} style={{ fontSize: 15, fontWeight: 600 }}>{t.title}</button><span className="e-caption" style={{ display: "block" }}>{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""}{t.owner ? ` · feito por ${t.owner}` : ""}</span></span>
-        {t.likeMaterial ? <Badge tone="glass" icon="heart">Envio manual ao Like · {t.likeMaterial}</Badge> : <Badge tone="glass">Conclui ao aprovar</Badge>}
-      </header>
-      <div className="review-queue-fields">
-        {lead
-          ? <Select label="Avaliador" value={t.reviewOwnerId ?? ""} options={[{ value: "", label: "Sem avaliador" }, ...(people.data ?? []).filter((p) => !p.id.startsWith("member:")).map((p) => ({ value: p.id, label: p.name }))]} onChange={(value) => save({ reviewOwnerId: value || null }, "Não foi possível atribuir avaliador")} />
-          : <div className="e-field"><span className="e-field-label">Avaliador</span><span className="e-small">{reviewer ?? "A liderança distribui"}</span></div>}
-        <Select label="Prioridade" value={String(t.reviewPriority ?? 0)} options={[{ value: "0", label: "Normal" }, { value: "1", label: "Alta" }, { value: "2", label: "Urgente" }]} onChange={(value) => save({ reviewPriority: Number(value), reviewPosition: 0 }, "Não foi possível alterar prioridade")} />
-        {lead
-          ? <Select label="Avaliar em" value={t.reviewAt ?? ""} onChange={(value) => save({ reviewAt: value || null }, "Não foi possível salvar o horário")}
-              options={[{ value: "", label: reviewerSlots.length ? "Escolher horário livre" : "Sem horário (registre disponibilidade acima)" }, ...(t.reviewAt && !reviewerSlots.some((x) => x.starts_at === t.reviewAt) ? [{ value: t.reviewAt, label: slotLabel({ starts_at: t.reviewAt, ends_at: t.reviewAt }).replace(/–.*/, "") }] : []), ...reviewerSlots.map((x) => ({ value: x.starts_at, label: `${slotLabel(x)}${t.reviewOwnerId ? "" : ` · ${people.data?.find((p) => p.id === x.user_id)?.name ?? ""}`}` }))]} />
-          : <div className="e-field"><span className="e-field-label">Avaliar em</span><span className="e-small">{t.reviewAt ? slotLabel({ starts_at: t.reviewAt, ends_at: t.reviewAt }).replace(/–.*/, "") : "A combinar"}</span></div>}
-      </div>
-      <div className="review-body">
+    <Drawer open={!!t} onClose={onClose} eyebrow={`Avaliação interna · ${t.brand.name}`} title={t.title}
+      footer={<><Button variant="secondary" icon="edit" loading={busy === "ajuste"} disabled={!!busy} onClick={() => decide("ajuste")}>Pedir ajuste</Button><Button icon="check" loading={busy === "aprovado"} disabled={!!busy} onClick={() => decide("aprovado")}>Aprovar e concluir</Button></>}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="e-row wrap" style={{ gap: 6 }}>
+          {t.owner && <Badge tone="glass" icon="user">Feito por {t.owner}</Badge>}
+          {(t.reviewPriority ?? 0) > 0 && <Badge tone={PRIORITY_TONE[t.reviewPriority ?? 0]}>{PRIORITY[t.reviewPriority ?? 0].label}</Badge>}
+          {t.likeMaterial ? <Badge tone="glass" icon="heart">Envio ao Like é manual · {t.likeMaterial}</Badge> : <Badge tone="glass">Conclui ao aprovar</Badge>}
+          <button type="button" className="e-link" onClick={onOpen}>Abrir tarefa</button>
+        </div>
+        {t.note && <div className="review-note"><span className="e-label">Observações da equipe</span><p className="e-small" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{t.note}</p></div>}
         <div className="review-preview">
           <span className={`review-frame ${format ?? "estatico"}`}><Icon name="image" /><small>Prévia do material</small></span>
           {(t.attachments ?? []).map((a) => <a key={a.url} className="e-chip" href={a.url} target="_blank" rel="noreferrer"><Icon name="paperclip" size="sm" /> {a.name}</a>)}
-          {t.owner && <span className="e-row" style={{ gap: 6 }}><Avatar name={t.owner} size="xs" /><span className="e-caption">{t.owner}</span></span>}
         </div>
-        <div className="e-stack" style={{ gap: 12 }}>
-          {items.length > 0 && <div className="e-stack" style={{ gap: 4 }}>
-            <span className="e-label">Checklist</span>
-            {items.map((i) => <Checkbox key={i.item} checked={checked.includes(i.item)} onChange={(v) => setChecked(v ? [...checked, i.item] : checked.filter((x) => x !== i.item))} label={<span>{i.item} <span className="e-caption">· {i.from === "modelo" ? "modelo de peça" : "tarefa"}</span></span>} />)}
-          </div>}
-          <div className="e-stack" style={{ gap: 6 }}>
-            <span className="e-label">Frases rápidas</span>
-            <div className="e-row wrap" style={{ gap: 6 }}>{REVIEW_PHRASES.map((p) => <Chip key={p} pressed={phrases.includes(p)} onClick={() => toggle(p)}>{p}</Chip>)}</div>
-          </div>
-          <TextArea label="Comentário" optional rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
-          <div className="e-row" style={{ gap: 8, justifyContent: "flex-end" }}>
-            <Button variant="secondary" icon="edit" loading={busy === "ajuste"} disabled={!!busy} onClick={() => decide("ajuste")}>Pedir ajuste</Button>
-            <Button icon={t.likeMaterial ? "send" : "check"} loading={busy === "aprovado"} disabled={!!busy} onClick={() => decide("aprovado")}>Aprovar e concluir</Button>
-          </div>
+        {items.length > 0 && <div className="e-stack" style={{ gap: 4 }}>
+          <span className="e-label">Checklist</span>
+          {items.map((i) => <Checkbox key={i.item} checked={checked.includes(i.item)} onChange={(v) => setChecked(v ? [...checked, i.item] : checked.filter((x) => x !== i.item))} label={<span>{i.item} <span className="e-caption">· {i.from === "modelo" ? "modelo de peça" : "tarefa"}</span></span>} />)}
+        </div>}
+        <div className="e-stack" style={{ gap: 6 }}>
+          <span className="e-label">Frases rápidas</span>
+          <div className="e-row wrap" style={{ gap: 6 }}>{REVIEW_PHRASES.map((p) => <Chip key={p} pressed={phrases.includes(p)} onClick={() => toggle(p)}>{p}</Chip>)}</div>
         </div>
+        <TextArea label="Comentário" optional rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
-    </article>
+    </Drawer>
   );
 }
 
