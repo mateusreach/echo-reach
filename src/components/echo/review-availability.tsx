@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "@/lib/home-data";
 import { listPickable } from "@/lib/team-data";
-import { buildSlots, PERIODS, slotCapacity, WEEKDAY_SHORT, type Slot } from "@/lib/review-queue";
+import { buildSlots, DEFAULT_MINUTES, DURATIONS, PERIODS, slotCapacity, slotTimes, WEEKDAY_SHORT, type Slot } from "@/lib/review-queue";
 import { useAccess } from "./session";
 import { Avatar, Button } from "./primitives";
 import { Chip, Field } from "./controls";
@@ -38,7 +38,7 @@ export function slotLabel(s: { starts_at: string; ends_at: string }) {
   return `${day} · ${p ? p.label.toLowerCase() : `${hm(a)}–${hm(b)}`}`;
 }
 
-async function insertSlots(rows: { user_id: string; starts_at: string; ends_at: string }[]) {
+async function insertSlots(rows: { user_id: string; starts_at: string; ends_at: string; minutes_per_review: number }[]) {
   if (isDemoMode()) { demoSlots.push(...rows.map((r) => ({ ...r, id: crypto.randomUUID() }))); return; }
   const { error } = await (supabase as any).from("workspace_review_availability").insert(rows);
   if (error) throw error;
@@ -59,16 +59,19 @@ export function MyAvailability() {
   const [period, setPeriod] = useState("manha");
   const [custom, setCustom] = useState({ from: "10:00", to: "12:00" });
   const [weeks, setWeeks] = useState(1);
+  const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
   const [busy, setBusy] = useState(false);
   const mine = (q.data ?? []).filter((s) => s.user_id === me);
   const range = period === "outro" ? custom : PERIODS.find((p) => p.key === period)!;
   const preview = useMemo(() => buildSlots({ weekdays: days, from: range.from, to: range.to, weeks, existing: mine }), [days, range.from, range.to, weeks, mine]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["review-availability"] });
+  // Quantas avaliações cabem por dia e em quais horários (ex.: 09:00 · 09:45 · 10:30 · 11:15).
+  const sample = range.to > range.from ? slotTimes({ starts_at: `2026-01-05T${range.from}:00`, ends_at: `2026-01-05T${range.to}:00`, minutes_per_review: minutes }).map((t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })) : [];
 
   const add = async () => {
     if (!me || !preview.length) return;
     setBusy(true);
-    try { await insertSlots(preview.map((s) => ({ user_id: me, starts_at: s.starts_at, ends_at: s.ends_at }))); toast.success(`${preview.length} ${preview.length === 1 ? "horário adicionado" : "horários adicionados"}`); setDays([]); await refresh(); }
+    try { await insertSlots(preview.map((s) => ({ user_id: me, starts_at: s.starts_at, ends_at: s.ends_at, minutes_per_review: minutes }))); toast.success(`${preview.length} ${preview.length === 1 ? "horário adicionado" : "horários adicionados"}`); setDays([]); await refresh(); }
     catch { toast.error("Não foi possível salvar os horários."); } finally { setBusy(false); }
   };
   const remove = async (ids: string[]) => { try { await removeSlots(ids); await refresh(); } catch { toast.error("Não foi possível remover."); } };
@@ -95,19 +98,26 @@ export function MyAvailability() {
         {period !== "outro" && <span className="e-caption">{range.from}–{range.to}</span>}
       </div>
       <div className="avail-step">
+        <span className="e-field-label">Tempo por avaliação</span>
+        <div className="avail-chips" role="group" aria-label="Tempo por avaliação">
+          {DURATIONS.map((m) => <Chip key={m} pressed={minutes === m} onClick={() => setMinutes(m)}>{m} min</Chip>)}
+        </div>
+        <span className="e-caption">{sample.length ? `Cabem ${sample.length} por dia: ${sample.slice(0, 6).join(" · ")}${sample.length > 6 ? " …" : ""}` : "Período curto demais para uma avaliação."}</span>
+      </div>
+      <div className="avail-step">
         <span className="e-field-label">Repetir</span>
         <div className="avail-chips" role="group" aria-label="Repetir">
           {[1, 2, 4].map((w) => <Chip key={w} pressed={weeks === w} onClick={() => setWeeks(w)}>{w === 1 ? "Só esta semana" : `${w} semanas`}</Chip>)}
         </div>
       </div>
-      <Button icon="plus" loading={busy} disabled={!me || !preview.length || range.to <= range.from} onClick={add}>
+      <Button icon="plus" loading={busy} disabled={!me || !preview.length || !sample.length} onClick={add}>
         {!days.length ? "Escolha os dias" : range.to <= range.from ? "Horário inválido" : preview.length ? `Adicionar ${preview.length} ${preview.length === 1 ? "horário" : "horários"}` : "Já cadastrado ou passou"}
       </Button>
 
       <div className="avail-list">
         <span className="e-field-label">Meus próximos horários {mine.length > 0 && <button type="button" className="e-link" onClick={() => remove(mine.map((s) => s.id))}>Limpar</button>}</span>
         {q.isError ? <span role="alert" className="e-caption">Não foi possível carregar os horários.</span> : mine.length === 0 ? <span className="e-caption">Nenhum horário ainda. A liderança agenda as avaliações nos horários que você marcar.</span> : mine.slice(0, 12).map((s) => (
-          <div key={s.id} className="avail-item"><span className="e-grow">{slotLabel(s)}</span><span className="e-caption tnum" title="Quantas peças cabem neste horário">cabem {slotCapacity(s)}</span><button type="button" className="avail-x" aria-label={`Remover ${slotLabel(s)}`} onClick={() => remove([s.id])}><Icon name="x" size="sm" /></button></div>
+          <div key={s.id} className="avail-item"><span className="e-grow">{slotLabel(s)}</span><span className="e-caption tnum" title="Avaliações que cabem neste período">{slotCapacity(s)} × {s.minutes_per_review ?? DEFAULT_MINUTES} min</span><button type="button" className="avail-x" aria-label={`Remover ${slotLabel(s)}`} onClick={() => remove([s.id])}><Icon name="x" size="sm" /></button></div>
         ))}
       </div>
     </section>

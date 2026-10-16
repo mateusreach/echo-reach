@@ -1,5 +1,5 @@
 import { MyAvailability, TeamAvailability, slotLabel, useReviewSlots } from "@/components/echo/review-availability";
-import { nextFreeSlot, planDistribution, slotCapacity, slotLoad } from "@/lib/review-queue";
+import { freeTimes, nextFreeTime, planDistribution } from "@/lib/review-queue";
 import { listPickable } from "@/lib/team-data";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -93,9 +93,7 @@ function Reviews() {
 
 function MyQueue({ tasks, all, onReview, onOpen }: { tasks: OpsTask[]; all: OpsTask[]; onReview: (id: string) => void; onOpen: (id: string) => void }) {
   const unassigned = all.filter((t) => !t.reviewOwnerId).length;
-  const slots = useReviewSlots();
-  // Mostra o período marcado ("seg, 19 out · manhã"), não só a hora de início.
-  const scheduled = (t: OpsTask) => { const s = (slots.data ?? []).find((x) => x.user_id === t.reviewOwnerId && x.starts_at === t.reviewAt); return s ? slotLabel(s) : when(t.reviewAt); };
+  const scheduled = (t: OpsTask) => when(t.reviewAt);
   return (
     <div className="review-layout">
       <div className="stack">
@@ -134,15 +132,14 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
   const [plan, setPlan] = useState<ReturnType<typeof planDistribution> | null>(null);
   const [applying, setApplying] = useState(false);
   const all = slots.data ?? [];
-  const load = slotLoad(all, tasks);
   const nameOf = (id: string | null | undefined) => people.find((p) => p.id === id)?.name;
   const save = async (t: OpsTask, patch: TaskPatch, fail: string, ok?: string) => { try { await patchTask(t.id, patch); if (ok) toast.success(ok, { description: t.title }); onChanged(); } catch { toast.error(fail); } };
   // Ao escolher o avaliador, a peça já vai para o próximo horário livre dele.
   const assign = (t: OpsTask, reviewerId: string) => {
     if (!reviewerId) return save(t, { reviewOwnerId: null, reviewAt: null }, "Não foi possível tirar o avaliador");
-    const slot = nextFreeSlot(reviewerId, all, tasks.filter((x) => x.id !== t.id));
-    return save(t, { reviewOwnerId: reviewerId, reviewAt: slot?.starts_at ?? null }, "Não foi possível atribuir avaliador",
-      slot ? `Com ${nameOf(reviewerId)} · ${slotLabel(slot)}` : `Com ${nameOf(reviewerId)} · sem horário livre (peça para marcar disponibilidade)`);
+    const free = nextFreeTime(reviewerId, all, tasks.filter((x) => x.id !== t.id));
+    return save(t, { reviewOwnerId: reviewerId, reviewAt: free?.at ?? null }, "Não foi possível atribuir avaliador",
+      free ? `Com ${nameOf(reviewerId)} · ${when(free.at)}` : `Com ${nameOf(reviewerId)} · sem horário livre (peça para marcar disponibilidade)`);
   };
   // Reordena dentro da mesma prioridade: a fila é renumerada e só o que mudou é gravado.
   const move = async (t: OpsTask, dir: -1 | 1) => {
@@ -156,12 +153,12 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
   };
   const reviewers = [...new Set(all.map((s) => s.user_id))];
   const unassigned = tasks.filter((t) => !t.reviewOwnerId);
-  const loadBy = people.map((p) => ({ ...p, count: tasks.filter((t) => t.reviewOwnerId === p.id).length, next: nextFreeSlot(p.id, all, tasks) })).filter((p) => p.count || all.some((s) => s.user_id === p.id));
+  const loadBy = people.map((p) => ({ ...p, count: tasks.filter((t) => t.reviewOwnerId === p.id).length, next: nextFreeTime(p.id, all, tasks) })).filter((p) => p.count || all.some((s) => s.user_id === p.id));
   const shown = filter === "todas" ? tasks : filter === "sem" ? unassigned : tasks.filter((t) => t.reviewOwnerId === filter);
   const apply = async () => {
     if (!plan) return;
     setApplying(true);
-    try { for (const p of plan) await patchTask(p.taskId, { reviewOwnerId: p.reviewerId, reviewAt: p.slot.starts_at }); toast.success(`${plan.length} ${plan.length === 1 ? "avaliação distribuída" : "avaliações distribuídas"}`); setPlan(null); onChanged(); }
+    try { for (const p of plan) await patchTask(p.taskId, { reviewOwnerId: p.reviewerId, reviewAt: p.at }); toast.success(`${plan.length} ${plan.length === 1 ? "avaliação distribuída" : "avaliações distribuídas"}`); setPlan(null); onChanged(); }
     catch { toast.error("Não foi possível distribuir. Parte pode ter sido salva; confira a fila."); onChanged(); } finally { setApplying(false); }
   };
 
@@ -172,13 +169,13 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
           <Select aria-label="Mostrar" value={filter} onChange={setFilter} icon="user" options={[{ value: "todas", label: `Toda a fila (${tasks.length})` }, { value: "sem", label: `Sem avaliador (${unassigned.length})` }, ...people.filter((p) => tasks.some((t) => t.reviewOwnerId === p.id)).map((p) => ({ value: p.id, label: `${p.name} (${tasks.filter((t) => t.reviewOwnerId === p.id).length})` }))]} />
           <Button variant="secondary" icon="sparkle" disabled={!tasks.some((t) => !t.reviewOwnerId || !t.reviewAt)} onClick={() => { const p = planDistribution(tasks, reviewers, all); if (!p.length) { toast.error(reviewers.length ? "Os avaliadores não têm horário livre. Peça para marcarem disponibilidade." : "Nenhum avaliador marcou horários ainda."); return; } setPlan(p); }}>Distribuir e agendar</Button>
         </div>
-        <p className="e-caption" style={{ margin: 0 }}>Prioridade primeiro; dentro dela, a ordem das setas. Ao escolher o avaliador, a peça vai para o próximo horário livre dele.</p>
+        <p className="e-caption" style={{ margin: 0 }}>Prioridade primeiro; dentro dela, a ordem das setas. Ao escolher o avaliador, a peça vai para o próximo horário livre dele, que entra na agenda dele.</p>
         {shown.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState compact icon="checkCircle" title={tasks.length ? "Nada neste filtro" : "Fila vazia"} text={tasks.length ? undefined : "Quando alguém mover uma tarefa para Avaliação interna, ela aparece aqui."} /></div> : (
           <ol className="oq-list">
             {shown.map((t) => {
               const group = tasks.filter((x) => (x.reviewPriority ?? 0) === (t.reviewPriority ?? 0));
               const gi = group.findIndex((x) => x.id === t.id);
-              const mineSlots = all.filter((x) => x.user_id === t.reviewOwnerId);
+              const open = t.reviewOwnerId ? freeTimes(t.reviewOwnerId, all, tasks.filter((x) => x.id !== t.id)).slice(0, 30) : [];
               return (
                 <li key={t.id} className={`oq-row e-glass${t.reviewOwnerId ? "" : " unassigned"}`}>
                   <div className="oq-top">
@@ -199,7 +196,7 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
                     <Select label="Prioridade" value={String(t.reviewPriority ?? 0)} onChange={(v) => save(t, { reviewPriority: Number(v), reviewPosition: 0 }, "Não foi possível alterar prioridade")} options={PRIORITY} />
                     <Select label="Quando" value={t.reviewAt ?? ""} disabled={!t.reviewOwnerId} onChange={(v) => save(t, { reviewAt: v || null }, "Não foi possível salvar o horário")}
                       placeholder={t.reviewOwnerId ? "Sem horário" : "Escolha o avaliador"}
-                      options={[{ value: "", label: "A combinar" }, ...(t.reviewAt && !mineSlots.some((x) => x.starts_at === t.reviewAt) ? [{ value: t.reviewAt, label: when(t.reviewAt)! }] : []), ...mineSlots.map((x) => { const used = load.get(x.id) ?? 0, cap = slotCapacity(x); return { value: x.starts_at, label: `${slotLabel(x)} · ${used}/${cap}${used >= cap && x.starts_at !== t.reviewAt ? " · cheio" : ""}` }; })]} />
+                      options={[{ value: "", label: "A combinar" }, ...(t.reviewAt ? [{ value: t.reviewAt, label: when(t.reviewAt)! }] : []), ...open.filter((f) => f.at !== t.reviewAt).map((f) => ({ value: f.at, label: when(f.at)! }))]} />
                   </div>
                 </li>
               );
@@ -214,7 +211,7 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
           {loadBy.length === 0 ? <span className="e-caption">Ninguém com avaliações ou horários ainda.</span> : loadBy.map((p) => (
             <button key={p.id} type="button" className={`oq-load-row${filter === p.id ? " on" : ""}`} onClick={() => setFilter(filter === p.id ? "todas" : p.id)}>
               <Avatar name={p.name} size="xs" />
-              <span className="e-grow" style={{ minWidth: 0 }}><span className="e-ellipsis" style={{ display: "block" }}>{p.name}</span><span className="e-caption">{p.next ? `próximo livre: ${slotLabel(p.next)}` : "sem horário livre"}</span></span>
+              <span className="e-grow" style={{ minWidth: 0 }}><span className="e-ellipsis" style={{ display: "block" }}>{p.name}</span><span className="e-caption">{p.next ? `próximo livre: ${when(p.next.at)}` : "sem horário livre"}</span></span>
               <b className="tnum">{p.count}</b>
             </button>
           ))}
@@ -224,7 +221,7 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
 
       <Modal open={!!plan} onClose={() => !applying && setPlan(null)} title="Distribuir e agendar avaliações" sub="Pelo horário livre mais cedo e pela menor carga"
         footer={<><Button variant="secondary" disabled={applying} onClick={() => setPlan(null)}>Cancelar</Button><Button icon="check" loading={applying} onClick={apply}>Aplicar</Button></>}>
-        <ul className="oq-plan">{(plan ?? []).map((p) => { const t = tasks.find((x) => x.id === p.taskId); return <li key={p.taskId}><b>{t?.title}</b><span className="e-caption">{t?.brand.name}</span><span>→ {nameOf(p.reviewerId)} · {slotLabel(p.slot)}</span></li>; })}</ul>
+        <ul className="oq-plan">{(plan ?? []).map((p) => { const t = tasks.find((x) => x.id === p.taskId); return <li key={p.taskId}><b>{t?.title}</b><span className="e-caption">{t?.brand.name}</span><span>→ {nameOf(p.reviewerId)} · {when(p.at)}</span></li>; })}</ul>
         {tasks.filter((t) => !t.reviewOwnerId || !t.reviewAt).length > (plan?.length ?? 0) && <p className="e-caption" style={{ margin: "8px 0 0" }}>{tasks.filter((t) => !t.reviewOwnerId || !t.reviewAt).length - (plan?.length ?? 0)} ficam como estão por falta de horário livre.</p>}
       </Modal>
     </div>

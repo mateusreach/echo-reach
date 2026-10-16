@@ -7,6 +7,7 @@ import { isDemoMode } from "./home-data";
 import { myOrganizationId } from "./agency-data";
 import { routineDates, type AgendaEvent } from "./ical";
 import { addDays, toISO, today } from "./workspace-data";
+import { listOpsTasks } from "./ops-data";
 
 const db = supabase as any;
 
@@ -121,13 +122,20 @@ export function describeRoutine(r: Pick<Routine, "frequency" | "weekday" | "mont
 
 // ----- Agenda combinada --------------------------------------------------------------------
 
-export type ExtraEvent = { id: string; kind: "google" | "rotina"; title: string; date: string; time: string | null; endTime: string | null; detail: string | null };
+export type ExtraEvent = { id: string; kind: "google" | "rotina" | "avaliacao"; title: string; date: string; time: string | null; endTime: string | null; detail: string | null };
 
 /** Compromissos do Google e rotinas da equipe que valem para a pessoa, num intervalo. */
 export function useAgendaExtras(from: string, to: string, userId?: string | null) {
   const google = useQuery({ queryKey: ["google-events", from, to], queryFn: () => googleEvents(from, to), staleTime: 5 * 60_000, retry: 0 });
   const routines = useQuery({ queryKey: ["team-routines"], queryFn: listRoutines, staleTime: 60_000 });
+  // Avaliações internas agendadas para mim: entram na agenda no horário exato.
+  const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: !!userId });
+  const local = (iso: string) => { const d = new Date(iso); return { date: toISO(d), time: d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) }; };
+  const reviews: ExtraEvent[] = (tasks.data ?? []).filter((t) => t.status === "Avaliação interna" && t.reviewOwnerId === userId && t.reviewAt)
+    .map((t) => ({ id: `a:${t.id}`, kind: "avaliacao" as const, title: `Avaliar: ${t.title}`, ...local(t.reviewAt!), endTime: null, detail: t.brand.name }))
+    .filter((e) => e.date >= from && e.date <= to);
   const events: ExtraEvent[] = [
+    ...reviews,
     ...(google.data?.events ?? []).map((e) => ({ id: `g:${e.id}`, kind: "google" as const, title: e.title, date: e.date, time: e.time, endTime: e.endTime, detail: e.location })),
     ...(routines.data ?? []).filter((r) => r.active && (!r.people.length || !userId || r.people.includes(userId))).flatMap((r) => routineDates(r, from, to).map((date) => {
       const end = r.start_time && r.duration_min ? (() => { const [h, m] = r.start_time!.split(":").map(Number); const t = h * 60 + m + r.duration_min!; return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; })() : null;
