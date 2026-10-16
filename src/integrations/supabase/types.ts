@@ -4632,18 +4632,21 @@ export type Database = {
         Row: {
           ends_at: string
           id: string
+          minutes_per_review: number
           starts_at: string
           user_id: string
         }
         Insert: {
           ends_at: string
           id?: string
+          minutes_per_review?: number
           starts_at: string
           user_id?: string
         }
         Update: {
           ends_at?: string
           id?: string
+          minutes_per_review?: number
           starts_at?: string
           user_id?: string
         }
