@@ -9,10 +9,11 @@ import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/compo
 import { Checkbox, Chip, Select, LineTabs, TextArea } from "@/components/echo/controls";
 import { Drawer, Modal } from "@/components/echo/overlays";
 import { Icon } from "@/components/echo/icon";
-import { TaskDrawer } from "@/components/echo/task-drawer";
+import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
+import { ReviewContentView } from "@/components/echo/review-content";
 import { useAccess } from "@/components/echo/session";
 import { REVIEW_PHRASES } from "@/lib/workspace-data";
-import { daysSince, patchTask, listOpsTasks, registerOutsideApproval, remindClient, submitInternalReview, type OpsTask, type TaskPatch } from "@/lib/ops-data";
+import { daysSince, listTaskReviews, patchTask, listOpsTasks, registerOutsideApproval, remindClient, submitInternalReview, taskContext, DONE, type OpsTask, type TaskPatch } from "@/lib/ops-data";
 import { loadIdentity } from "@/lib/brand-settings-data";
 
 export const Route = createFileRoute("/workspace/avaliacoes")({
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/workspace/avaliacoes")({
  * - Organizar fila: a liderança distribui (avaliador), prioriza, ordena e agenda; vê a carga e a disponibilidade de cada um.
  * - Com o cliente: o que está no Like aguardando decisão.
  */
-type Tab = "minhas" | "organizar" | "cliente";
+type Tab = "quadro" | "minhas" | "organizar" | "cliente";
 const ADJUST = ["Ajustar texto", "Ajustar informação", "Ajustar estratégia", "Ajustar CTA", "Rever briefing", "Rever formato", "Falta informação", "Precisa complementar"];
 const FORMAT_OF: Record<string, string> = { carrossel: "carrossel", post: "estatico", peca: "estatico", stories: "stories", video: "stories" };
 const PRIORITY = [{ value: "0", label: "Normal" }, { value: "1", label: "Alta" }, { value: "2", label: "Urgente" }];
@@ -37,7 +38,8 @@ const queueSort = (a: OpsTask, b: OpsTask) => (b.reviewPriority ?? 0) - (a.revie
 function Reviews() {
   const qc = useQueryClient();
   const { session } = useAccess();
-  const lead = !!session?.isAdmin;
+  // Toda a equipe vê e organiza a fila (não só administradores).
+  const lead = true;
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -47,23 +49,30 @@ function Reviews() {
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: ready, staleTime: 60_000 });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ops-tasks"] }); qc.invalidateQueries({ queryKey: ["task-reviews"] }); };
+  // Aba inicial decidida uma vez, ao abrir: quem tem avaliações marcadas começa nelas; senão, no quadro.
+  useEffect(() => {
+    if (tab !== null || !q.data) return;
+    setTab(session?.userId && q.data.some((t) => t.status === "Avaliação interna" && t.reviewOwnerId === session.userId) ? "minhas" : "quadro");
+  }, [q.data, tab, session?.userId]);
   if (!ready || q.isLoading) return <div className="stack-lg"><Skeleton h={44} r={14} /><Skeleton h={300} r={22} /></div>;
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as avaliações" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
   const all = q.data ?? [];
   const internal = all.filter((t) => t.status === "Avaliação interna").sort(queueSort);
   const external = all.filter((t) => t.status === "Avaliação externa").sort((a, b) => daysSince(b.since) - daysSince(a.since));
   const mine = session?.userId ? internal.filter((t) => t.reviewOwnerId === session.userId) : [];
-  const current: Tab = tab ?? (mine.length || !lead ? "minhas" : "organizar");
+  const current: Tab = tab ?? "quadro";
   const reviewTask = internal.find((t) => t.id === reviewing) ?? null;
 
   return (
     <div className="stack-lg">
       <LineTabs<Tab> value={current} onChange={setTab} items={[
+        { value: "quadro", label: "Quadro", icon: "kanban", count: internal.length },
         { value: "minhas", label: "Minhas avaliações", icon: "eye", count: mine.length },
-        ...(lead ? [{ value: "organizar" as const, label: "Organizar fila", icon: "kanban" as const, count: internal.length }] : []),
+        ...(lead ? [{ value: "organizar" as const, label: "Organizar fila", icon: "list" as const, count: internal.length }] : []),
         { value: "cliente", label: "Com o cliente", icon: "heart", count: external.length },
       ]} />
 
+      {current === "quadro" && <ReviewBoard all={all} people={(people.data ?? []).filter((p) => !p.id.startsWith("member:"))} onOpen={setOpen} onReview={setReviewing} onChanged={refresh} />}
       {current === "minhas" && <MyQueue tasks={mine} all={internal} onReview={setReviewing} onOpen={setOpen} />}
       {current === "organizar" && lead && <OrganizeQueue tasks={internal} people={(people.data ?? []).filter((p) => !p.id.startsWith("member:"))} onOpen={setOpen} onReview={setReviewing} onChanged={refresh} />}
       {current === "cliente" && (
@@ -89,6 +98,57 @@ function Reviews() {
   );
 }
 
+// ----- Quadro: o caminho de cada peça, para toda a equipe ----------------------------------------
+
+function ReviewBoard({ all, people, onOpen, onReview, onChanged }: { all: OpsTask[]; people: { id: string; name: string }[]; onOpen: (id: string) => void; onReview: (id: string) => void; onChanged: () => void }) {
+  const slots = useReviewSlots();
+  const nameOf = (id: string | null | undefined) => people.find((p) => p.id === id)?.name;
+  const internal = all.filter((t) => t.status === "Avaliação interna").sort(queueSort);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const cols: { key: string; title: string; hint: string; tone: string; items: OpsTask[] }[] = [
+    { key: "organizar", title: "A organizar", hint: "Sem avaliador ou sem horário", tone: "var(--warn, #d97706)", items: internal.filter((t) => !t.reviewOwnerId || !t.reviewAt) },
+    { key: "agendadas", title: "Agendadas", hint: "Na ordem do horário", tone: "var(--review-ink, #7c3aed)", items: internal.filter((t) => t.reviewOwnerId && t.reviewAt).sort((a, b) => (a.reviewAt ?? "").localeCompare(b.reviewAt ?? "")) },
+    { key: "ajuste", title: "Em ajuste", hint: "Voltou para a equipe", tone: "var(--danger, #dc2626)", items: all.filter((t) => t.status === "Ajuste" && !!t.reviewOwnerId) },
+    { key: "aprovadas", title: "Aprovadas", hint: "Últimos 7 dias", tone: "var(--ok, #16a34a)", items: all.filter((t) => t.status === DONE && !!t.reviewOwnerId && (t.completedAt ?? "").slice(0, 10) >= weekAgo).sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "")) },
+  ];
+  const assign = async (t: OpsTask, reviewerId: string) => {
+    const free = reviewerId ? nextFreeTime(reviewerId, slots.data ?? [], internal.filter((x) => x.id !== t.id)) : null;
+    try { await patchTask(t.id, { reviewOwnerId: reviewerId || null, reviewAt: free?.at ?? null }); toast.success(reviewerId ? `Com ${nameOf(reviewerId)}${free ? ` · ${when(free.at)}` : " · sem horário livre"}` : "Avaliador removido", { description: t.title }); onChanged(); }
+    catch { toast.error("Não foi possível atribuir avaliador"); }
+  };
+  const lastAdjust = (t: OpsTask) => (t.note ?? "").split("\n").reverse().find((l) => l.startsWith("Ajuste pedido:"))?.replace("Ajuste pedido:", "").trim();
+  return (
+    <div className="rb-board" role="list" aria-label="Quadro de avaliações">
+      {cols.map((c) => (
+        <section key={c.key} className="rb-col" role="listitem" aria-label={c.title} style={{ ["--c" as string]: c.tone }}>
+          <header><i /><b>{c.title}</b><span className="e-badge glass tnum">{c.items.length}</span><small>{c.hint}</small></header>
+          <div className="rb-cards">
+            {c.items.length === 0 && <span className="rb-empty">Nada aqui</span>}
+            {c.items.map((t) => (
+              <article key={t.id} className="rb-card e-glass">
+                <button type="button" className="rb-card-main" onClick={() => onOpen(t.id)}>
+                  <span className="e-row" style={{ gap: 8, minWidth: 0 }}><ClientLogo name={t.brand.name} size="sm" /><span style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><small className="e-caption rb-context">{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}</small></span></span>
+                </button>
+                <div className="rb-meta">
+                  {t.owner && <span title="Responsável pela peça"><Avatar name={t.owner} size="xs" />{t.owner.split(" ")[0]}</span>}
+                  {t.reviewOwnerId && <span title="Avaliador"><Icon name="eye" size="sm" />{nameOf(t.reviewOwnerId)?.split(" ")[0] ?? "Avaliador"}</span>}
+                  {c.key === "agendadas" && t.reviewAt && <span className="rb-when"><Icon name="clock" size="sm" />{when(t.reviewAt)}</span>}
+                  {(t.reviewPriority ?? 0) > 0 && <Badge tone={PRIORITY_TONE[t.reviewPriority ?? 0]}>{PRIORITY[t.reviewPriority ?? 0].label}</Badge>}
+                  {!(t.attachments?.length) && !t.reviewText && c.key !== "aprovadas" && c.key !== "ajuste" && <span className="rb-warn" title="Sem material anexado"><Icon name="alert" size="sm" />sem material</span>}
+                </div>
+                {c.key === "ajuste" && lastAdjust(t) && <p className="rb-adjust">{lastAdjust(t)}</p>}
+                {c.key === "organizar" && <Select aria-label="Avaliador" value={t.reviewOwnerId ?? ""} onChange={(v) => assign(t, v)} options={[{ value: "", label: "Escolher avaliador" }, ...people.map((p) => ({ value: p.id, label: p.name }))]} icon="user" />}
+                {(c.key === "organizar" || c.key === "agendadas") && <Button size="sm" variant={c.key === "agendadas" ? "primary" : "secondary"} icon="eye" onClick={() => onReview(t.id)}>Avaliar</Button>}
+                {c.key === "ajuste" && <span className="rb-actions"><StatusMenu task={t} onChanged={onChanged} /></span>}
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // ----- Avaliador: a minha fila ---------------------------------------------------------------
 
 function MyQueue({ tasks, all, onReview, onOpen }: { tasks: OpsTask[]; all: OpsTask[]; onReview: (id: string) => void; onOpen: (id: string) => void }) {
@@ -108,7 +168,7 @@ function MyQueue({ tasks, all, onReview, onOpen }: { tasks: OpsTask[]; all: OpsT
                   <ClientLogo name={t.brand.name} size="sm" />
                   <span className="e-grow" style={{ minWidth: 0 }}>
                     <b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b>
-                    <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.owner ? ` · feito por ${t.owner}` : ""}{t.reviewAt ? ` · avaliar ${scheduled(t)}` : " · sem horário marcado"}</span>
+                    <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{t.owner ? ` · feito por ${t.owner}` : ""}{t.reviewAt ? ` · avaliar ${scheduled(t)}` : " · sem horário marcado"}</span>
                   </span>
                   {(t.reviewPriority ?? 0) > 0 && <Badge tone={PRIORITY_TONE[t.reviewPriority ?? 0]}>{PRIORITY[t.reviewPriority ?? 0].label}</Badge>}
                   <Button size="sm" variant="ghost" icon="info" aria-label={`Detalhes de ${t.title}`} onClick={() => onOpen(t.id)} />
@@ -186,7 +246,7 @@ function OrganizeQueue({ tasks, people, onOpen, onReview, onChanged }: { tasks: 
                     </span>
                     <button type="button" className="oq-main" onClick={() => onOpen(t.id)}>
                       <ClientLogo name={t.brand.name} size="sm" />
-                      <span style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.owner ? ` · feito por ${t.owner}` : ""} · na fila há {daysSince(t.since)} {daysSince(t.since) === 1 ? "dia" : "dias"}</span></span>
+                      <span style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{t.owner ? ` · feito por ${t.owner}` : ""} · na fila há {daysSince(t.since)} {daysSince(t.since) === 1 ? "dia" : "dias"}</span></span>
                     </button>
                     {(t.reviewPriority ?? 0) > 0 && <Badge tone={PRIORITY_TONE[t.reviewPriority ?? 0]}>{PRIORITY[t.reviewPriority ?? 0].label}</Badge>}
                     <Button size="sm" variant="ghost" icon="eye" onClick={() => onReview(t.id)}>Avaliar</Button>
@@ -236,6 +296,7 @@ function ReviewDrawer({ task: t, onClose, onDone, onOpen }: { task: OpsTask | nu
   const [phrases, setPhrases] = useState<string[]>([]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState<"aprovado" | "ajuste" | null>(null);
+  const history = useQuery({ queryKey: ["task-reviews", t?.id], queryFn: () => listTaskReviews(t!.id), enabled: !!t });
   useEffect(() => { setChecked([]); setPhrases([]); setComment(""); }, [t?.id]);
   if (!t) return <Drawer open={false} onClose={onClose} title="" />;
   const format = t.likeMaterial ? FORMAT_OF[t.likeMaterial] : null;
@@ -254,7 +315,7 @@ function ReviewDrawer({ task: t, onClose, onDone, onOpen }: { task: OpsTask | nu
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível registrar."); } finally { setBusy(null); }
   };
   return (
-    <Drawer open={!!t} onClose={onClose} eyebrow={`Avaliação interna · ${t.brand.name}`} title={t.title}
+    <Drawer open={!!t} onClose={onClose} eyebrow={`Avaliação interna · ${t.brand.name}${taskContext(t) ? ` · ${taskContext(t)}` : ""}`} title={t.title}
       footer={<><Button variant="secondary" icon="edit" loading={busy === "ajuste"} disabled={!!busy} onClick={() => decide("ajuste")}>Pedir ajuste</Button><Button icon="check" loading={busy === "aprovado"} disabled={!!busy} onClick={() => decide("aprovado")}>Aprovar e concluir</Button></>}>
       <div className="stack" style={{ gap: 16 }}>
         <div className="e-row wrap" style={{ gap: 6 }}>
@@ -264,10 +325,20 @@ function ReviewDrawer({ task: t, onClose, onDone, onOpen }: { task: OpsTask | nu
           <button type="button" className="e-link" onClick={onOpen}>Abrir tarefa</button>
         </div>
         {t.note && <div className="review-note"><span className="e-label">Observações da equipe</span><p className="e-small" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{t.note}</p></div>}
-        <div className="review-preview">
-          <span className={`review-frame ${format ?? "estatico"}`}><Icon name="image" /><small>Prévia do material</small></span>
-          {(t.attachments ?? []).map((a) => <a key={a.url} className="e-chip" href={a.url} target="_blank" rel="noreferrer"><Icon name="paperclip" size="sm" /> {a.name}</a>)}
+        <div className="e-stack" style={{ gap: 6 }}>
+          <span className="e-label">Conteúdo para avaliar</span>
+          <ReviewContentView attachments={t.attachments} text={t.reviewText} />
         </div>
+        {(history.data ?? []).length > 0 && <div className="e-stack" style={{ gap: 6 }}>
+          <span className="e-label">Passo a passo</span>
+          <ol className="rv-history">{(history.data ?? []).slice().reverse().map((r) => (
+            <li key={r.id} className={r.decision}>
+              <b>{r.decision === "aprovado" ? "Aprovado" : "Ajuste pedido"}{r.scope !== "interna" ? " (cliente)" : ""}</b>
+              <span className="e-caption">{new Date(r.at).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}{r.reviewer ? ` · ${r.reviewer}` : ""}</span>
+              {(r.phrases.length > 0 || r.comment) && <span className="e-small">{[...r.phrases, r.comment].filter(Boolean).join(" · ")}</span>}
+            </li>
+          ))}<li className="now"><b>Agora</b><span className="e-caption">nova versão para avaliar</span></li></ol>
+        </div>}
         {items.length > 0 && <div className="e-stack" style={{ gap: 4 }}>
           <span className="e-label">Checklist</span>
           {items.map((i) => <Checkbox key={i.item} checked={checked.includes(i.item)} onChange={(v) => setChecked(v ? [...checked, i.item] : checked.filter((x) => x !== i.item))} label={<span>{i.item} <span className="e-caption">· {i.from === "modelo" ? "modelo de peça" : "tarefa"}</span></span>} />)}

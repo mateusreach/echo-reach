@@ -10,7 +10,7 @@ import { Drawer } from "@/components/echo/overlays";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { WORK_STATUSES } from "@/lib/workspace-data";
-import { bulkUpdate, createOpsTask, DONE, isLateTask, listOpsTasks, type OpsTask } from "@/lib/ops-data";
+import { bulkUpdate, createOpsTask, DONE, isLateTask, listOpsTasks, type OpsTask, taskContext } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
 import { listPortfolio } from "@/lib/clients-data";
 import { listSectorsFull } from "@/lib/settings-data";
@@ -151,7 +151,7 @@ function Demands() {
           {shown.map((t) => (
             <div key={t.id} data-row={t.id} className={`dm-row${sel.includes(t.id) ? " sel" : ""}${t.status === DONE ? " done" : ""}`} onClick={() => setOpen(t.id)}>
               <span onClick={(e) => e.stopPropagation()}><Checkbox checked={sel.includes(t.id)} onChange={(v) => setSel(v ? [...sel, t.id] : sel.filter((x) => x !== t.id))} label={<span className="e-sr">Selecionar {t.title}</span>} /></span>
-              <span className="dm-title"><b className="e-ellipsis">{t.pinned && <Icon name="pin" size="sm" />} {t.title}</b><small className="e-caption e-ellipsis">{[t.frontName, t.sector].filter(Boolean).join(" · ") || "Avulsa"}</small></span>
+              <span className="dm-title"><b className="e-ellipsis">{t.pinned && <Icon name="pin" size="sm" />} {t.title}</b><small className="e-caption e-ellipsis">{[taskContext(t), t.sector].filter(Boolean).join(" · ") || "Avulsa"}</small></span>
               <span className="dm-brand"><ClientLogo name={t.brand.name} size="sm" /><span className="e-ellipsis">{t.brand.name}</span></span>
               <span className="dm-owner">{t.owner ? <><Avatar name={t.owner} size="xs" /><span className="e-ellipsis">{t.owner}</span></> : <span className="e-caption">Sem responsável</span>}</span>
               <span className={`dm-due tnum${isLateTask(t) ? " late" : ""}`}>{ddmm(t.due)}{t.urgency === "urgente" && <Badge tone="late">Urgente</Badge>}</span>

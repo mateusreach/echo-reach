@@ -10,7 +10,7 @@ import { ScheduleView, type ScheduleMode } from "@/components/echo/schedule-view
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { toISO, today } from "@/lib/workspace-data";
-import { DONE, googleCalendarLink, isLateTask, listOpsTasks, myName, type OpsTask } from "@/lib/ops-data";
+import { DONE, googleCalendarLink, isLateTask, listOpsTasks, myName, type OpsTask, taskContext } from "@/lib/ops-data";
 
 export const Route = createFileRoute("/workspace/agenda")({
   head: () => ({ meta: [{ title: "Agenda · Workspace · Echo" }, { name: "description", content: "Sua agenda e o calendário da equipe: dia, 3 dias, semana e mês." }] }),
@@ -55,7 +55,7 @@ function MyAgenda() {
         <ClientLogo name={t.brand.name} size="sm" />
         <span className="e-grow" style={{ minWidth: 0 }}>
           <b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b>
-          <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""}{t.time ? ` · ${t.time}` : ""}{isLateTask(t) ? ` · venceu em ${t.due!.slice(8, 10)}/${t.due!.slice(5, 7)}` : ""}</span>
+          <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{t.time ? ` · ${t.time}` : ""}{isLateTask(t) ? ` · venceu em ${t.due!.slice(8, 10)}/${t.due!.slice(5, 7)}` : ""}</span>
         </span>
         {g && <a className="e-btn ghost sm" href={g} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="Adicionar ao Google Agenda"><Icon name="calendar" size="sm" /> Google Agenda</a>}
         <span onClick={(e) => e.stopPropagation()}><StatusMenu task={t} onChanged={refresh} /></span>

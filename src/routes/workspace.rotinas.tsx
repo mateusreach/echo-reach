@@ -8,7 +8,7 @@ import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { WORK_TONE } from "@/components/echo/blocks";
 import { addDays, toISO, today, WORK_STATUSES } from "@/lib/workspace-data";
-import { DONE, isLateTask, listOpsTasks, type OpsTask } from "@/lib/ops-data";
+import { DONE, isLateTask, listOpsTasks, type OpsTask, taskContext } from "@/lib/ops-data";
 
 export const Route = createFileRoute("/workspace/rotinas")({
   head: () => ({ meta: [{ title: "Rotinas · Workspace · Echo" }, { name: "description", content: "O trabalho aberto da equipe, agrupado como você precisar." }] }),
@@ -82,7 +82,7 @@ function Routines() {
               {items.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9")).map((t) => (
                 <article key={t.id} className="routine-card e-glass" onClick={() => setOpen(t.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(t.id)}>
                   <b>{t.title}</b>
-                  <span className="e-caption e-ellipsis">{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""}</span>
+                  <span className="e-caption e-ellipsis">{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}</span>
                   <span className="routine-foot">
                     <span className={`tnum team-due${isLateTask(t) ? " late" : ""}`}><Icon name="calendar" size="sm" /> {ddmm(t.due)}</span>
                     <span style={{ flex: 1 }} />

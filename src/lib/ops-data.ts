@@ -25,6 +25,9 @@ export type OpsTask = {
   frontId: string | null;
   frontName: string | null;
   workOrderId: string | null;
+  /** Entrega (card) a que a tarefa pertence: título e período, ex.: "Feed" · 01/11–15/11. */
+  orderTitle?: string | null;
+  orderPeriod?: { start: string | null; end: string | null } | null;
   status: WorkStatus;
   owner: string | null;
   due: string | null;
@@ -53,6 +56,18 @@ export type OpsTask = {
 };
 
 export const DONE: WorkStatus = "Concluído";
+
+const ddmm = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : null);
+/**
+ * Onde a tarefa se encaixa: frente e entrega (card) com o período, ex.: "Feed · 01/11 - 15/11".
+ * O título da entrega já costuma trazer o período ("[01/11 - 15/11]"); sem entrega, só a frente.
+ */
+export function taskContext(t: Pick<OpsTask, "orderTitle" | "orderPeriod" | "frontName">): string | null {
+  const order = t.orderTitle?.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim() || null;
+  const period = !order || !/\d{2}\/\d{2}/.test(order) ? (t.orderPeriod && (t.orderPeriod.start || t.orderPeriod.end) ? [ddmm(t.orderPeriod.start), ddmm(t.orderPeriod.end)].filter(Boolean).join(" - ") : null) : null;
+  const front = t.frontName && !(order ?? "").toLowerCase().includes(t.frontName.toLowerCase()) ? t.frontName : null;
+  return [front, order, period].filter(Boolean).join(" · ") || null;
+}
 export const isLateTask = (t: OpsTask) => !!t.due && t.due < iso(0) && t.status !== DONE;
 export const daysSince = (isoDate: string) => Math.max(0, Math.round((today().getTime() - new Date(isoDate.slice(0, 10) + "T00:00:00").getTime()) / 86_400_000));
 
@@ -79,7 +94,7 @@ function buildDemo(): DemoOps {
         const status: WorkStatus = si < stageAt ? DONE : si === stageAt ? (WORK_STATUSES[(ci + fi) % 6] as WorkStatus) : "Parada";
         const due = iso(((ci + si) % 7) - 2);
         tasks.push({
-          id: `t${++n}`, title: `${title} · ${fname}`, brand: { id: brand.id, name, slug }, frontId: front.id, frontName: fname, workOrderId: `wo-${front.id}`,
+          id: `t${++n}`, title: `${title} · ${fname}`, brand: { id: brand.id, name, slug }, frontId: front.id, frontName: fname, workOrderId: `wo-${front.id}`, orderTitle: `${fname} · ciclo atual`, orderPeriod: { start: iso(-6), end: iso(8) },
           status, owner: (ci + si) % 9 === 0 ? null : TEAM[(ci + si) % TEAM.length], due, sector, note: null, requiresReview: !!like,
           since: new Date(Date.now() - (((ci + si) % 6) + 1) * 86400e3).toISOString(), remindedAt: null, likeMaterial: like,
         });
@@ -115,7 +130,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
   const data: any[] = [];
   for (let offset = 0; ; offset += 500) {
     let query = db.from("workspace_tasks")
-      .select("*, brands!inner(id, name, slug, status), workspace_fronts(name)")
+      .select("*, brands!inner(id, name, slug, status), workspace_fronts(name), workspace_work_orders(title, period_start, period_end)")
       .or("status.is.null,status.neq.arquivado", { referencedTable: "brands" })
       .order("due_date", { ascending: true, nullsFirst: false }).order("id")
       .range(offset, offset + 499);
@@ -127,7 +142,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
   }
   return ((data ?? []) as any[]).filter((t) => !t.archived_internal_step).map((t) => ({
     clientVisible: !!t.client_visible, reviewOwnerId: t.review_owner_id, reviewPriority: t.review_priority ?? 0, reviewPosition: t.review_position ?? 0, reviewAt: t.review_at,
-    id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id,
+    id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
     time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id,
@@ -156,7 +171,7 @@ export async function setTaskStatus(id: string, status: WorkStatus, opts: { from
   await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
 }
 
-export type TaskPatch = Partial<Pick<OpsTask, "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
+export type TaskPatch = Partial<Pick<OpsTask, "attachments" | "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
 export async function patchTask(id: string, patch: TaskPatch) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); return; }
   const row: Record<string, unknown> = {};
@@ -181,6 +196,7 @@ export async function patchTask(id: string, patch: TaskPatch) {
   if ("requiresReview" in patch) row.requires_review = patch.requiresReview;
   if ("reviewChecklist" in patch) row.review_checklist = patch.reviewChecklist;
   if ("reviewText" in patch) row.review_text = patch.reviewText;
+  if ("attachments" in patch) row.attachments = patch.attachments ?? [];
   if ("likeMaterial" in patch) { row.like_approval = !!patch.likeMaterial; row.material_type = patch.likeMaterial || null; }
   await updateTask(id, row as never);
 }

@@ -10,7 +10,7 @@ import { Panel, StatTile } from "@/components/echo/blocks";
 import { stagger } from "@/components/echo/motion";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { RISK_LABELS, toISO, today, type RiskLevel } from "@/lib/workspace-data";
-import { DONE, daysSince, isLateTask, listOpsFronts, listOpsTasks, myName, remindClient, type OpsTask } from "@/lib/ops-data";
+import { DONE, daysSince, isLateTask, listOpsFronts, listOpsTasks, myName, remindClient, type OpsTask, taskContext } from "@/lib/ops-data";
 import { loadAgencySettings } from "@/lib/settings-data";
 
 export const Route = createFileRoute("/workspace/")({
@@ -53,7 +53,7 @@ function Overview() {
       <ClientLogo name={t.brand.name} size="sm" />
       <span className="e-grow" style={{ minWidth: 0 }}>
         <b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b>
-        <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{t.owner ? ` · ${t.owner}` : " · sem responsável"}</span>
+        <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{t.owner ? ` · ${t.owner}` : " · sem responsável"}</span>
       </span>
       {extra}
       {t.due && <span className={`team-due tnum${isLateTask(t) ? " late" : ""}`}>{ddmm(t.due)}</span>}

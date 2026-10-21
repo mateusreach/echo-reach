@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Panel } from "./blocks";
 import { Badge, Button, EmptyState, Skeleton } from "./primitives";
 import { Icon } from "./icon";
-import { listOpsTasks, listWeeklyGoals, listCalendarLayers, weeklyProgress, weekOf, goalApplies, DONE } from "@/lib/ops-data";
+import { listOpsTasks, listWeeklyGoals, listCalendarLayers, weeklyProgress, weekOf, goalApplies, DONE, taskContext } from "@/lib/ops-data";
 import { addDays, today, toISO } from "@/lib/workspace-data";
 import { useAgendaExtras } from "@/lib/agenda-data";
 import { useAccess } from "./session";
@@ -41,7 +41,7 @@ export function HomeOperation() {
   const refresh = () => { void tasks.refetch(); };
   const row = (t: OpsTask, overdue?: boolean) => (
     <div key={t.id} className={`agenda-work${overdue ? " late" : ""}`}>
-      <Link to={`/workspace/cliente/${t.brand.slug}` as never} className="agenda-work-main"><b>{t.title}</b><small>{t.brand.name}{t.frontName ? ` · ${t.frontName}` : ""}{overdue && t.due ? ` · venceu ${new Date(`${t.due}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}` : ""}</small></Link>
+      <Link to={`/workspace/cliente/${t.brand.slug}` as never} className="agenda-work-main"><b>{t.title}</b><small>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{overdue && t.due ? ` · venceu ${new Date(`${t.due}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}` : ""}</small></Link>
       <StatusMenu task={t} onChanged={refresh} />
     </div>
   );
