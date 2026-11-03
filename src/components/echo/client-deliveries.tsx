@@ -1,0 +1,50 @@
+// ---------------------------------------------------------------------------
+// Echo · Entregas do mês na página do cliente
+// O que foi acordado com a liderança para este cliente: dia, responsável e situação.
+// ---------------------------------------------------------------------------
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Badge, Button } from "./primitives";
+import { Icon } from "./icon";
+import { listDeliverables } from "@/lib/leadership-data";
+import { listPickable } from "@/lib/team-data";
+
+const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : null);
+
+export function ClientDeliveries({ brandId }: { brandId: string }) {
+  const [month, setMonth] = useState(() => `${new Date().toLocaleDateString("en-CA").slice(0, 7)}-01`);
+  const q = useQuery({ queryKey: ["deliverables", month], queryFn: () => listDeliverables(month), retry: 0 });
+  const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
+  if (q.isError) return null;
+  const items = (q.data ?? []).filter((d) => d.brandId === brandId).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || a.position - b.position);
+  const today = new Date().toLocaleDateString("en-CA");
+  const done = items.filter((d) => d.doneAt).length;
+  const shift = (n: number) => { const d = new Date(`${month}T12:00:00`); d.setMonth(d.getMonth() + n); setMonth(`${d.toLocaleDateString("en-CA").slice(0, 7)}-01`); };
+  const label = new Date(`${month}T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return (
+    <section className="cd-deliveries e-glass" aria-labelledby="cd-del-title">
+      <header>
+        <h2 id="cd-del-title" className="e-h4" style={{ margin: 0 }}>Entregas de {label}</h2>
+        <span className="e-row" style={{ gap: 2 }}><Button size="sm" variant="ghost" icon="chevLeft" aria-label="Mês anterior" onClick={() => shift(-1)} /><Button size="sm" variant="ghost" icon="chevRight" aria-label="Próximo mês" onClick={() => shift(1)} /></span>
+        {items.length > 0 && <span className="e-small" style={{ marginLeft: "auto" }}><b className="tnum">{done}</b> de <b className="tnum">{items.length}</b> entregues</span>}
+      </header>
+      {items.length > 0 && <span className="ld-progress" aria-hidden="true"><i style={{ width: `${(done / items.length) * 100}%` }} /></span>}
+      {items.length === 0 ? <p className="e-caption" style={{ margin: 0 }}>A liderança ainda não definiu as entregas deste mês. <Link to="/workspace/lideranca" className="e-link">Abrir Liderança</Link></p> : (
+        <ol className="cd-del-list">
+          {items.map((d) => {
+            const late = !d.doneAt && !!d.due && d.due < today;
+            return (
+              <li key={d.id} className={d.doneAt ? "done" : late ? "late" : ""}>
+                <span className="cd-del-day tnum">{ddmm(d.due) ?? "—"}</span>
+                <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{d.title}</b><small className="e-caption">{people.data?.find((p) => p.id === d.ownerId)?.name ?? "sem responsável"}{d.agreedAt ? " · acordada" : " · a acordar"}</small></span>
+                {d.doneAt ? <Badge tone="done" icon="check">Entregue {ddmm(d.doneAt.slice(0, 10))}</Badge> : late ? <Badge tone="late">Atrasada</Badge> : <Badge tone="glass">{d.due ? "No prazo" : "Sem dia"}</Badge>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <Link to="/workspace/lideranca" search={{ aba: "semana" } as never} className="e-link" style={{ justifySelf: "start" }}><Icon name="calendar" size="sm" /> Cronograma da liderança</Link>
+    </section>
+  );
+}

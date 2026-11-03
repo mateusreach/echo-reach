@@ -1,4 +1,5 @@
 import { ClientHeader } from "@/components/echo/client-header";
+import { ClientDeliveries } from "@/components/echo/client-deliveries";
 import { mergeOwners } from "@/lib/task-owners-data";
 import { WorkComposer } from "@/components/echo/work-composer";
 import { DeliveryEditor } from "@/components/echo/delivery-editor";
@@ -57,6 +58,7 @@ function ClientOpsPage() {
   return (
     <div className="stack-lg">
       <ClientHeader slug={brandSlug} />
+      <ClientDeliveries brandId={d.brand.id} />
       <section className="ops-head e-glass">
         <div className="e-grow" style={{ minWidth: 0 }}>
           <Link to="/workspace/clientes" className="e-link"><Icon name="chevLeft" size="sm" /> Clientes do Workspace</Link>

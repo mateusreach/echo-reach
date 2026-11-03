@@ -5,16 +5,19 @@ import { toast } from "sonner";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { Checkbox, Field, LineTabs, Segmented, Select } from "@/components/echo/controls";
 import { Icon } from "@/components/echo/icon";
-import { TaskDrawer } from "@/components/echo/task-drawer";
+import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
+import { Drawer } from "@/components/echo/overlays";
+import { listPickable } from "@/lib/team-data";
+import { WORK_STATUSES } from "@/lib/workspace-data";
 import { useAccess } from "@/components/echo/session";
 import { listPortfolio } from "@/lib/clients-data";
 import { DONE, taskContext, type OpsTask } from "@/lib/ops-data";
-import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, listDeliverables, listOffDays, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
-import { isoOf, mondayOf, planWeek, weekDays, type Placement } from "@/lib/leadership-plan";
+import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, listDeliverables, listDeliverablesForRange, listOffDays, updateDeliverable, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
+import { isoOf, mondayOf, periodEndOf, planWeek, suggestDeliveryDay, weekDays, type Placement } from "@/lib/leadership-plan";
 
 export const Route = createFileRoute("/workspace/lideranca")({
   head: () => ({ meta: [{ title: "Liderança · Workspace · Echo" }, { name: "description", content: "Entregas do mês por cliente e acordos de entrega da semana." }] }),
-  validateSearch: (s: Record<string, unknown>): { aba?: "mes" | "semana" } => ({ aba: s.aba === "semana" ? "semana" : undefined }),
+  validateSearch: (s: Record<string, unknown>): { aba?: "mes" | "semana" | "equipe" } => ({ aba: s.aba === "semana" || s.aba === "equipe" ? s.aba : undefined }),
   component: Leadership,
 });
 
@@ -33,12 +36,12 @@ function Leadership() {
   return (
     <div className="stack-lg">
       <div className="e-row between wrap" style={{ gap: 12 }}>
-        <div><h1 className="e-h2" style={{ margin: 0 }}>Liderança</h1><p className="e-caption" style={{ margin: "4px 0 0" }}>O que cada cliente tem para receber no mês, o que já foi entregue e o que a equipe entrega em cada dia da semana.</p></div>
+        <div><h1 className="e-h2" style={{ margin: 0 }}>Liderança</h1><p className="e-caption" style={{ margin: "4px 0 0" }}>O que cada cliente recebe no mês, em que dia cada entrega foi acordada com a liderança e como estão as demandas de quem executa.</p></div>
         {!leader && <Badge tone="glass" icon="eye">Somente leitura · quem gere é a liderança</Badge>}
       </div>
-      <LineTabs<"mes" | "semana"> value={tab} onChange={(t) => navigate({ search: { aba: t === "semana" ? "semana" : undefined }, replace: true })}
-        items={[{ value: "mes", label: "Entregas do mês", icon: "checks" }, { value: "semana", label: "Acordos da semana", icon: "calendar" }]} />
-      {tab === "mes" ? <MonthDeliveries leader={leader} /> : <WeekAgreements leader={leader} />}
+      <LineTabs<"mes" | "semana" | "equipe"> value={tab} onChange={(t) => navigate({ search: { aba: t === "mes" ? undefined : t }, replace: true })}
+        items={[{ value: "mes", label: "Entregas do mês", icon: "checks" }, { value: "semana", label: "Cronograma da semana", icon: "calendar" }, { value: "equipe", label: "Demandas da equipe", icon: "users" }]} />
+      {tab === "mes" ? <MonthDeliveries leader={leader} /> : tab === "semana" ? <DeliverySchedule leader={leader} /> : <WeekAgreements leader={leader} />}
     </div>
   );
 }
@@ -132,7 +135,177 @@ function AddDeliverable({ onAdd }: { onAdd: (title: string, due: string | null) 
   );
 }
 
-// ----- Acordos da semana -------------------------------------------------------------------------
+// ----- Cronograma da semana: entregas acordadas com a liderança ----------------------------------
+
+type Row = { d: Deliverable; client: { id: string; name: string; slug: string; logoUrl: string | null } | undefined; tasks: OpsTask[]; done: number; late: number; target: string | null };
+
+function DeliverySchedule({ leader }: { leader: boolean }) {
+  const qc = useQueryClient();
+  const [week, setWeek] = useState(() => mondayOf(todayISO()));
+  const [draft, setDraft] = useState<Map<string, string>>(new Map());
+  const [open, setOpen] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const weekEnd = shiftDays(week, 4);
+  const rows = useQuery({ queryKey: ["deliverables-range", week], queryFn: () => listDeliverablesForRange(week, weekEnd) });
+  const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, staleTime: 60_000 });
+  const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks });
+  const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
+  const off = useQuery({ queryKey: ["off-days", week], queryFn: () => listOffDays(week, weekEnd) });
+  useEffect(() => setDraft(new Map()), [week]);
+  const days = useMemo(() => weekDays(week, off.data?.days ?? new Map()), [week, off.data]);
+  const refresh = () => { for (const k of ["deliverables-range", "deliverables", "ops-tasks"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  if (rows.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Cronograma indisponível" text="Verifique se a atualização do banco de dados foi aplicada." actions={<Button onClick={() => rows.refetch()}>Tentar novamente</Button>} /></div>;
+  if (rows.isLoading || clients.isLoading || tasks.isLoading || off.isLoading) return <Skeleton h={360} r={22} />;
+
+  const today = todayISO();
+  const team = (people.data ?? []).filter((p) => !p.id.startsWith("member:"));
+  const nameOf = (id: string | null) => team.find((p) => p.id === id)?.name ?? null;
+  const year = Number(week.slice(0, 4));
+  const all: Row[] = (rows.data ?? []).map((d) => {
+    const ts = d.workOrderId ? (tasks.data ?? []).filter((t) => t.workOrderId === d.workOrderId) : [];
+    const lastDue = ts.map((t) => t.due).filter(Boolean).sort().pop() ?? null;
+    return { d, client: (clients.data ?? []).find((c) => c.id === d.brandId), tasks: ts, done: ts.filter((t) => t.status === DONE).length, late: ts.filter((t) => t.status !== DONE && !!t.due && t.due < today).length, target: periodEndOf(d.title, year) ?? lastDue };
+  });
+  const dayOf = (r: Row) => draft.get(r.d.id) ?? r.d.due;
+  const inWeek = (iso: string | null) => !!iso && iso >= week && iso <= weekEnd;
+  // Da semana: com dia nela; ou pendentes sem dia acordado cujo alvo cai até o fim desta semana; ou atrasadas.
+  const relevant = all.filter((r) => inWeek(dayOf(r)) || (!r.d.doneAt && (!dayOf(r) ? !!r.target && r.target <= shiftDays(week, 6) : dayOf(r)! < week)));
+  const unscheduled = relevant.filter((r) => !inWeek(dayOf(r)) || days.find((x) => x.date === dayOf(r))?.off);
+  const pendingAgreement = relevant.filter((r) => draft.has(r.d.id));
+  const status = (r: Row) => r.d.doneAt ? { label: "Entregue", tone: "done" as const } : dayOf(r) && dayOf(r)! < today ? { label: "Atrasada", tone: "late" as const } : r.late > 0 ? { label: `${r.late} demanda${r.late > 1 ? "s" : ""} atrasada${r.late > 1 ? "s" : ""}`, tone: "late" as const } : draft.has(r.d.id) ? { label: "Sugerida", tone: "review" as const } : r.d.agreedAt ? { label: "Acordada", tone: "glass" as const } : { label: "A acordar", tone: "glass" as const };
+
+  const suggest = () => {
+    const next = new Map(draft);
+    let n = 0;
+    for (const r of relevant) {
+      if (r.d.doneAt || (r.d.agreedAt && inWeek(r.d.due))) continue;
+      const day = suggestDeliveryDay(r.target ?? r.d.due, days);
+      if (day && day !== r.d.due) { next.set(r.d.id, day); n++; }
+    }
+    setDraft(next);
+    toast[n ? "success" : "message"](n ? `${n} entregas com dia sugerido` : "Nada novo para sugerir", { description: n ? "Pelo fim do período de cada entrega e pelos prazos das demandas. Revise e confirme." : undefined });
+  };
+  const confirm = async () => {
+    setSaving(true);
+    try { for (const [id, due] of draft) await updateDeliverable(id, { due, agree: true }); toast.success(`${draft.size} ${draft.size === 1 ? "entrega acordada" : "entregas acordadas"}`, { description: "Já aparecem na página de cada cliente." }); setDraft(new Map()); refresh(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } finally { setSaving(false); }
+  };
+  const save = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast.success(ok); refresh(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } };
+
+  const card = (r: Row) => {
+    const st = status(r);
+    const owners = [...new Set(r.tasks.map((t) => t.owner).filter(Boolean) as string[])];
+    return (
+      <article key={r.d.id} className={`ds-card e-glass${r.d.doneAt ? " done" : ""}${st.tone === "late" ? " risk" : ""}${draft.has(r.d.id) ? " draft" : ""}`}>
+        <button type="button" className="ds-main" onClick={() => setOpen(r.d.id)} aria-label={`Ver desdobramentos de ${r.d.title}`}>
+          <span className="ds-client"><ClientLogo name={r.client?.name ?? "Cliente"} logoUrl={r.client?.logoUrl} size="sm" /><b className="e-ellipsis">{r.client?.name ?? "Cliente"}</b></span>
+          <span className="ds-title">{r.d.title}</span>
+          {r.tasks.length > 0 && <span className="ds-progress"><span className="ld-progress"><i style={{ width: `${(r.done / r.tasks.length) * 100}%` }} /></span><small className="tnum">{r.done}/{r.tasks.length} demandas</small></span>}
+          <span className="ds-meta">
+            <Badge tone={st.tone}>{st.label}</Badge>
+            {!inWeek(dayOf(r)) && (dayOf(r) ?? r.target) && <small className="ds-target">{dayOf(r) ? `combinada ${ddmm(dayOf(r))}` : `período até ${ddmm(r.target)}`}</small>}
+            {owners.length > 0 && <span className="ds-people" title={owners.join(", ")}>{owners.slice(0, 4).map((o) => <Avatar key={o} name={o} size="xs" />)}</span>}
+          </span>
+        </button>
+        <div className="ds-foot">
+          <span className="ds-owner"><Icon name="user" size="sm" />{nameOf(r.d.ownerId) ?? <em>sem responsável</em>}</span>
+          {leader && !r.d.doneAt && <button type="button" className="e-link" onClick={() => save(() => setDeliverableDone(r.d.id, true), `${r.d.title} entregue`)}>Marcar entregue</button>}
+        </div>
+      </article>
+    );
+  };
+  const openRow = all.find((r) => r.d.id === open) ?? null;
+
+  return (
+    <div className="stack-lg">
+      <div className="ld-bar">
+        <div className="e-row" style={{ gap: 6 }}>
+          <Button size="sm" variant="ghost" icon="chevLeft" aria-label="Semana anterior" onClick={() => setWeek(shiftDays(week, -7))} />
+          <b className="ld-month">{ddmm(week)} – {ddmm(weekEnd)}</b>
+          <Button size="sm" variant="ghost" icon="chevRight" aria-label="Próxima semana" onClick={() => setWeek(shiftDays(week, 7))} />
+          {week !== mondayOf(today) && <button type="button" className="e-link" onClick={() => setWeek(mondayOf(today))}>Esta semana</button>}
+        </div>
+        <span className="e-caption"><b>{days.filter((d) => !d.off).length}</b> dias úteis{days.some((d) => d.off) ? ` · ${days.filter((d) => d.off).map((d) => `${ddmm(d.date)} ${d.label}`).join(", ")}` : ""} · {relevant.length} entregas · {relevant.filter((r) => r.d.doneAt).length} entregues · {relevant.filter((r) => r.d.agreedAt && !r.d.doneAt).length} acordadas</span>
+      </div>
+      {leader && <div className="ld-actions">
+        <Button icon="sparkle" variant="secondary" onClick={suggest}>Sugerir dias de entrega</Button>
+        {draft.size > 0 && <><Button icon="check" loading={saving} onClick={confirm}>Confirmar {draft.size} {draft.size === 1 ? "acordo" : "acordos"}</Button><Button variant="ghost" disabled={saving} onClick={() => setDraft(new Map())}>Descartar</Button></>}
+        {draft.size === 0 && <span className="e-caption">Cada cartão é uma entrega ao cliente. Clique para ver as demandas por trás dela.</span>}
+      </div>}
+      {pendingAgreement.length === 0 && relevant.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="calendar" title="Nenhuma entrega nesta semana" text={leader ? "Monte as entregas do mês na aba “Entregas do mês” (“Trazer entregas do Workspace”)." : undefined} /></div> : (
+        <div className="wa-board">
+          {unscheduled.length > 0 && <section className="wa-col pending">
+            <header><b>A acordar</b><span className="e-badge glass tnum">{unscheduled.length}</span><small>Sem dia nesta semana ou atrasadas</small></header>
+            <div className="wa-cards">{unscheduled.map(card)}</div>
+          </section>}
+          {days.map((d) => {
+            const list = relevant.filter((r) => dayOf(r) === d.date && !d.off);
+            return (
+              <section key={d.date} className={`wa-col${d.off ? " off" : ""}${d.date === today ? " today" : ""}`}>
+                <header>
+                  <b>{new Date(`${d.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long" })}</b><span className="tnum">{ddmm(d.date)}</span>
+                  {!d.off && <span className="e-badge glass tnum">{list.length}</span>}
+                  {d.off && <small>{d.label}</small>}
+                </header>
+                {!d.off && <div className="wa-cards">{list.length ? list.map(card) : <span className="rb-empty">Nenhuma entrega</span>}</div>}
+              </section>
+            );
+          })}
+        </div>
+      )}
+      <DeliveryDrawer row={openRow} leader={leader} days={days} team={team} draftDay={openRow ? draft.get(openRow.d.id) ?? null : null}
+        onClose={() => setOpen(null)} onChanged={refresh}
+        onDay={(id, day) => setDraft((m) => { const n = new Map(m); n.set(id, day); return n; })}
+        onOwner={(id, owner) => save(() => updateDeliverable(id, { ownerId: owner || null }), "Responsável definido")}
+        onDone={(id, v) => save(() => setDeliverableDone(id, v), v ? "Marcada como entregue" : "Entrega reaberta")} />
+    </div>
+  );
+}
+
+/** Desdobramentos de uma entrega: as demandas por trás dela, de quem são e onde estão. */
+function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onChanged, onDay, onOwner, onDone }: {
+  row: Row | null; leader: boolean; days: ReturnType<typeof weekDays>; team: { id: string; name: string }[]; draftDay: string | null;
+  onClose: () => void; onChanged: () => void; onDay: (id: string, day: string) => void; onOwner: (id: string, owner: string) => void; onDone: (id: string, v: boolean) => void;
+}) {
+  const [task, setTask] = useState<string | null>(null);
+  if (!row) return <Drawer open={false} onClose={onClose} title="" />;
+  const { d, client, tasks } = row;
+  const today = todayISO();
+  const byStatus = WORK_STATUSES.map((s) => ({ s, list: tasks.filter((t) => t.status === s) })).filter((g) => g.list.length);
+  return (
+    <Drawer open={!!row} onClose={onClose} eyebrow={client?.name ?? "Entrega"} title={d.title}
+      footer={<>{client && <Link to={`/workspace/cliente/${client.slug}` as never} className="e-btn ghost">Abrir cliente</Link>}{leader && <Button variant={d.doneAt ? "secondary" : "primary"} icon={d.doneAt ? "refresh" : "check"} onClick={() => onDone(d.id, !d.doneAt)}>{d.doneAt ? "Reabrir entrega" : "Marcar entregue"}</Button>}</>}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="grid-2" style={{ gap: 10 }}>
+          {leader ? <Select label="Dia combinado com a liderança" value={draftDay ?? d.due ?? ""} onChange={(v) => v && onDay(d.id, v)} options={[{ value: "", label: "Escolher dia" }, ...(d.due && !days.some((x) => x.date === d.due) ? [{ value: d.due, label: ddmm(d.due) }] : []), ...days.filter((x) => !x.off).map((x) => ({ value: x.date, label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) }))]} />
+            : <div className="e-field"><span className="e-field-label">Dia combinado</span><span>{d.due ? ddmm(d.due) : "A acordar"}</span></div>}
+          {leader ? <Select label="Responsável pela entrega" value={d.ownerId ?? ""} onChange={(v) => onOwner(d.id, v)} options={[{ value: "", label: "Sem responsável" }, ...team.map((p) => ({ value: p.id, label: p.name }))]} />
+            : <div className="e-field"><span className="e-field-label">Responsável</span><span>{team.find((p) => p.id === d.ownerId)?.name ?? "—"}</span></div>}
+        </div>
+        {draftDay && <span className="e-caption" role="status">Dia alterado: confirme em “Confirmar acordos” no cronograma.</span>}
+        {d.agreedAt && <span className="e-caption">Acordada em {new Date(d.agreedAt).toLocaleDateString("pt-BR")}{d.doneAt ? ` · entregue em ${new Date(d.doneAt).toLocaleDateString("pt-BR")}` : ""}</span>}
+        {tasks.length === 0 ? <EmptyState compact icon="list" title="Sem demandas ligadas" text="Esta entrega não vem de um card do Workspace (ex.: relatório, reunião)." /> : <>
+          <div className="ds-sum"><span className="ld-progress"><i style={{ width: `${(row.done / tasks.length) * 100}%` }} /></span><span className="e-small"><b>{row.done}</b> de <b>{tasks.length}</b> demandas concluídas{row.late ? ` · ${row.late} atrasadas` : ""}</span></div>
+          {byStatus.map((g) => (
+            <div key={g.s} className="stack" style={{ gap: 6 }}>
+              <span className="e-label">{g.s} · {g.list.length}</span>
+              {g.list.map((t) => (
+                <div key={t.id} className={`ds-task${t.status !== DONE && t.due && t.due < today ? " late" : ""}`}>
+                  <button type="button" className="ds-task-main" onClick={() => setTask(t.id)}><b className="e-ellipsis">{t.title}</b><small>{t.owner ?? "sem responsável"}{t.due ? ` · prazo ${ddmm(t.due)}` : ""}</small></button>
+                  {t.owner && <Avatar name={t.owner} size="xs" />}
+                  <StatusMenu task={t} onChanged={onChanged} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </>}
+      </div>
+      <TaskDrawer task={tasks.find((t) => t.id === task) ?? null} onClose={() => setTask(null)} onChanged={onChanged} />
+    </Drawer>
+  );
+}
+
+// ----- Demandas da equipe (detalhe por pessoa) -------------------------------------------------------------------------
 
 function WeekAgreements({ leader }: { leader: boolean }) {
   const qc = useQueryClient();

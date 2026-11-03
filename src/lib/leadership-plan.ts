@@ -64,3 +64,26 @@ export function planWeek(tasks: PlanTask[], days: WeekDay[], capacity = 4): Plac
   }
   return out;
 }
+
+/** Fim do período escrito no título: "[01/11 - 15/11]" → AAAA-11-15; "Campanha" → null. */
+export function periodEndOf(title: string, year: number): string | null {
+  const all = [...title.matchAll(/(\d{1,2})\/(\d{1,2})/g)];
+  const last = all[all.length - 1];
+  if (!last) return null;
+  const d = Number(last[1]), m = Number(last[2]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${year}-${pad(m)}-${pad(d)}`;
+}
+
+/**
+ * Dia sugerido para a entrega ao cliente: o último dia útil até o alvo (fim do período ou
+ * último prazo das tarefas). Alvo já vencido → primeiro dia útil; alvo depois da semana → null (fica para a semana certa).
+ */
+export function suggestDeliveryDay(target: string | null, days: WeekDay[]): string | null {
+  const open = days.filter((d) => !d.off).map((d) => d.date);
+  if (!open.length || !target) return null;
+  if (target < open[0]) return open[0];
+  // Sábado e domingo da mesma semana ainda contam: a entrega sai na sexta.
+  if (target > addDays(days[0].date, 6)) return null;
+  return [...open].reverse().find((d) => d <= target) ?? open[0];
+}

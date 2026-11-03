@@ -14,10 +14,10 @@ const db = supabase as any;
 export const LEADERSHIP_PERMISSION = "lideranca.administrar";
 export const isLeader = (s: { isAdmin?: boolean; permissions?: string[] } | null | undefined) => !!s && (!!s.isAdmin || !!s.permissions?.includes(LEADERSHIP_PERMISSION));
 
-export type Deliverable = { id: string; brandId: string; month: string; title: string; workOrderId: string | null; due: string | null; doneAt: string | null; doneBy: string | null; position: number };
+export type Deliverable = { id: string; brandId: string; month: string; title: string; workOrderId: string | null; due: string | null; doneAt: string | null; doneBy: string | null; position: number; ownerId: string | null; agreedAt: string | null };
 export type WorkOrderLite = { id: string; brandId: string; title: string; month: string | null; status: string };
 
-const rowOf = (r: any): Deliverable => ({ id: r.id, brandId: r.brand_id, month: r.month, title: r.title, workOrderId: r.work_order_id, due: r.due_date, doneAt: r.done_at, doneBy: r.done_by, position: r.position ?? 0 });
+const rowOf = (r: any): Deliverable => ({ id: r.id, brandId: r.brand_id, month: r.month, title: r.title, workOrderId: r.work_order_id, due: r.due_date, doneAt: r.done_at, doneBy: r.done_by, position: r.position ?? 0, ownerId: r.owner_id ?? null, agreedAt: r.agreed_at ?? null });
 let demoRows: Deliverable[] | null = null;
 let demoOff = new Map<string, string>();
 
@@ -28,10 +28,10 @@ function demoSeed(month: string): Deliverable[] {
   for (const t of demoOps().tasks) if (t.workOrderId && !orders.has(t.workOrderId)) orders.set(t.workOrderId, t);
   demoRows = [];
   let n = 0;
-  for (const t of orders.values()) demoRows.push({ id: `md${++n}`, brandId: t.brand.id, month, title: t.orderTitle ?? t.frontName ?? "Entrega", workOrderId: t.workOrderId, due: null, doneAt: n % 3 === 0 ? new Date().toISOString() : null, doneBy: null, position: n });
+  for (const t of orders.values()) demoRows.push({ id: `md${++n}`, brandId: t.brand.id, month, title: t.orderTitle ?? t.frontName ?? "Entrega", workOrderId: t.workOrderId, due: null, doneAt: n % 3 === 0 ? new Date().toISOString() : null, doneBy: null, position: n, ownerId: null, agreedAt: null });
   for (const b of new Set(demoRows.map((r) => r.brandId))) {
-    demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Relatório mensal", workOrderId: null, due: `${month.slice(0, 8)}05`, doneAt: n % 2 ? new Date().toISOString() : null, doneBy: null, position: 90 });
-    demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Reunião de alinhamento", workOrderId: null, due: `${month.slice(0, 8)}10`, doneAt: null, doneBy: null, position: 91 });
+    demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Relatório mensal", workOrderId: null, due: `${month.slice(0, 8)}05`, doneAt: n % 2 ? new Date().toISOString() : null, doneBy: null, position: 90, ownerId: null, agreedAt: null });
+    demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Reunião de alinhamento", workOrderId: null, due: `${month.slice(0, 8)}10`, doneAt: null, doneBy: null, position: 91, ownerId: null, agreedAt: null });
   }
   return demoRows;
 }
@@ -46,7 +46,7 @@ export async function listDeliverables(month: string): Promise<Deliverable[]> {
 export async function addDeliverable(input: { brandId: string; month: string; title: string; due?: string | null; workOrderId?: string | null; position?: number }) {
   const title = input.title.trim();
   if (!title) throw new Error("Dê um nome à entrega.");
-  if (isDemoMode()) { demoSeed(input.month).push({ id: crypto.randomUUID(), brandId: input.brandId, month: input.month, title, workOrderId: input.workOrderId ?? null, due: input.due ?? null, doneAt: null, doneBy: null, position: input.position ?? 99 }); return; }
+  if (isDemoMode()) { demoSeed(input.month).push({ id: crypto.randomUUID(), brandId: input.brandId, month: input.month, title, workOrderId: input.workOrderId ?? null, due: input.due ?? null, doneAt: null, doneBy: null, position: input.position ?? 99, ownerId: null, agreedAt: null }); return; }
   const { error } = await db.from("monthly_deliverables").insert({ brand_id: input.brandId, month: input.month, title, due_date: input.due ?? null, work_order_id: input.workOrderId ?? null, position: input.position ?? 99 });
   if (error) throw error;
 }
@@ -58,13 +58,27 @@ export async function setDeliverableDone(id: string, done: boolean) {
   if (error) throw error;
 }
 
-export async function updateDeliverable(id: string, patch: { title?: string; due?: string | null }) {
-  if (isDemoMode()) { const r = demoRows?.find((x) => x.id === id); if (r) Object.assign(r, patch.title !== undefined ? { title: patch.title } : {}, "due" in patch ? { due: patch.due } : {}); return; }
+/** Edita a entrega. `agree: true` registra o acordo (dia + responsável) com a liderança. */
+export async function updateDeliverable(id: string, patch: { title?: string; due?: string | null; ownerId?: string | null; agree?: boolean }) {
+  const now = new Date().toISOString();
+  if (isDemoMode()) {
+    const r = demoRows?.find((x) => x.id === id);
+    if (r) { if (patch.title !== undefined) r.title = patch.title; if ("due" in patch) r.due = patch.due ?? null; if ("ownerId" in patch) r.ownerId = patch.ownerId ?? null; if (patch.agree) r.agreedAt = now; }
+    return;
+  }
   const row: Record<string, unknown> = {};
   if (patch.title !== undefined) row.title = patch.title.trim();
   if ("due" in patch) row.due_date = patch.due || null;
+  if ("ownerId" in patch) row.owner_id = patch.ownerId || null;
+  if (patch.agree) row.agreed_at = now;
   const { error } = await db.from("monthly_deliverables").update(row).eq("id", id);
   if (error) throw error;
+}
+
+/** Entregas dos meses que a semana toca (a semana pode atravessar dois meses). */
+export async function listDeliverablesForRange(from: string, to: string): Promise<Deliverable[]> {
+  const months = [...new Set([`${from.slice(0, 7)}-01`, `${to.slice(0, 7)}-01`])];
+  return (await Promise.all(months.map(listDeliverables))).flat();
 }
 
 export async function deleteDeliverable(id: string) {

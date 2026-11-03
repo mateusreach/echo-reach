@@ -41,3 +41,15 @@ assert.equal(monthOfOrder('Stories [01/12 - 31/12]', null, 2026), '2026-12-01');
 assert.equal(monthOfOrder('Campanha', '2026-10-20', 2026), '2026-10-01');
 assert.equal(monthOfOrder('Campanha', null, 2026), null);
 console.log('Liderança: semana do feriado, distribuição por prazo e capacidade, mês da entrega verificados.');
+
+// Cronograma de entregas: fim do período no título e dia sugerido na semana do feriado.
+const { periodEndOf, suggestDeliveryDay } = ctx.exports;
+assert.equal(periodEndOf('[01/11 - 15/11]', 2026), '2026-11-15');
+assert.equal(periodEndOf('Fina · TikTok · 04/11 a 11/11', 2026), '2026-11-11');
+assert.equal(periodEndOf('Relatório mensal', 2026), null);
+assert.equal(suggestDeliveryDay('2026-11-05', days), '2026-11-05', 'no prazo');
+assert.equal(suggestDeliveryDay('2026-11-08', days), '2026-11-06', 'fim de semana → sexta');
+assert.equal(suggestDeliveryDay('2026-11-02', days), '2026-11-03', 'vence no feriado → 1º dia útil');
+assert.equal(suggestDeliveryDay('2026-11-15', days), null, 'fica para a semana do prazo');
+assert.equal(suggestDeliveryDay(null, days), null);
+console.log('Cronograma: período do título e dia sugerido verificados.');
