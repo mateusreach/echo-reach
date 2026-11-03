@@ -160,6 +160,10 @@ export type CoverageRow = {
   cycleDays?: number;
   /** Dias entre hoje e o fim da cobertura (negativo = vencida). */
   diff?: number;
+  /** Equipe já concluiu e enviou até esta data (ainda sem aprovação do cliente). */
+  teamDone?: string | null;
+  /** Situação com o cliente: "Em análise pelo cliente", "Enviado ao cliente"… */
+  clientStatus?: string | null;
 };
 export const shortDate = (iso?: string | null) =>
   iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—";
@@ -170,6 +174,10 @@ export function CoverageLegend() {
       <span>
         <i className="covered" />
         Aprovado
+      </span>
+      <span>
+        <i className="team" />
+        Concluído pela equipe · aguardando cliente
       </span>
       <span>
         <i className="next" />
@@ -376,6 +384,7 @@ export function CoverageTimeline({
             <DetailFacts
               items={[
                 { label: "Aprovado até", value: shortDate(row.approved) },
+                ...(row.teamDone && (!row.approved || row.teamDone > row.approved) ? [{ label: "Equipe concluiu até", value: `${shortDate(row.teamDone)}${row.clientStatus ? ` · ${row.clientStatus}` : ""}` }] : []),
                 {
                   label: "Próximo ciclo",
                   value: `${shortDate(row.nextStart)} – ${shortDate(row.nextEnd)}`,
@@ -462,7 +471,13 @@ export function CoverageGantt({
           const pill = r.approved && approvedFrom ? s.interval(approvedFrom, r.approved) : null;
           const next = s.interval(r.nextStart, r.nextEnd);
           const produce = s.marker(r.produce);
-          const overdue = r.approved && (r.diff ?? 0) < 0 ? s.interval(addDaysISO(r.approved, 1), today) : null;
+          // Concluído pela equipe e enviado, aguardando o cliente: do dia seguinte ao aprovado até onde a equipe chegou.
+          const teamAhead = !!r.teamDone && (!r.approved || r.teamDone > r.approved);
+          const team = teamAhead ? s.interval(r.approved ? addDaysISO(r.approved, 1) : addDaysISO(r.teamDone!, -(cyc - 1)), r.teamDone!) : null;
+          // Vazio de verdade só depois do que a equipe já produziu (as faixas nunca se sobrepõem).
+          const gapFrom = r.approved ? addDaysISO(teamAhead ? r.teamDone! : r.approved, 1) : null;
+          const gapDays = gapFrom ? daysBetween(gapFrom, today) + 1 : 0;
+          const overdue = gapFrom && (r.diff ?? 0) < 0 && gapFrom <= today ? s.interval(gapFrom, today) : null;
           // Linha que liga o fim do aprovado ao início do próximo ciclo.
           const linkFrom = r.approved ? Math.max(0, Math.min(100, s.at(addDaysISO(r.approved, 1)))) : 0;
           const linkTo = next ? next.left : null;
@@ -477,11 +492,16 @@ export function CoverageGantt({
               <div
                 className="e-gantt-lane"
                 role="img"
-                aria-label={`${r.name}, ${r.front}: ${r.status}. Aprovado até ${shortDate(r.approved)}. Produzir em ${shortDate(r.produce)}. Próximo ciclo ${shortDate(r.nextStart)} a ${shortDate(r.nextEnd)}.`}
+                aria-label={`${r.name}, ${r.front}: ${r.status}. Aprovado até ${shortDate(r.approved)}.${r.teamDone ? ` Equipe concluiu até ${shortDate(r.teamDone)}${r.clientStatus ? `, ${r.clientStatus.toLowerCase()}` : ""}.` : ""} Produzir em ${shortDate(r.produce)}. Próximo ciclo ${shortDate(r.nextStart)} a ${shortDate(r.nextEnd)}.`}
                 onClick={() => onInspect(r.id)}
               >
                 {linkTo !== null && linkTo > linkFrom && <span className="e-gantt-link" style={{ left: `${linkFrom}%`, width: `${linkTo - linkFrom}%` }} />}
-                {overdue && <span className="e-gantt-gap" style={{ left: `${overdue.left}%`, width: `${overdue.width}%` }}><em>{-d} {d === -1 ? "dia" : "dias"} sem conteúdo</em></span>}
+                {overdue && <span className="e-gantt-gap" style={{ left: `${overdue.left}%`, width: `${overdue.width}%` }}><em>{teamAhead ? gapDays : -d} {(teamAhead ? gapDays : -d) === 1 ? "dia" : "dias"} sem conteúdo</em></span>}
+                {team && (
+                  <span className="e-gantt-team" style={{ left: `${team.left}%`, width: `${team.width}%` }} title={`Equipe concluiu até ${shortDate(r.teamDone)}${r.clientStatus ? ` · ${r.clientStatus}` : ""}`}>
+                    <b className="tnum">equipe até {shortDate(r.teamDone)}</b>{r.clientStatus && <small>{r.clientStatus}</small>}
+                  </span>
+                )}
                 {pill && (
                   <span className={`e-gantt-pill${pill.clippedLeft ? " cut-left" : ""}${pill.clippedRight ? " cut-right" : ""}`} style={{ left: `${pill.left}%`, width: `${pill.width}%` }}>
                     <ClientLogo name={r.name} logoUrl={r.logo} size="sm" />

@@ -59,6 +59,15 @@ export type OpsTask = {
 
 export const DONE: WorkStatus = "Concluído";
 
+/** Situação do material com o cliente, depois que a equipe concluiu (Controle de cobertura). */
+export type ClientStatus = "nao_enviado" | "enviado" | "em_analise" | "ajustes";
+export const CLIENT_STATUS_LABEL: Record<ClientStatus, string> = { nao_enviado: "Ainda não enviado", enviado: "Enviado ao cliente", em_analise: "Em análise pelo cliente", ajustes: "Cliente pediu ajustes" };
+/** "Equipe concluiu até" e a situação com o cliente (colunas novas; leitura tolerante enquanto o banco não tiver). */
+export function teamProgress(front: unknown): { teamDone: string | null; clientStatus: ClientStatus | null; clientStatusAt: string | null } {
+  const f = (front ?? {}) as { team_done_until?: string | null; client_status?: ClientStatus | null; client_status_at?: string | null };
+  return { teamDone: f.team_done_until ?? null, clientStatus: f.client_status ?? null, clientStatusAt: f.client_status_at ?? null };
+}
+
 const ddmm = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : null);
 /**
  * Onde a tarefa se encaixa: frente e entrega (card) com o período, ex.: "Feed · 01/11 - 15/11".
@@ -205,13 +214,13 @@ export async function patchTask(id: string, patch: TaskPatch) {
 
 /** Cria (ou devolve) a entrega do próximo ciclo da frente — nunca duplica. */
 /** Edição rápida da frente (Controle e Home): último aprovado e antecedência. */
-export async function patchFront(id: string, patch: { approved_until?: string | null; lead_days?: number; recurrence?: string; pending_start?: string | null; pending_end?: string | null }) {
+export async function patchFront(id: string, patch: { approved_until?: string | null; lead_days?: number; recurrence?: string; pending_start?: string | null; pending_end?: string | null; team_done_until?: string | null; client_status?: ClientStatus | null; client_status_at?: string | null }) {
   if (isDemoMode()) {
     const f = demo().fronts.find((x) => x.front.id === id);
     if (f) { Object.assign(f.front, patch); Object.assign(f, frontRisk(f.front), { period: frontPeriod(f.front) }); }
     return;
   }
-  await updateFront(id, patch);
+  await updateFront(id, patch as never);
 }
 
 export async function ensureCycle(f: FrontWithRisk): Promise<{ created: boolean; workOrderId: string }> {

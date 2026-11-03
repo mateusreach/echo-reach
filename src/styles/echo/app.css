@@ -1744,3 +1744,26 @@ a.agenda-work-main:hover b { text-decoration: underline; }
 .cd-del-list li.late { box-shadow: inset 3px 0 0 var(--danger, #dc2626); }
 .cd-del-day { flex: none; width: 44px; font-weight: 650; color: var(--env-workspace); }
 .ds-progress small { white-space: nowrap; }
+/* Colunas (Rotinas e quadros): o conteúdo encolhe dentro da coluna e nunca invade a vizinha. */
+.routine-col, .routine-col > *, .rb-col, .wa-col, .ld-client { min-width: 0; }
+.routine-col > header { gap: 8px; }
+.routine-col > header > span:first-child { min-width: 0; overflow: hidden; }
+.routine-col > header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.routine-card { min-width: 0; overflow: hidden; }
+.routine-card b { overflow-wrap: anywhere; }
+.routine-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.routine-foot .status-trigger { max-width: 100%; }
+.status-trigger { min-width: 0; max-width: 100%; }
+.status-trigger .e-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ds-day .e-input { min-height: 42px; }
+.ds-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-chip { border: 0; padding: 5px 10px; border-radius: 99px; background: var(--hover); color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; text-transform: capitalize; }
+.ds-chip:hover { background: var(--line); color: var(--ink); }
+.ds-chip.on { background: var(--env-workspace); color: #fff; }
+.ds-chip:focus-visible { outline: 2px solid var(--env-workspace); outline-offset: 2px; }
+.cal-chip.entrega { --c: var(--env-workspace); color: var(--env-workspace); font-weight: 600; cursor: default; }
+.agenda-work.extra.entrega > .e-ic { color: var(--env-workspace); }
+.ds-card { overflow: hidden; }
+.ds-main { width: 100%; min-width: 0; }
+.ds-client { overflow: hidden; }
+.ds-client b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -30,7 +30,7 @@ import {
   type FrontWithRisk,
   type RiskLevel,
 } from "@/lib/workspace-data";
-import { demoApprove, ensureCycle, listOpsFronts, subscribeFronts } from "@/lib/ops-data";
+import { demoApprove, ensureCycle, listOpsFronts, subscribeFronts, teamProgress, CLIENT_STATUS_LABEL } from "@/lib/ops-data";
 import { isDemoMode } from "@/lib/home-data";
 import { addDaysISO } from "@/lib/coverage-scale";
 
@@ -207,6 +207,8 @@ function CoverageControl() {
     updated: flash.includes(x.front.id),
     cycleDays: CYCLE_DAYS[x.front.recurrence] ?? 7,
     diff: x.diff,
+    teamDone: teamProgress(x.front).teamDone,
+    clientStatus: teamProgress(x.front).clientStatus ? CLIENT_STATUS_LABEL[teamProgress(x.front).clientStatus!] : null,
   }));
   const activeFilters = [
     { id: "search", label: `Busca: ${f.search}`, value: f.search },
@@ -392,7 +394,7 @@ function CoverageControl() {
         </footer>
       </section>
       <p className="coverage-note">
-        <Icon name="info" size="sm" />A faixa indica até quando há conteúdo aprovado; o losango
+        <Icon name="info" size="sm" />A faixa indica até quando há conteúdo aprovado; a faixa listrada, o que a equipe já concluiu e enviou e aguarda o cliente; o losango
         marca quando começar a produzir. As situações refletem hoje, mesmo ao consultar outro mês.
       </p>
       <FrontDrawer frontId={selected} onClose={() => setSelected(null)} />

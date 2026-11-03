@@ -13,7 +13,7 @@ import { Badge, Button, ClientLogo, EmptyState } from "./primitives";
 import { Field, Select } from "./controls";
 import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
-import { DONE, ensureCycle, isLateTask, listOpsFronts, listOpsTasks, patchFront, patchTask } from "@/lib/ops-data";
+import { DONE, ensureCycle, isLateTask, listOpsFronts, listOpsTasks, patchFront, patchTask, teamProgress, CLIENT_STATUS_LABEL, type ClientStatus } from "@/lib/ops-data";
 import { addDays, frontPeriod, frontRisk, RECURRENCES, RISK_LABELS, toISO } from "@/lib/workspace-data";
 
 const TONES = { red: "late", orange: "adjust", yellow: "review", green: "done" } as const;
@@ -29,6 +29,8 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
   const raw = (fronts.data ?? []).find((x) => x.front.id === frontId) ?? null;
   const x = raw ? { ...raw, ...frontRisk(raw.front), period: frontPeriod(raw.front) } : null;
   const [approved, setApproved] = useState("");
+  const [teamDone, setTeamDone] = useState("");
+  const [clientStatus, setClientStatus] = useState<string>("");
   const [lead, setLead] = useState("");
   const [recurrence, setRecurrence] = useState("weekly");
   // Ciclo manual: quando a pessoa mexe nas datas, elas deixam de seguir o cálculo automático.
@@ -44,6 +46,9 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
     if (!x || loadedFor.current === x.front.id) return;
     loadedFor.current = x.front.id;
     setApproved(x.front.approved_until ?? "");
+    const tp = teamProgress(x.front);
+    setTeamDone(tp.teamDone ?? "");
+    setClientStatus(tp.clientStatus ?? "");
     setLead(String(x.front.lead_days ?? 0));
     setRecurrence(x.front.recurrence ?? "weekly");
     const isManual = savedManual(x.front);
@@ -65,9 +70,13 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
     recurrence,
     pending_start: manual ? cycStart || null : null,
     pending_end: manual ? cycEnd || null : null,
+    team_done_until: teamDone || null,
+    client_status: (clientStatus || null) as ClientStatus | null,
+    ...(clientStatus !== (teamProgress(x?.front).clientStatus ?? "") ? { client_status_at: clientStatus ? new Date().toISOString() : null } : {}),
   });
   const saved = x && savedManual(x.front) ? x.period : null;
-  const dirty = !!x && ((approved || null) !== (x.front.approved_until ?? null) || Number(lead) !== (x.front.lead_days ?? 0) || recurrence !== x.front.recurrence
+  const tpSaved = teamProgress(x?.front);
+  const dirty = !!x && ((approved || null) !== (x.front.approved_until ?? null) || (teamDone || null) !== tpSaved.teamDone || (clientStatus || null) !== tpSaved.clientStatus || Number(lead) !== (x.front.lead_days ?? 0) || recurrence !== x.front.recurrence
     || manual !== !!saved || (manual && (cycStart !== saved?.start || cycEnd !== saved?.end)));
   const produce = approved ? toISO(addDays(new Date(`${approved}T12:00:00`), -(Number(lead) || 0))) : null;
   const editCycle = (which: "start" | "end", v: string) => {
@@ -108,12 +117,20 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
       {!x ? (fronts.isLoading ? <p className="e-caption">Carregando…</p> : <EmptyState compact kind="search" title="Frente não encontrada" actions={<Link to="/workspace/controle" className="e-btn secondary sm">Abrir o Controle</Link>} />) : <>
         <div className="coverage-detail-summary">
           <Badge tone={TONES[x.level]} dot>{RISK_LABELS[x.level]}</Badge>
-          <p>{approved ? `Conteúdo aprovado até ${short(approved)}. Começar a produzir em ${short(produce)}.` : "Ainda não há conteúdo aprovado para esta frente."}</p>
+          <p>{approved ? `Conteúdo aprovado até ${short(approved)}. Começar a produzir em ${short(produce)}.` : "Ainda não há conteúdo aprovado para esta frente."}{teamDone && (!approved || teamDone > approved) ? ` A equipe já concluiu até ${short(teamDone)}${clientStatus ? ` · ${CLIENT_STATUS_LABEL[clientStatus as ClientStatus].toLowerCase()}` : ""}.` : ""}</p>
         </div>
         <div className="e-row" style={{ gap: 10, alignItems: "flex-start" }}>
           <div className="e-grow"><Field label="Aprovado até (último aprovado)" type="date" value={approved} onChange={(e) => setApproved(e.target.value)} help="A data do último post aprovado pelo cliente." /></div>
           <div style={{ width: 150 }}><Field label="Antecedência" type="number" min={0} max={60} suffix="dias" value={lead} onChange={(e) => setLead(e.target.value)} /></div>
         </div>
+        <section className="coverage-team stack" style={{ gap: 10 }}>
+          <span className="e-label">Equipe · já concluído, aguardando o cliente</span>
+          <div className="coverage-team-fields">
+            <Field label="Equipe concluiu até" type="date" value={teamDone} onChange={(e) => setTeamDone(e.target.value)} help="Último dia de conteúdo pronto e enviado, mesmo sem aprovação." />
+            <Select label="Situação com o cliente" value={clientStatus} onChange={setClientStatus} options={[{ value: "", label: "Sem informação" }, ...Object.entries(CLIENT_STATUS_LABEL).map(([value, label]) => ({ value, label }))]} />
+          </div>
+          {teamDone && approved && teamDone <= approved && <span className="e-caption">Já está tudo aprovado até {short(approved)}: a equipe não tem nada aguardando o cliente.</span>}
+        </section>
 
         <section className="coverage-cycle stack" style={{ gap: 12 }}>
           <div className="e-row between" style={{ gap: 10, alignItems: "center" }}>

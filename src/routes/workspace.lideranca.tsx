@@ -169,7 +169,7 @@ function DeliverySchedule({ leader }: { leader: boolean }) {
   const dayOf = (r: Row) => draft.get(r.d.id) ?? r.d.due;
   const inWeek = (iso: string | null) => !!iso && iso >= week && iso <= weekEnd;
   // Da semana: com dia nela; ou pendentes sem dia acordado cujo alvo cai até o fim desta semana; ou atrasadas.
-  const relevant = all.filter((r) => inWeek(dayOf(r)) || (!r.d.doneAt && (!dayOf(r) ? !!r.target && r.target <= shiftDays(week, 6) : dayOf(r)! < week)));
+  const relevant = all.filter((r) => draft.has(r.d.id) || inWeek(dayOf(r)) || (!r.d.doneAt && (!dayOf(r) ? !!r.target && r.target <= shiftDays(week, 6) : dayOf(r)! < week)));
   const unscheduled = relevant.filter((r) => !inWeek(dayOf(r)) || days.find((x) => x.date === dayOf(r))?.off);
   const pendingAgreement = relevant.filter((r) => draft.has(r.d.id));
   const status = (r: Row) => r.d.doneAt ? { label: "Entregue", tone: "done" as const } : dayOf(r) && dayOf(r)! < today ? { label: "Atrasada", tone: "late" as const } : r.late > 0 ? { label: `${r.late} demanda${r.late > 1 ? "s" : ""} atrasada${r.late > 1 ? "s" : ""}`, tone: "late" as const } : draft.has(r.d.id) ? { label: "Sugerida", tone: "review" as const } : r.d.agreedAt ? { label: "Acordada", tone: "glass" as const } : { label: "A acordar", tone: "glass" as const };
@@ -277,7 +277,15 @@ function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onChanged,
       footer={<>{client && <Link to={`/workspace/cliente/${client.slug}` as never} className="e-btn ghost">Abrir cliente</Link>}{leader && <Button variant={d.doneAt ? "secondary" : "primary"} icon={d.doneAt ? "refresh" : "check"} onClick={() => onDone(d.id, !d.doneAt)}>{d.doneAt ? "Reabrir entrega" : "Marcar entregue"}</Button>}</>}>
       <div className="stack" style={{ gap: 16 }}>
         <div className="grid-2" style={{ gap: 10 }}>
-          {leader ? <Select label="Dia combinado com a liderança" value={draftDay ?? d.due ?? ""} onChange={(v) => v && onDay(d.id, v)} options={[{ value: "", label: "Escolher dia" }, ...(d.due && !days.some((x) => x.date === d.due) ? [{ value: d.due, label: ddmm(d.due) }] : []), ...days.filter((x) => !x.off).map((x) => ({ value: x.date, label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) }))]} />
+          {leader ? <div className="e-field ds-day">
+              <span className="e-field-label">Dia combinado com a liderança</span>
+              <div className="e-input"><Icon name="calendar" size="sm" /><input type="date" value={draftDay ?? d.due ?? ""} onChange={(e) => e.target.value && onDay(d.id, e.target.value)} aria-label="Dia da entrega" /></div>
+              <div className="ds-quick" role="group" aria-label="Atalhos de dia">
+                {[{ label: "Hoje", date: todayISO() }, { label: "Amanhã", date: shiftDays(todayISO(), 1) }, ...days.filter((x) => !x.off && x.date > shiftDays(todayISO(), 1)).map((x) => ({ label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", ""), date: x.date }))].map((o) => (
+                  <button key={o.label + o.date} type="button" className={`ds-chip${(draftDay ?? d.due) === o.date ? " on" : ""}`} onClick={() => onDay(d.id, o.date)}>{o.label}</button>
+                ))}
+              </div>
+            </div>
             : <div className="e-field"><span className="e-field-label">Dia combinado</span><span>{d.due ? ddmm(d.due) : "A acordar"}</span></div>}
           {leader ? <Select label="Responsável pela entrega" value={d.ownerId ?? ""} onChange={(v) => onOwner(d.id, v)} options={[{ value: "", label: "Sem responsável" }, ...team.map((p) => ({ value: p.id, label: p.name }))]} />
             : <div className="e-field"><span className="e-field-label">Responsável</span><span>{team.find((p) => p.id === d.ownerId)?.name ?? "—"}</span></div>}

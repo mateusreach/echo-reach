@@ -34,7 +34,7 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
   const [cursor, setCursor] = useState(now);
   const [brand, setBrand] = useState("");
   const [person, setPerson] = useState("");
-  const [layers, setLayers] = useState({ tarefas: true, publicacoes: true, reunioes: true, google: true, rotinas: true, avaliacoes: true });
+  const [layers, setLayers] = useState({ tarefas: true, publicacoes: true, reunioes: true, google: true, rotinas: true, avaliacoes: true, entregas: true });
   const { session } = useAccess();
   const [day, setDay] = useState<string | null>(null);
   const layerQ = useQuery({ queryKey: ["calendar-layers"], queryFn: listCalendarLayers });
@@ -50,7 +50,7 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
   // Na visão da equipe as rotinas aparecem todas; na minha, só as que valem para mim.
   const extras = useAgendaExtras(rangeFrom, rangeTo, mine ? session?.userId : null);
   const entries: Entry[] = [
-    ...extras.events.filter((x) => (x.kind === "google" ? layers.google : x.kind === "avaliacao" ? layers.avaliacoes : layers.rotinas) && !person && !brand).map((x) => ({ kind: "extra" as const, date: x.date, ev: x })),
+    ...extras.events.filter((x) => (x.kind === "google" ? layers.google : x.kind === "avaliacao" ? layers.avaliacoes : x.kind === "entrega" ? layers.entregas : layers.rotinas) && !person && !brand).map((x) => ({ kind: "extra" as const, date: x.date, ev: x })),
     ...(layers.tarefas ? tasks.filter((t) => t.due && t.status !== DONE && (!brand || t.brand.slug === brand) && (!person || t.owner === person) && (!mine || mine(t))).map((t) => ({ kind: "tarefa" as const, date: t.due!, task: t })) : []),
     ...(layerQ.data ?? []).filter((i) => (i.kind === "publicacao" ? layers.publicacoes : layers.reunioes) && (!brand || i.brand.slug === brand) && !person).map((i) => ({ kind: "camada" as const, date: i.date, item: i })),
   ];
@@ -69,8 +69,8 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
   const isCurrent = mode === "mes" ? cursor.getMonth() === now.getMonth() && cursor.getFullYear() === now.getFullYear() : days.some((d) => toISO(d) === todayISO);
 
   const chip = (e: Entry, compact = true) => e.kind === "extra" ? (
-    <span key={e.ev.id} className={`cal-chip ${e.ev.kind}`} title={`${e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação interna" : "Rotina da equipe"} · ${e.ev.time ? `${e.ev.time}${e.ev.endTime ? `–${e.ev.endTime}` : ""} · ` : ""}${e.ev.title}${e.ev.detail ? ` · ${e.ev.detail}` : ""}`}>
-      <Icon name={e.ev.kind === "google" ? "calendar" : e.ev.kind === "avaliacao" ? "eye" : "refresh"} size="sm" />{compact ? <>{e.ev.time && <em className="tnum">{e.ev.time}</em>}{e.ev.title}</> : <><b>{e.ev.time && <em className="tnum">{e.ev.time} </em>}{e.ev.title}</b><small>{e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? e.ev.detail ?? "avaliação interna" : "rotina da equipe"}</small></>}
+    <span key={e.ev.id} className={`cal-chip ${e.ev.kind}`} title={`${e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação interna" : e.ev.kind === "entrega" ? "Entrega ao cliente" : "Rotina da equipe"} · ${e.ev.time ? `${e.ev.time}${e.ev.endTime ? `–${e.ev.endTime}` : ""} · ` : ""}${e.ev.title}${e.ev.detail ? ` · ${e.ev.detail}` : ""}`}>
+      <Icon name={e.ev.kind === "google" ? "calendar" : e.ev.kind === "avaliacao" ? "eye" : e.ev.kind === "entrega" ? "target" : "refresh"} size="sm" />{compact ? <>{e.ev.time && <em className="tnum">{e.ev.time}</em>}{e.ev.title}</> : <><b>{e.ev.time && <em className="tnum">{e.ev.time} </em>}{e.ev.title}</b><small>{e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? e.ev.detail ?? "avaliação interna" : e.ev.kind === "entrega" ? e.ev.detail ?? "entrega ao cliente" : "rotina da equipe"}</small></>}
     </span>
   ) : e.kind === "tarefa" ? (
     <button key={e.task.id} type="button" className={`cal-chip task${isLateTask(e.task) ? " late" : ""}`} style={{ ["--c" as string]: STATUS_FILL[e.task.status] ?? "var(--e-accent)" }} onClick={(ev) => { ev.stopPropagation(); onOpen(e.task.id); }} title={`${e.task.time ? e.task.time + " · " : ""}${e.task.title} · ${e.task.brand.name} · ${e.task.status}`}>
@@ -101,6 +101,7 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
         <Chip pressed={layers.publicacoes} color="var(--env-like)" onClick={() => setLayers((l) => ({ ...l, publicacoes: !l.publicacoes }))}>Publicações aprovadas</Chip>
         <Chip pressed={layers.reunioes} color="var(--env-360)" onClick={() => setLayers((l) => ({ ...l, reunioes: !l.reunioes }))}>Reuniões do 360</Chip>
         <Chip pressed={layers.rotinas} color="var(--env-workspace)" onClick={() => setLayers((l) => ({ ...l, rotinas: !l.rotinas }))}>Rotinas da equipe</Chip>
+        <Chip pressed={layers.entregas} color="var(--env-workspace)" onClick={() => setLayers((l) => ({ ...l, entregas: !l.entregas }))}>Entregas aos clientes</Chip>
         <Chip pressed={layers.avaliacoes} color="var(--review-ink, #7c3aed)" onClick={() => setLayers((l) => ({ ...l, avaliacoes: !l.avaliacoes }))}>Minhas avaliações</Chip>
         {extras.google?.connected && <Chip pressed={layers.google} color="#1a73e8" onClick={() => setLayers((l) => ({ ...l, google: !l.google }))}>Minha Google Agenda</Chip>}
         {extras.googleError && <span className="e-caption" role="status" style={{ color: "var(--warn)" }}>Google Agenda: {extras.googleError}</span>}
@@ -148,9 +149,9 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
       <Drawer open={!!day} onClose={() => setDay(null)} eyebrow="Agenda" title={day ? new Date(`${day}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) : ""}>
         {day && (byDay.get(day) ?? []).map((e) => e.kind === "extra" ? (
           <div key={e.ev.id} className="ops-row">
-            <Icon name={e.ev.kind === "google" ? "calendar" : e.ev.kind === "avaliacao" ? "eye" : "refresh"} />
+            <Icon name={e.ev.kind === "google" ? "calendar" : e.ev.kind === "avaliacao" ? "eye" : e.ev.kind === "entrega" ? "target" : "refresh"} />
             <span className="e-grow"><b style={{ display: "block" }}>{e.ev.time ? `${e.ev.time}${e.ev.endTime ? `–${e.ev.endTime}` : ""} · ` : ""}{e.ev.title}</b>{e.ev.detail && <span className="e-caption">{e.ev.detail}</span>}</span>
-            <Badge tone="glass">{e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação" : "Rotina"}</Badge>
+            <Badge tone="glass">{e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação" : e.ev.kind === "entrega" ? "Entrega" : "Rotina"}</Badge>
           </div>
         ) : e.kind === "tarefa" ? (
           <div key={e.task.id} className="ops-row" onClick={() => { onOpen(e.task.id); setDay(null); }} role="button" tabIndex={0}>

@@ -5,7 +5,8 @@ import { buildICS, routineDates, type FeedItem } from "@/lib/ical";
 /**
  * Agenda do Echo para assinar no Google Agenda ("Adicionar agenda → De URL").
  * A chave do link é pessoal e pode ser trocada a qualquer momento na agenda do Echo.
- * Conteúdo: tarefas abertas com prazo, avaliações internas agendadas e as rotinas fixas da equipe que valem para ela.
+ * Conteúdo: tarefas abertas com prazo, avaliações internas agendadas, entregas aos clientes de que a pessoa é responsável
+ * e as rotinas fixas da equipe que valem para ela.
  */
 export const Route = createFileRoute("/agenda-echo/$token")({
   server: {
@@ -22,11 +23,12 @@ export const Route = createFileRoute("/agenda-echo/$token")({
         const now = new Date();
         const from = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
         const to = new Date(now.getTime() + 120 * 86400000).toISOString().slice(0, 10);
-        const [tasks, routines, reviews, slots] = await Promise.all([
+        const [tasks, routines, reviews, slots, deliveries] = await Promise.all([
           admin.from("workspace_tasks").select("id, title, due_date, event_time, status, brands(name, slug)").eq("owner_id", uid).neq("status", "Concluído").not("due_date", "is", null).gte("due_date", from).lte("due_date", to).eq("archived_internal_step", false),
           profile?.organization_id ? admin.from("team_routines").select("*").eq("organization_id", profile.organization_id).eq("active", true) : Promise.resolve({ data: [] }),
           admin.from("workspace_tasks").select("id, title, review_at, brands(name)").eq("review_owner_id", uid).eq("status", "Avaliação interna").not("review_at", "is", null),
           admin.from("workspace_review_availability").select("starts_at, ends_at, minutes_per_review").eq("user_id", uid),
+          admin.from("monthly_deliverables").select("id, title, due_date, brands(name)").eq("owner_id", uid).is("done_at", null).not("due_date", "is", null).gte("due_date", from).lte("due_date", to),
         ]);
         // Hora de parede em Brasília para cada avaliação agendada; a duração vem do período em que ela cai.
         const wall = (iso: string) => {
@@ -50,6 +52,10 @@ export const Route = createFileRoute("/agenda-echo/$token")({
           ...((reviews.data ?? []) as any[]).map((r) => ({
             uid: `avaliacao-${r.id}-${new Date(r.review_at).getTime()}`, title: `Avaliar: ${r.title}${r.brands?.name ? ` · ${r.brands.name}` : ""}`, ...wall(r.review_at), durationMin: minutesFor(r.review_at),
             description: "Avaliação interna · Echo Workspace → Avaliações",
+          })),
+          ...((deliveries.data ?? []) as any[]).map((d) => ({
+            uid: `entrega-${d.id}`, title: `Entrega: ${d.brands?.name ? `${d.brands.name} · ` : ""}${d.title}`, date: d.due_date,
+            description: "Entrega ao cliente acordada com a liderança · Echo Workspace → Liderança",
           })),
         ];
         const body = buildICS(`Echo · ${profile?.display_name || profile?.email || "minha agenda"}`, items);

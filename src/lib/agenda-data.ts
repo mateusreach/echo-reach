@@ -122,7 +122,7 @@ export function describeRoutine(r: Pick<Routine, "frequency" | "weekday" | "mont
 
 // ----- Agenda combinada --------------------------------------------------------------------
 
-export type ExtraEvent = { id: string; kind: "google" | "rotina" | "avaliacao"; title: string; date: string; time: string | null; endTime: string | null; detail: string | null };
+export type ExtraEvent = { id: string; kind: "google" | "rotina" | "avaliacao" | "entrega"; title: string; date: string; time: string | null; endTime: string | null; detail: string | null };
 
 /** Compromissos do Google e rotinas da equipe que valem para a pessoa, num intervalo. */
 export function useAgendaExtras(from: string, to: string, userId?: string | null) {
@@ -134,7 +134,13 @@ export function useAgendaExtras(from: string, to: string, userId?: string | null
   const reviews: ExtraEvent[] = (tasks.data ?? []).filter((t) => t.status === "Avaliação interna" && t.reviewOwnerId === userId && t.reviewAt)
     .map((t) => ({ id: `a:${t.id}`, kind: "avaliacao" as const, title: `Avaliar: ${t.title}`, ...local(t.reviewAt!), endTime: null, detail: t.brand.name }))
     .filter((e) => e.date >= from && e.date <= to);
+  // Entregas aos clientes com dia combinado pela liderança: todas na agenda da equipe; na pessoal, as que a pessoa responde.
+  const deliveries = useQuery({ queryKey: ["deliverables-range", from, to], queryFn: async () => { const { listDeliverablesForRange } = await import("./leadership-data"); return listDeliverablesForRange(from, to); }, retry: 0, staleTime: 60_000 });
+  const clients = useQuery({ queryKey: ["client-identities"], queryFn: async () => { const { listClientIdentities } = await import("./client-identity"); return listClientIdentities(); }, staleTime: 120_000 });
+  const entregas: ExtraEvent[] = (deliveries.data ?? []).filter((d) => d.due && d.due >= from && d.due <= to && (!userId || d.ownerId === userId))
+    .map((d) => ({ id: `e:${d.id}`, kind: "entrega" as const, title: `Entrega: ${clients.data?.find((c) => c.id === d.brandId)?.name ?? "Cliente"} · ${d.title}`, date: d.due!, time: null, endTime: null, detail: d.doneAt ? "entregue" : d.agreedAt ? "acordada com a liderança" : "a acordar" }));
   const events: ExtraEvent[] = [
+    ...entregas,
     ...reviews,
     ...(google.data?.events ?? []).map((e) => ({ id: `g:${e.id}`, kind: "google" as const, title: e.title, date: e.date, time: e.time, endTime: e.endTime, detail: e.location })),
     ...(routines.data ?? []).filter((r) => r.active && (!r.people.length || !userId || r.people.includes(userId))).flatMap((r) => routineDates(r, from, to).map((date) => {
