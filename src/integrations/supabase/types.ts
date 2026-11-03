@@ -3441,6 +3441,7 @@ export type Database = {
       }
       monthly_deliverables: {
         Row: {
+          agreed_at: string | null
           brand_id: string
           created_at: string
           created_by: string | null
@@ -3449,12 +3450,14 @@ export type Database = {
           due_date: string | null
           id: string
           month: string
+          owner_id: string | null
           position: number
           title: string
           updated_at: string
           work_order_id: string | null
         }
         Insert: {
+          agreed_at?: string | null
           brand_id: string
           created_at?: string
           created_by?: string | null
@@ -3463,12 +3466,14 @@ export type Database = {
           due_date?: string | null
           id?: string
           month: string
+          owner_id?: string | null
           position?: number
           title: string
           updated_at?: string
           work_order_id?: string | null
         }
         Update: {
+          agreed_at?: string | null
           brand_id?: string
           created_at?: string
           created_by?: string | null
@@ -3477,6 +3482,7 @@ export type Database = {
           due_date?: string | null
           id?: string
           month?: string
+          owner_id?: string | null
           position?: number
           title?: string
           updated_at?: string
@@ -3500,6 +3506,13 @@ export type Database = {
           {
             foreignKeyName: "monthly_deliverables_done_by_fkey"
             columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_deliverables_owner_id_fkey"
+            columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
