@@ -57,6 +57,13 @@
       "when": 1793726355350,
       "tag": "0007_echo_entregas_acordadas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793736655252,
+      "tag": "0008_echo_controle_equipe",
+      "breakpoints": true
     }
   ]
 }

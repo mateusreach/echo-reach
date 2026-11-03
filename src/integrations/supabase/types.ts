@@ -4507,6 +4507,8 @@ export type Database = {
         Row: {
           approved_until: string | null
           brand_id: string
+          client_status: string | null
+          client_status_at: string | null
           created_at: string
           id: string
           lead_days: number
@@ -4516,12 +4518,15 @@ export type Database = {
           pending_end: string | null
           pending_start: string | null
           recurrence: string
+          team_done_until: string | null
           template_id: string | null
           updated_at: string
         }
         Insert: {
           approved_until?: string | null
           brand_id: string
+          client_status?: string | null
+          client_status_at?: string | null
           created_at?: string
           id?: string
           lead_days?: number
@@ -4531,12 +4536,15 @@ export type Database = {
           pending_end?: string | null
           pending_start?: string | null
           recurrence?: string
+          team_done_until?: string | null
           template_id?: string | null
           updated_at?: string
         }
         Update: {
           approved_until?: string | null
           brand_id?: string
+          client_status?: string | null
+          client_status_at?: string | null
           created_at?: string
           id?: string
           lead_days?: number
@@ -4546,6 +4554,7 @@ export type Database = {
           pending_end?: string | null
           pending_start?: string | null
           recurrence?: string
+          team_done_until?: string | null
           template_id?: string | null
           updated_at?: string
         }
