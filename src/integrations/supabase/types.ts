@@ -3439,6 +3439,80 @@ export type Database = {
           },
         ]
       }
+      monthly_deliverables: {
+        Row: {
+          brand_id: string
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          done_by: string | null
+          due_date: string | null
+          id: string
+          month: string
+          position: number
+          title: string
+          updated_at: string
+          work_order_id: string | null
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          due_date?: string | null
+          id?: string
+          month: string
+          position?: number
+          title: string
+          updated_at?: string
+          work_order_id?: string | null
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          due_date?: string | null
+          id?: string
+          month?: string
+          position?: number
+          title?: string
+          updated_at?: string
+          work_order_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "monthly_deliverables_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_deliverables_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_deliverables_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_deliverables_work_order_id_fkey"
+            columns: ["work_order_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_work_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notification_prefs: {
         Row: {
           daily_digest: boolean
@@ -3977,6 +4051,32 @@ export type Database = {
             columns: ["task_id"]
             isOneToOne: false
             referencedRelation: "espaco360_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_days_off: {
+        Row: {
+          day: string
+          label: string
+          organization_id: string
+        }
+        Insert: {
+          day: string
+          label?: string
+          organization_id: string
+        }
+        Update: {
+          day?: string
+          label?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_days_off_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -4867,6 +4967,8 @@ export type Database = {
           completed_at: string | null
           created_at: string
           created_by: string | null
+          delivery_agreed_at: string | null
+          delivery_agreed_by: string | null
           due_date: string | null
           event_time: string | null
           front_id: string | null
@@ -4906,6 +5008,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
+          delivery_agreed_at?: string | null
+          delivery_agreed_by?: string | null
           due_date?: string | null
           event_time?: string | null
           front_id?: string | null
@@ -4945,6 +5049,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
+          delivery_agreed_at?: string | null
+          delivery_agreed_by?: string | null
           due_date?: string | null
           event_time?: string | null
           front_id?: string | null
@@ -4987,6 +5093,13 @@ export type Database = {
           {
             foreignKeyName: "workspace_tasks_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_tasks_delivery_agreed_by_fkey"
+            columns: ["delivery_agreed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -5309,6 +5422,7 @@ export type Database = {
         }
         Returns: string
       }
+      echo_is_leadership: { Args: never; Returns: boolean }
       echo_my_invites: {
         Args: never
         Returns: {

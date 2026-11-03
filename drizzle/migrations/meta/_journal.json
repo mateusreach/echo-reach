@@ -43,6 +43,13 @@
       "when": 1792159624956,
       "tag": "0005_echo_tempo_por_avaliacao",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793709141733,
+      "tag": "0006_echo_lideranca",
+      "breakpoints": true
     }
   ]
 }
