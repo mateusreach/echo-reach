@@ -561,6 +561,8 @@ export const PERMISSION_MODULES: { key: string; label: string; actions: Permissi
   { key: "configuracoes", label: "Configurações", actions: ["visualizar", "administrar"] },
   // Like: equipe envia (criar) e administra; cliente comenta e aprova.
   { key: "like", label: "Like (aprovação)", actions: ["visualizar", "criar", "editar", "excluir", "administrar", "comentar", "aprovar"] },
+  // Liderança: entregas do mês por cliente e acordos de entrega da semana (Workspace → Liderança).
+  { key: "lideranca", label: "Liderança (entregas e acordos)", actions: ["visualizar", "administrar"] },
 ];
 
 export function modulePermissionKey(moduleKey: string, action: PermissionAction): string {

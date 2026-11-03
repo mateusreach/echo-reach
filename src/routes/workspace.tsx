@@ -4,6 +4,7 @@ import { goToLogin } from "@/lib/login-redirect";
 import { useEffect } from "react";
 import { EchoBlocked, EchoLayout, EchoLoading, EchoSubnav } from "@/components/echo/layout";
 import { WORKSPACE_DENY_PERMISSION } from "@/lib/agency-data";
+import { isLeader } from "@/lib/leadership-data";
 import { useEchoSession } from "@/components/echo/session";
 import { isDemoMode } from "@/lib/home-data";
 
@@ -20,6 +21,7 @@ const PRIMARY = [
   { to: "/workspace/metas", label: "Metas", icon: "flag" },
   { to: "/workspace/agenda", label: "Agenda", icon: "calendar" },
 ] as const;
+const LEADERSHIP = { to: "/workspace/lideranca", label: "Liderança", icon: "target" } as const;
 
 /** Ações secundárias: continuam acessíveis, sem disputar a navegação principal. */
 const SECONDARY = [
@@ -50,7 +52,7 @@ function WorkspaceLayout() {
       env="workspace"
       wide
       demoData={demo}
-      nav={<EchoSubnav label="Workspace" items={PRIMARY.map((i) => ({ ...i }))} secondary={SECONDARY.map((i) => ({ ...i }))} />}
+      nav={<EchoSubnav label="Workspace" items={[...PRIMARY.map((i) => ({ ...i })), ...(isLeader(s) ? [{ ...LEADERSHIP }] : [])]} secondary={SECONDARY.map((i) => ({ ...i }))} />}
     >
       <Outlet />
     </EchoLayout>

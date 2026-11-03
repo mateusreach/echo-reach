@@ -57,6 +57,7 @@ import { Route as WorkspaceControleRouteImport } from './routes/workspace.contro
 import { Route as WorkspaceCronogramaRouteImport } from './routes/workspace.cronograma'
 import { Route as WorkspaceDemandasRouteImport } from './routes/workspace.demandas'
 import { Route as WorkspaceEquipeRouteImport } from './routes/workspace.equipe'
+import { Route as WorkspaceLiderancaRouteImport } from './routes/workspace.lideranca'
 import { Route as WorkspaceMetasRouteImport } from './routes/workspace.metas'
 import { Route as WorkspaceMeuAcessoRouteImport } from './routes/workspace.meu-acesso'
 import { Route as WorkspaceRotinasRouteImport } from './routes/workspace.rotinas'
@@ -324,6 +325,11 @@ const WorkspaceEquipeRoute = WorkspaceEquipeRouteImport.update({
   path: '/equipe',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceLiderancaRoute = WorkspaceLiderancaRouteImport.update({
+  id: '/lideranca',
+  path: '/lideranca',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspaceMetasRoute = WorkspaceMetasRouteImport.update({
   id: '/metas',
   path: '/metas',
@@ -505,6 +511,7 @@ export interface FileRoutesByFullPath {
   '/workspace/cronograma': typeof WorkspaceCronogramaRoute
   '/workspace/demandas': typeof WorkspaceDemandasRoute
   '/workspace/equipe': typeof WorkspaceEquipeRoute
+  '/workspace/lideranca': typeof WorkspaceLiderancaRoute
   '/workspace/metas': typeof WorkspaceMetasRoute
   '/workspace/meu-acesso': typeof WorkspaceMeuAcessoRoute
   '/workspace/rotinas': typeof WorkspaceRotinasRoute
@@ -576,6 +583,7 @@ export interface FileRoutesByTo {
   '/workspace/cronograma': typeof WorkspaceCronogramaRoute
   '/workspace/demandas': typeof WorkspaceDemandasRoute
   '/workspace/equipe': typeof WorkspaceEquipeRoute
+  '/workspace/lideranca': typeof WorkspaceLiderancaRoute
   '/workspace/metas': typeof WorkspaceMetasRoute
   '/workspace/meu-acesso': typeof WorkspaceMeuAcessoRoute
   '/workspace/rotinas': typeof WorkspaceRotinasRoute
@@ -653,6 +661,7 @@ export interface FileRoutesById {
   '/workspace/cronograma': typeof WorkspaceCronogramaRoute
   '/workspace/demandas': typeof WorkspaceDemandasRoute
   '/workspace/equipe': typeof WorkspaceEquipeRoute
+  '/workspace/lideranca': typeof WorkspaceLiderancaRoute
   '/workspace/metas': typeof WorkspaceMetasRoute
   '/workspace/meu-acesso': typeof WorkspaceMeuAcessoRoute
   '/workspace/rotinas': typeof WorkspaceRotinasRoute
@@ -731,6 +740,7 @@ export interface FileRouteTypes {
     | '/workspace/cronograma'
     | '/workspace/demandas'
     | '/workspace/equipe'
+    | '/workspace/lideranca'
     | '/workspace/metas'
     | '/workspace/meu-acesso'
     | '/workspace/rotinas'
@@ -802,6 +812,7 @@ export interface FileRouteTypes {
     | '/workspace/cronograma'
     | '/workspace/demandas'
     | '/workspace/equipe'
+    | '/workspace/lideranca'
     | '/workspace/metas'
     | '/workspace/meu-acesso'
     | '/workspace/rotinas'
@@ -878,6 +889,7 @@ export interface FileRouteTypes {
     | '/workspace/cronograma'
     | '/workspace/demandas'
     | '/workspace/equipe'
+    | '/workspace/lideranca'
     | '/workspace/metas'
     | '/workspace/meu-acesso'
     | '/workspace/rotinas'
@@ -1286,6 +1298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceEquipeRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/workspace/lideranca': {
+      id: '/workspace/lideranca'
+      path: '/lideranca'
+      fullPath: '/workspace/lideranca'
+      preLoaderRoute: typeof WorkspaceLiderancaRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/workspace/metas': {
       id: '/workspace/metas'
       path: '/metas'
@@ -1579,6 +1598,7 @@ interface WorkspaceRouteChildren {
   WorkspaceCronogramaRoute: typeof WorkspaceCronogramaRoute
   WorkspaceDemandasRoute: typeof WorkspaceDemandasRoute
   WorkspaceEquipeRoute: typeof WorkspaceEquipeRoute
+  WorkspaceLiderancaRoute: typeof WorkspaceLiderancaRoute
   WorkspaceMetasRoute: typeof WorkspaceMetasRoute
   WorkspaceMeuAcessoRoute: typeof WorkspaceMeuAcessoRoute
   WorkspaceRotinasRoute: typeof WorkspaceRotinasRoute
@@ -1595,6 +1615,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceCronogramaRoute: WorkspaceCronogramaRoute,
   WorkspaceDemandasRoute: WorkspaceDemandasRoute,
   WorkspaceEquipeRoute: WorkspaceEquipeRoute,
+  WorkspaceLiderancaRoute: WorkspaceLiderancaRoute,
   WorkspaceMetasRoute: WorkspaceMetasRoute,
   WorkspaceMeuAcessoRoute: WorkspaceMeuAcessoRoute,
   WorkspaceRotinasRoute: WorkspaceRotinasRoute,

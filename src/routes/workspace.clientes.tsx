@@ -6,6 +6,7 @@ import { Field } from "@/components/echo/controls";
 import { Icon } from "@/components/echo/icon";
 import { ClientCard } from "@/components/echo/client-card";
 import { listPortfolio } from "@/lib/clients-data";
+import { listDeliverables, type Deliverable } from "@/lib/leadership-data";
 import { RISK_LABELS, type RiskLevel } from "@/lib/workspace-data";
 
 /**
@@ -27,6 +28,9 @@ function WorkspaceClients() {
   const [q, setQ] = useState("");
   useEffect(() => setReady(true), []);
   const data = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, enabled: ready });
+  // Entregas combinadas para o mês (marcadas pela liderança): o que falta e o que já foi entregue.
+  const month = `${new Date().toLocaleDateString("en-CA").slice(0, 7)}-01`;
+  const monthly = useQuery({ queryKey: ["deliverables", month], queryFn: () => listDeliverables(month), enabled: ready, retry: 0 });
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const list = useMemo(() => (data.data ?? [])
     .filter((c) => c.modules.workspace && c.status !== "arquivado" && (!q || norm(`${c.name} ${c.segment ?? ""}`).includes(norm(q))))
@@ -50,6 +54,7 @@ function WorkspaceClients() {
             <ClientCard key={c.id} slug={c.slug} fallback={{ id: c.id, name: c.name, segment: c.segment, logoUrl: c.logoUrl, coverUrl: c.coverUrl ?? null, primary: c.primary, accent: c.accent }} to={`/workspace/cliente/${c.slug}`}
               badge={worst ? <Badge tone={RISK_TONE[worst]} dot>{RISK_LABELS[worst]}</Badge> : undefined}>
               {c.fronts.length > 0 && <div className="client-fronts">{c.fronts.slice(0, 3).map((f) => <div key={f.id} className="front-line"><b>{f.name}</b><span className="e-caption tnum">aprovado até {br(f.approvedUntil)}</span></div>)}</div>}
+              <MonthStrip items={(monthly.data ?? []).filter((d) => d.brandId === c.id)} />
               <div className="client-stats">
                 <span><b className="tnum">{c.openTasks}</b> tarefas abertas</span>
                 {c.lateTasks > 0 && <span className="tone-late"><b className="tnum">{c.lateTasks}</b> atrasada{c.lateTasks > 1 ? "s" : ""}</span>}
@@ -58,6 +63,21 @@ function WorkspaceClients() {
             </ClientCard>
           ))}
         </div>}
+    </div>
+  );
+}
+
+/** Entregas do mês do cliente: "2 de 5 entregues" e as próximas pendentes. */
+function MonthStrip({ items }: { items: Deliverable[] }) {
+  if (!items.length) return <span className="e-caption">Entregas do mês ainda não definidas pela liderança.</span>;
+  const done = items.filter((d) => d.doneAt).length;
+  const today = new Date().toLocaleDateString("en-CA");
+  const pending = items.filter((d) => !d.doneAt).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
+  return (
+    <div className="ms-strip">
+      <div className="e-row between" style={{ gap: 8 }}><span className="e-small"><b className="tnum">{done}</b> de <b className="tnum">{items.length}</b> entregues no mês</span>{done === items.length && <Badge tone="done" icon="check">Mês entregue</Badge>}</div>
+      <span className="ld-progress" aria-hidden="true"><i style={{ width: `${(done / items.length) * 100}%` }} /></span>
+      {pending.length > 0 && <ul className="ms-pending">{pending.slice(0, 3).map((d) => <li key={d.id} className={d.due && d.due < today ? "late" : ""}>{d.title}{d.due ? ` · até ${d.due.slice(8, 10)}/${d.due.slice(5, 7)}` : ""}</li>)}{pending.length > 3 && <li className="more">+{pending.length - 3} pendentes</li>}</ul>}
     </div>
   );
 }

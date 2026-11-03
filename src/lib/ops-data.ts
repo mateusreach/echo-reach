@@ -28,6 +28,8 @@ export type OpsTask = {
   /** Entrega (card) a que a tarefa pertence: título e período, ex.: "Feed" · 01/11–15/11. */
   orderTitle?: string | null;
   orderPeriod?: { start: string | null; end: string | null } | null;
+  /** Dia de entrega combinado pela liderança (o prazo passa a ser esse dia). */
+  deliveryAgreedAt?: string | null;
   status: WorkStatus;
   owner: string | null;
   due: string | null;
@@ -145,7 +147,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
     id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
-    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id,
+    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null,
   }));
 }
 
