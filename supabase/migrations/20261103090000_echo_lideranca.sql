@@ -58,10 +58,5 @@ ALTER TABLE public.workspace_tasks
   ADD COLUMN delivery_agreed_at timestamptz,
   ADD COLUMN delivery_agreed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL;
 
--- 4. Guilherme Paiva é a liderança: pode configurar, administrar e gerir a página.
-INSERT INTO public.user_permissions (user_id, organization_id, permission)
-SELECT p.id, p.organization_id, perm
-FROM public.profiles p
-CROSS JOIN (VALUES ('lideranca.visualizar'), ('lideranca.administrar')) AS v(perm)
-WHERE p.display_name = 'Guilherme Paiva'
-  AND NOT EXISTS (SELECT 1 FROM public.user_permissions u WHERE u.user_id = p.id AND u.permission = v.perm);
+-- A permissão "lideranca.administrar" do Guilherme Paiva é concedida como dado (não faz parte da estrutura):
+-- INSERT INTO user_permissions (user_id, organization_id, permission) ... (aplicado à parte).
