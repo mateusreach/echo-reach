@@ -5086,6 +5086,7 @@ export type Database = {
           material_type: string | null
           month: string | null
           note: string | null
+          offline: boolean
           owner_id: string | null
           owner_name: string | null
           pinned: boolean
@@ -5128,6 +5129,7 @@ export type Database = {
           material_type?: string | null
           month?: string | null
           note?: string | null
+          offline?: boolean
           owner_id?: string | null
           owner_name?: string | null
           pinned?: boolean
@@ -5170,6 +5172,7 @@ export type Database = {
           material_type?: string | null
           month?: string | null
           note?: string | null
+          offline?: boolean
           owner_id?: string | null
           owner_name?: string | null
           pinned?: boolean
