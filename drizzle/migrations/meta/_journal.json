@@ -71,6 +71,13 @@
       "when": 1793803883766,
       "tag": "0009_20261105090000_echo_quadro_do_dia",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793808124494,
+      "tag": "0010_20261105120000_echo_demanda_offline",
+      "breakpoints": true
     }
   ]
 }
