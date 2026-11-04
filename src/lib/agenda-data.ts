@@ -137,8 +137,9 @@ export function useAgendaExtras(from: string, to: string, userId?: string | null
   // Entregas aos clientes com dia combinado pela liderança: todas na agenda da equipe; na pessoal, as que a pessoa responde.
   const deliveries = useQuery({ queryKey: ["deliverables-range", from, to], queryFn: async () => { const { listDeliverablesForRange } = await import("./leadership-data"); return listDeliverablesForRange(from, to); }, retry: 0, staleTime: 60_000 });
   const clients = useQuery({ queryKey: ["client-identities"], queryFn: async () => { const { listClientIdentities } = await import("./client-identity"); return listClientIdentities(); }, staleTime: 120_000 });
-  const entregas: ExtraEvent[] = (deliveries.data ?? []).filter((d) => d.due && d.due >= from && d.due <= to && (!userId || d.ownerId === userId))
-    .map((d) => ({ id: `e:${d.id}`, kind: "entrega" as const, title: `Entrega: ${clients.data?.find((c) => c.id === d.brandId)?.name ?? "Cliente"} · ${d.title}`, date: d.due!, time: null, endTime: null, detail: d.doneAt ? "entregue" : d.agreedAt ? "acordada com a liderança" : "a acordar" }));
+  const dayOf = (d: { due: string | null; cardDue?: string | null }) => d.due ?? d.cardDue ?? null;
+  const entregas: ExtraEvent[] = (deliveries.data ?? []).filter((d) => { const day = dayOf(d); return !!day && day >= from && day <= to && (!userId || d.ownerId === userId); })
+    .map((d) => ({ id: `e:${d.id}`, kind: "entrega" as const, title: `Entrega: ${clients.data?.find((c) => c.id === d.brandId)?.name ?? "Cliente"} · ${d.title}`, date: dayOf(d)!, time: null, endTime: null, detail: d.doneAt ? "entregue" : d.agreedAt ? "acordada com a liderança" : d.due ? "a acordar" : "prazo do card, a confirmar" }));
   const events: ExtraEvent[] = [
     ...entregas,
     ...reviews,

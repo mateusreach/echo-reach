@@ -18,6 +18,7 @@ import { loadIdentity } from "@/lib/brand-settings-data";
 
 export const Route = createFileRoute("/workspace/avaliacoes")({
   head: () => ({ meta: [{ title: "Avaliações · Workspace · Echo" }, { name: "description", content: "Avaliação interna da equipe e materiais com o cliente." }] }),
+  validateSearch: (s: Record<string, unknown>): { avaliar?: string } => ({ avaliar: typeof s.avaliar === "string" ? s.avaliar : undefined }),
   component: Reviews,
 });
 
@@ -43,7 +44,8 @@ function Reviews() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [reviewing, setReviewing] = useState<string | null>(null);
+  const search = Route.useSearch();
+  const [reviewing, setReviewing] = useState<string | null>(search.avaliar ?? null);
   const [outside, setOutside] = useState<OpsTask | null>(null);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
@@ -52,7 +54,7 @@ function Reviews() {
   // Aba inicial decidida uma vez, ao abrir: quem tem avaliações marcadas começa nelas; senão, no quadro.
   useEffect(() => {
     if (tab !== null || !q.data) return;
-    setTab(session?.userId && q.data.some((t) => t.status === "Avaliação interna" && t.reviewOwnerId === session.userId) ? "minhas" : "quadro");
+    setTab("quadro");
   }, [q.data, tab, session?.userId]);
   if (!ready || q.isLoading) return <div className="stack-lg"><Skeleton h={44} r={14} /><Skeleton h={300} r={22} /></div>;
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as avaliações" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
@@ -67,11 +69,12 @@ function Reviews() {
     <div className="stack-lg">
       <LineTabs<Tab> value={current} onChange={setTab} items={[
         { value: "quadro", label: "Quadro", icon: "kanban", count: internal.length },
-        { value: "minhas", label: "Minhas avaliações", icon: "eye", count: mine.length },
+        ...(mine.length || current === "minhas" ? [{ value: "minhas" as const, label: "Agendadas comigo", icon: "eye" as const, count: mine.length }] : []),
         ...(lead ? [{ value: "organizar" as const, label: "Organizar fila", icon: "list" as const, count: internal.length }] : []),
         { value: "cliente", label: "Com o cliente", icon: "heart", count: external.length },
       ]} />
 
+      {current === "quadro" && <p className="e-small" style={{ margin: 0, display: "flex", gap: 6, alignItems: "center" }}><Icon name="users" size="sm" /> Tudo o que a equipe envia para avaliação interna aparece aqui para todos. Qualquer pessoa pode abrir e avaliar, mesmo sem estar escalada e sem criar outro card.</p>}
       {current === "quadro" && <ReviewBoard all={all} people={(people.data ?? []).filter((p) => !p.id.startsWith("member:"))} onOpen={setOpen} onReview={setReviewing} onChanged={refresh} />}
       {current === "minhas" && <MyQueue tasks={mine} all={internal} onReview={setReviewing} onOpen={setOpen} />}
       {current === "organizar" && lead && <OrganizeQueue tasks={internal} people={(people.data ?? []).filter((p) => !p.id.startsWith("member:"))} onOpen={setOpen} onReview={setReviewing} onChanged={refresh} />}

@@ -12,7 +12,7 @@ import { WORK_STATUSES } from "@/lib/workspace-data";
 import { useAccess } from "@/components/echo/session";
 import { listPortfolio } from "@/lib/clients-data";
 import { DONE, taskContext, type OpsTask } from "@/lib/ops-data";
-import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, listDeliverables, listDeliverablesForRange, listOffDays, updateDeliverable, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
+import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, deliveryDay, listDeliverables, listDeliverablesForRange, listOffDays, updateDeliverable, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
 import { isoOf, mondayOf, periodEndOf, planWeek, suggestDeliveryDay, weekDays, type Placement } from "@/lib/leadership-plan";
 
 export const Route = createFileRoute("/workspace/lideranca")({
@@ -61,7 +61,7 @@ function MonthDeliveries({ leader }: { leader: boolean }) {
   if (rows.isLoading || clients.isLoading) return <Skeleton h={320} r={22} />;
   const list = rows.data ?? [];
   const today = todayISO();
-  const late = (d: Deliverable) => !d.doneAt && !!d.due && d.due < today;
+  const late = (d: Deliverable) => !d.doneAt && !!deliveryDay(d) && deliveryDay(d)! < today;
   // Pronta para marcar: todas as tarefas do card do Workspace já estão concluídas.
   const ready = (d: Deliverable) => { if (d.doneAt || !d.workOrderId) return false; const ts = (tasks.data ?? []).filter((t) => t.workOrderId === d.workOrderId); return ts.length > 0 && ts.every((t) => t.status === DONE); };
   const brands = (clients.data ?? []).filter((c) => c.modules.workspace && c.status !== "arquivado");
@@ -105,9 +105,9 @@ function MonthDeliveries({ leader }: { leader: boolean }) {
                 <span className="ld-progress" aria-hidden="true"><i style={{ width: `${items.length ? (ok / items.length) * 100 : 0}%` }} /></span>
                 {items.length === 0 && <span className="e-caption">Nenhuma entrega definida para o mês.</span>}
                 <ul className="ld-items">
-                  {[...items].sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.position - b.position).map((d) => (
+                  {[...items].sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || (deliveryDay(a) ?? "9").localeCompare(deliveryDay(b) ?? "9") || a.position - b.position).map((d) => (
                     <li key={d.id} className={d.doneAt ? "done" : late(d) ? "late" : ""}>
-                      <Checkbox checked={!!d.doneAt} disabled={!leader || busy === d.id} onChange={(v) => run(d.id, () => setDeliverableDone(d.id, v))} label={<span className="ld-item"><span>{d.title}</span><small>{d.doneAt ? `entregue ${ddmm(d.doneAt.slice(0, 10))}` : late(d) ? `atrasada · era ${ddmm(d.due)}` : d.due ? `até ${ddmm(d.due)}` : ready(d) ? "tarefas concluídas · pronta para marcar" : "pendente"}</small></span>} />
+                      <Checkbox checked={!!d.doneAt} disabled={!leader || busy === d.id} onChange={(v) => run(d.id, () => setDeliverableDone(d.id, v))} label={<span className="ld-item"><span>{d.title}</span><small>{d.doneAt ? `entregue ${ddmm(d.doneAt.slice(0, 10))}` : late(d) ? `atrasada · era ${ddmm(deliveryDay(d))}` : d.due ? `${d.agreedAt ? "acordada" : "até"} ${ddmm(d.due)}` : d.cardDue ? `prazo do card ${ddmm(d.cardDue)} · a confirmar` : ready(d) ? "tarefas concluídas · pronta para marcar" : "pendente"}</small></span>} />
                       {leader && <button type="button" className="ld-x" aria-label={`Remover ${d.title}`} onClick={() => run(`x${d.id}`, () => deleteDeliverable(d.id))}><Icon name="x" size="sm" /></button>}
                     </li>
                   ))}
@@ -141,10 +141,14 @@ type Row = { d: Deliverable; client: { id: string; name: string; slug: string; l
 
 function DeliverySchedule({ leader }: { leader: boolean }) {
   const qc = useQueryClient();
+  const [mode, setMode] = useState<"semana" | "dia">("semana");
+  const [day, setDay] = useState(workToday);
   const [week, setWeek] = useState(() => mondayOf(todayISO()));
   const [draft, setDraft] = useState<Map<string, string>>(new Map());
   const [open, setOpen] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const weekEnd = shiftDays(week, 4);
   const rows = useQuery({ queryKey: ["deliverables-range", week], queryFn: () => listDeliverablesForRange(week, weekEnd) });
   const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, staleTime: 60_000 });
@@ -166,88 +170,132 @@ function DeliverySchedule({ leader }: { leader: boolean }) {
     const lastDue = ts.map((t) => t.due).filter(Boolean).sort().pop() ?? null;
     return { d, client: (clients.data ?? []).find((c) => c.id === d.brandId), tasks: ts, done: ts.filter((t) => t.status === DONE).length, late: ts.filter((t) => t.status !== DONE && !!t.due && t.due < today).length, target: periodEndOf(d.title, year) ?? lastDue };
   });
-  const dayOf = (r: Row) => draft.get(r.d.id) ?? r.d.due;
+  // Dia da entrega: o rascunho, o acordado ou, enquanto não houver acordo, o prazo do card do Workspace (o mesmo da página do cliente).
+  const dayOf = (r: Row) => draft.get(r.d.id) ?? deliveryDay(r.d);
+  const fromCard = (r: Row) => !draft.has(r.d.id) && !r.d.due && !!r.d.cardDue;
   const inWeek = (iso: string | null) => !!iso && iso >= week && iso <= weekEnd;
-  // Da semana: com dia nela; ou pendentes sem dia acordado cujo alvo cai até o fim desta semana; ou atrasadas.
+  // Da semana: com dia nela; ou pendentes sem dia cujo alvo cai até o fim desta semana; ou atrasadas.
   const relevant = all.filter((r) => draft.has(r.d.id) || inWeek(dayOf(r)) || (!r.d.doneAt && (!dayOf(r) ? !!r.target && r.target <= shiftDays(week, 6) : dayOf(r)! < week)));
   const unscheduled = relevant.filter((r) => !inWeek(dayOf(r)) || days.find((x) => x.date === dayOf(r))?.off);
   const pendingAgreement = relevant.filter((r) => draft.has(r.d.id));
-  const status = (r: Row) => r.d.doneAt ? { label: "Entregue", tone: "done" as const } : dayOf(r) && dayOf(r)! < today ? { label: "Atrasada", tone: "late" as const } : r.late > 0 ? { label: `${r.late} demanda${r.late > 1 ? "s" : ""} atrasada${r.late > 1 ? "s" : ""}`, tone: "late" as const } : draft.has(r.d.id) ? { label: "Sugerida", tone: "review" as const } : r.d.agreedAt ? { label: "Acordada", tone: "glass" as const } : { label: "A acordar", tone: "glass" as const };
+  const byPosition = (a: Row, b: Row) => a.d.position - b.d.position || a.d.title.localeCompare(b.d.title, "pt-BR");
+  const status = (r: Row) => r.d.doneAt ? { label: "Entregue", tone: "done" as const } : dayOf(r) && dayOf(r)! < today ? { label: "Atrasada", tone: "late" as const } : r.late > 0 ? { label: `${r.late} demanda${r.late > 1 ? "s" : ""} atrasada${r.late > 1 ? "s" : ""}`, tone: "late" as const } : draft.has(r.d.id) ? { label: "Sugerida", tone: "review" as const } : r.d.agreedAt ? { label: "Acordada", tone: "glass" as const } : fromCard(r) ? { label: "Prazo do card", tone: "review" as const } : { label: "A acordar", tone: "glass" as const };
 
   const suggest = () => {
     const next = new Map(draft);
     let n = 0;
     for (const r of relevant) {
       if (r.d.doneAt || (r.d.agreedAt && inWeek(r.d.due))) continue;
-      const day = suggestDeliveryDay(r.target ?? r.d.due, days);
-      if (day && day !== r.d.due) { next.set(r.d.id, day); n++; }
+      const sug = suggestDeliveryDay(r.d.cardDue ?? r.target ?? r.d.due, days);
+      if (sug && sug !== r.d.due) { next.set(r.d.id, sug); n++; }
     }
     setDraft(next);
-    toast[n ? "success" : "message"](n ? `${n} entregas com dia sugerido` : "Nada novo para sugerir", { description: n ? "Pelo fim do período de cada entrega e pelos prazos das demandas. Revise e confirme." : undefined });
+    toast[n ? "success" : "message"](n ? `${n} entregas com dia sugerido` : "Nada novo para sugerir", { description: n ? "Pelo prazo do card, pelo fim do período e pelos prazos das demandas. Revise e confirme." : undefined });
   };
   const confirm = async () => {
     setSaving(true);
-    try { for (const [id, due] of draft) await updateDeliverable(id, { due, agree: true }); toast.success(`${draft.size} ${draft.size === 1 ? "entrega acordada" : "entregas acordadas"}`, { description: "Já aparecem na página de cada cliente." }); setDraft(new Map()); refresh(); }
+    try { for (const [id, due] of draft) await updateDeliverable(id, { due, agree: true }); toast.success(`${draft.size} ${draft.size === 1 ? "entrega acordada" : "entregas acordadas"}`, { description: "Já aparecem na página de cada cliente e na agenda." }); setDraft(new Map()); refresh(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } finally { setSaving(false); }
   };
   const save = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast.success(ok); refresh(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); } };
+  const listOf = (date: string) => relevant.filter((r) => dayOf(r) === date && !days.find((x) => x.date === date)?.off).sort(byPosition);
 
-  const card = (r: Row) => {
+  // Arrastar: para outro dia muda o dia (fica como sugestão até confirmar); dentro do dia muda a ordem (salva na hora).
+  const move = async (id: string, date: string, beforeId: string | null) => {
+    const r = all.find((x) => x.d.id === id);
+    if (!r || !leader) return;
+    if (dayOf(r) !== date) setDraft((m) => { const n = new Map(m); n.set(id, date); return n; });
+    const list = listOf(date).filter((x) => x.d.id !== id);
+    const at = beforeId ? list.findIndex((x) => x.d.id === beforeId) : list.length;
+    list.splice(at < 0 ? list.length : at, 0, r);
+    const changes = list.map((x, i) => ({ id: x.d.id, position: i })).filter((c) => all.find((x) => x.d.id === c.id)!.d.position !== c.position);
+    if (changes.length) await save(async () => { for (const c of changes) await updateDeliverable(c.id, { position: c.position }); });
+  };
+  const nudge = (r: Row, dir: -1 | 1) => {
+    const date = dayOf(r);
+    if (!date) return;
+    const list = listOf(date);
+    const i = list.findIndex((x) => x.d.id === r.d.id);
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    void move(r.d.id, date, dir === -1 ? list[j].d.id : list[j + 1]?.d.id ?? null);
+  };
+  const dropZone = (date: string) => leader ? {
+    onDragOver: (e: React.DragEvent) => { if (dragging) { e.preventDefault(); setOver(date); } },
+    onDragLeave: () => setOver((o) => (o === date ? null : o)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); const id = dragging; setDragging(null); setOver(null); if (id) void move(id, date, null); },
+  } : {};
+
+  const card = (r: Row, opts: { date?: string; index?: number; count?: number } = {}) => {
     const st = status(r);
     const owners = [...new Set(r.tasks.map((t) => t.owner).filter(Boolean) as string[])];
+    const date = opts.date;
     return (
-      <article key={r.d.id} className={`ds-card e-glass${r.d.doneAt ? " done" : ""}${st.tone === "late" ? " risk" : ""}${draft.has(r.d.id) ? " draft" : ""}`}>
+      <article key={r.d.id} className={`ds-card e-glass${r.d.doneAt ? " done" : ""}${st.tone === "late" ? " risk" : ""}${draft.has(r.d.id) ? " draft" : ""}${dragging === r.d.id ? " dragging" : ""}`}
+        draggable={leader && !r.d.doneAt} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.d.id); setDragging(r.d.id); }} onDragEnd={() => { setDragging(null); setOver(null); }}
+        onDragOver={date && leader ? (e) => { if (dragging && dragging !== r.d.id) { e.preventDefault(); e.stopPropagation(); setOver(date); } } : undefined}
+        onDrop={date && leader ? (e) => { e.preventDefault(); e.stopPropagation(); const id = dragging; setDragging(null); setOver(null); if (id && id !== r.d.id) void move(id, date, r.d.id); } : undefined}>
         <button type="button" className="ds-main" onClick={() => setOpen(r.d.id)} aria-label={`Ver desdobramentos de ${r.d.title}`}>
           <span className="ds-client"><ClientLogo name={r.client?.name ?? "Cliente"} logoUrl={r.client?.logoUrl} size="sm" /><b className="e-ellipsis">{r.client?.name ?? "Cliente"}</b></span>
           <span className="ds-title">{r.d.title}</span>
           {r.tasks.length > 0 && <span className="ds-progress"><span className="ld-progress"><i style={{ width: `${(r.done / r.tasks.length) * 100}%` }} /></span><small className="tnum">{r.done}/{r.tasks.length} demandas</small></span>}
           <span className="ds-meta">
             <Badge tone={st.tone}>{st.label}</Badge>
-            {!inWeek(dayOf(r)) && (dayOf(r) ?? r.target) && <small className="ds-target">{dayOf(r) ? `combinada ${ddmm(dayOf(r))}` : `período até ${ddmm(r.target)}`}</small>}
+            {!inWeek(dayOf(r)) && (dayOf(r) ?? r.target) && <small className="ds-target">{dayOf(r) ? `${fromCard(r) ? "prazo do card" : "combinada"} ${ddmm(dayOf(r))}` : `período até ${ddmm(r.target)}`}</small>}
             {owners.length > 0 && <span className="ds-people" title={owners.join(", ")}>{owners.slice(0, 4).map((o) => <Avatar key={o} name={o} size="xs" />)}</span>}
           </span>
         </button>
         <div className="ds-foot">
           <span className="ds-owner"><Icon name="user" size="sm" />{nameOf(r.d.ownerId) ?? <em>sem responsável</em>}</span>
-          {leader && !r.d.doneAt && <button type="button" className="e-link" onClick={() => save(() => setDeliverableDone(r.d.id, true), `${r.d.title} entregue`)}>Marcar entregue</button>}
+          {leader && fromCard(r) && !r.d.doneAt && <button type="button" className="e-link" onClick={() => save(() => updateDeliverable(r.d.id, { due: r.d.cardDue!, agree: true }), `Acordada para ${ddmm(r.d.cardDue!)}`)}>Confirmar {ddmm(r.d.cardDue!)}</button>}
+          {leader && !r.d.doneAt && !fromCard(r) && <button type="button" className="e-link" onClick={() => save(() => setDeliverableDone(r.d.id, true), `${r.d.title} entregue`)}>Marcar entregue</button>}
+          {leader && date && (opts.count ?? 0) > 1 && <span className="ds-order" role="group" aria-label="Ordem no dia">
+            <button type="button" aria-label="Subir" disabled={opts.index === 0} onClick={() => nudge(r, -1)}><Icon name="chevUp" size="sm" /></button>
+            <button type="button" aria-label="Descer" disabled={opts.index === (opts.count ?? 1) - 1} onClick={() => nudge(r, 1)}><Icon name="chevDown" size="sm" /></button>
+          </span>}
         </div>
       </article>
     );
   };
   const openRow = all.find((r) => r.d.id === open) ?? null;
+  const goDay = (d: string) => { setDay(d); setWeek(mondayOf(d)); };
+  const shown = mode === "dia" ? days.filter((d) => d.date === day) : days;
+  const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
 
   return (
     <div className="stack-lg">
       <div className="ld-bar">
         <div className="e-row" style={{ gap: 6 }}>
-          <Button size="sm" variant="ghost" icon="chevLeft" aria-label="Semana anterior" onClick={() => setWeek(shiftDays(week, -7))} />
-          <b className="ld-month">{ddmm(week)} – {ddmm(weekEnd)}</b>
-          <Button size="sm" variant="ghost" icon="chevRight" aria-label="Próxima semana" onClick={() => setWeek(shiftDays(week, 7))} />
-          {week !== mondayOf(today) && <button type="button" className="e-link" onClick={() => setWeek(mondayOf(today))}>Esta semana</button>}
+          <Button size="sm" variant="ghost" icon="chevLeft" aria-label={mode === "dia" ? "Dia anterior" : "Semana anterior"} onClick={() => mode === "dia" ? goDay(workday(day, -1)) : setWeek(shiftDays(week, -7))} />
+          <b className="ld-month">{mode === "dia" ? dayLabel(day) : `${ddmm(week)} – ${ddmm(weekEnd)}`}</b>
+          <Button size="sm" variant="ghost" icon="chevRight" aria-label={mode === "dia" ? "Próximo dia" : "Próxima semana"} onClick={() => mode === "dia" ? goDay(workday(day, 1)) : setWeek(shiftDays(week, 7))} />
+          {mode === "dia" ? day !== workToday() && <button type="button" className="e-link" onClick={() => goDay(workToday())}>Hoje</button>
+            : week !== mondayOf(today) && <button type="button" className="e-link" onClick={() => setWeek(mondayOf(today))}>Esta semana</button>}
         </div>
-        <span className="e-caption"><b>{days.filter((d) => !d.off).length}</b> dias úteis{days.some((d) => d.off) ? ` · ${days.filter((d) => d.off).map((d) => `${ddmm(d.date)} ${d.label}`).join(", ")}` : ""} · {relevant.length} entregas · {relevant.filter((r) => r.d.doneAt).length} entregues · {relevant.filter((r) => r.d.agreedAt && !r.d.doneAt).length} acordadas</span>
+        <Segmented label="Visualização" value={mode} onChange={(m) => { setMode(m); if (m === "dia") goDay(inWeek(today) ? workToday() : week); }} items={[{ value: "semana", label: "Semana" }, { value: "dia", label: "Dia" }]} />
       </div>
+      <span className="e-caption"><b>{days.filter((d) => !d.off).length}</b> dias úteis{days.some((d) => d.off) ? ` · ${days.filter((d) => d.off).map((d) => `${ddmm(d.date)} ${d.label}`).join(", ")}` : ""} · {relevant.length} entregas · {relevant.filter((r) => r.d.doneAt).length} entregues · {relevant.filter((r) => r.d.agreedAt && !r.d.doneAt).length} acordadas{relevant.some(fromCard) ? ` · ${relevant.filter(fromCard).length} pelo prazo do card` : ""}</span>
       {leader && <div className="ld-actions">
         <Button icon="sparkle" variant="secondary" onClick={suggest}>Sugerir dias de entrega</Button>
         {draft.size > 0 && <><Button icon="check" loading={saving} onClick={confirm}>Confirmar {draft.size} {draft.size === 1 ? "acordo" : "acordos"}</Button><Button variant="ghost" disabled={saving} onClick={() => setDraft(new Map())}>Descartar</Button></>}
-        {draft.size === 0 && <span className="e-caption">Cada cartão é uma entrega ao cliente. Clique para ver as demandas por trás dela.</span>}
+        {draft.size === 0 && <span className="e-caption">Arraste um cartão para outro dia ou para cima/baixo para mudar a ordem. Clique para ver as demandas por trás da entrega.</span>}
       </div>}
       {pendingAgreement.length === 0 && relevant.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="calendar" title="Nenhuma entrega nesta semana" text={leader ? "Monte as entregas do mês na aba “Entregas do mês” (“Trazer entregas do Workspace”)." : undefined} /></div> : (
-        <div className="wa-board">
+        <div className={`wa-board${mode === "dia" ? " day" : ""}`}>
           {unscheduled.length > 0 && <section className="wa-col pending">
             <header><b>A acordar</b><span className="e-badge glass tnum">{unscheduled.length}</span><small>Sem dia nesta semana ou atrasadas</small></header>
-            <div className="wa-cards">{unscheduled.map(card)}</div>
+            <div className="wa-cards">{unscheduled.map((r) => card(r))}</div>
           </section>}
-          {days.map((d) => {
-            const list = relevant.filter((r) => dayOf(r) === d.date && !d.off);
+          {shown.map((d) => {
+            const list = d.off ? [] : listOf(d.date);
             return (
-              <section key={d.date} className={`wa-col${d.off ? " off" : ""}${d.date === today ? " today" : ""}`}>
+              <section key={d.date} className={`wa-col${d.off ? " off" : ""}${d.date === today ? " today" : ""}${over === d.date ? " drop" : ""}`} {...(d.off ? {} : dropZone(d.date))}>
                 <header>
                   <b>{new Date(`${d.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long" })}</b><span className="tnum">{ddmm(d.date)}</span>
                   {!d.off && <span className="e-badge glass tnum">{list.length}</span>}
                   {d.off && <small>{d.label}</small>}
                 </header>
-                {!d.off && <div className="wa-cards">{list.length ? list.map(card) : <span className="rb-empty">Nenhuma entrega</span>}</div>}
+                {!d.off && <div className="wa-cards">{list.length ? list.map((r, i) => card(r, { date: d.date, index: i, count: list.length })) : <span className="rb-empty">{dragging ? "Solte aqui" : "Nenhuma entrega"}</span>}</div>}
               </section>
             );
           })}
@@ -255,12 +303,22 @@ function DeliverySchedule({ leader }: { leader: boolean }) {
       )}
       <DeliveryDrawer row={openRow} leader={leader} days={days} team={team} draftDay={openRow ? draft.get(openRow.d.id) ?? null : null}
         onClose={() => setOpen(null)} onChanged={refresh}
-        onDay={(id, day) => setDraft((m) => { const n = new Map(m); n.set(id, day); return n; })}
+        onDay={(id, dd) => setDraft((m) => { const n = new Map(m); n.set(id, dd); return n; })}
         onOwner={(id, owner) => save(() => updateDeliverable(id, { ownerId: owner || null }), "Responsável definido")}
         onDone={(id, v) => save(() => setDeliverableDone(id, v), v ? "Marcada como entregue" : "Entrega reaberta")} />
     </div>
   );
 }
+
+const isWeekend = (x: string) => [0, 6].includes(new Date(`${x}T12:00:00`).getDay());
+/** Próximo (ou anterior) dia útil depois de `iso`. */
+function workday(iso: string, step: 1 | -1) {
+  let d = iso;
+  do d = shiftDays(d, step); while (isWeekend(d));
+  return d;
+}
+/** Hoje, ou o próximo dia útil se hoje for fim de semana. */
+const workToday = () => (isWeekend(todayISO()) ? workday(todayISO(), 1) : todayISO());
 
 /** Desdobramentos de uma entrega: as demandas por trás dela, de quem são e onde estão. */
 function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onChanged, onDay, onOwner, onDone }: {
@@ -279,17 +337,18 @@ function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onChanged,
         <div className="grid-2" style={{ gap: 10 }}>
           {leader ? <div className="e-field ds-day">
               <span className="e-field-label">Dia combinado com a liderança</span>
-              <div className="e-input"><Icon name="calendar" size="sm" /><input type="date" value={draftDay ?? d.due ?? ""} onChange={(e) => e.target.value && onDay(d.id, e.target.value)} aria-label="Dia da entrega" /></div>
+              <div className="e-input"><Icon name="calendar" size="sm" /><input type="date" value={draftDay ?? d.due ?? d.cardDue ?? ""} onChange={(e) => e.target.value && onDay(d.id, e.target.value)} aria-label="Dia da entrega" /></div>
               <div className="ds-quick" role="group" aria-label="Atalhos de dia">
                 {[{ label: "Hoje", date: todayISO() }, { label: "Amanhã", date: shiftDays(todayISO(), 1) }, ...days.filter((x) => !x.off && x.date > shiftDays(todayISO(), 1)).map((x) => ({ label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", ""), date: x.date }))].map((o) => (
-                  <button key={o.label + o.date} type="button" className={`ds-chip${(draftDay ?? d.due) === o.date ? " on" : ""}`} onClick={() => onDay(d.id, o.date)}>{o.label}</button>
+                  <button key={o.label + o.date} type="button" className={`ds-chip${(draftDay ?? d.due ?? d.cardDue) === o.date ? " on" : ""}`} onClick={() => onDay(d.id, o.date)}>{o.label}</button>
                 ))}
               </div>
             </div>
-            : <div className="e-field"><span className="e-field-label">Dia combinado</span><span>{d.due ? ddmm(d.due) : "A acordar"}</span></div>}
+            : <div className="e-field"><span className="e-field-label">Dia combinado</span><span>{d.due ? ddmm(d.due) : d.cardDue ? `${ddmm(d.cardDue)} (prazo do card, a confirmar)` : "A acordar"}</span></div>}
           {leader ? <Select label="Responsável pela entrega" value={d.ownerId ?? ""} onChange={(v) => onOwner(d.id, v)} options={[{ value: "", label: "Sem responsável" }, ...team.map((p) => ({ value: p.id, label: p.name }))]} />
             : <div className="e-field"><span className="e-field-label">Responsável</span><span>{team.find((p) => p.id === d.ownerId)?.name ?? "—"}</span></div>}
         </div>
+        {!d.due && d.cardDue && !draftDay && <span className="e-caption">Sem acordo ainda: vale o prazo do card do Workspace ({ddmm(d.cardDue)}), o mesmo que aparece na página do cliente.</span>}
         {draftDay && <span className="e-caption" role="status">Dia alterado: confirme em “Confirmar acordos” no cronograma.</span>}
         {d.agreedAt && <span className="e-caption">Acordada em {new Date(d.agreedAt).toLocaleDateString("pt-BR")}{d.doneAt ? ` · entregue em ${new Date(d.doneAt).toLocaleDateString("pt-BR")}` : ""}</span>}
         {tasks.length === 0 ? <EmptyState compact icon="list" title="Sem demandas ligadas" text="Esta entrega não vem de um card do Workspace (ex.: relatório, reunião)." /> : <>

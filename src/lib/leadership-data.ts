@@ -14,10 +14,15 @@ const db = supabase as any;
 export const LEADERSHIP_PERMISSION = "lideranca.administrar";
 export const isLeader = (s: { isAdmin?: boolean; permissions?: string[] } | null | undefined) => !!s && (!!s.isAdmin || !!s.permissions?.includes(LEADERSHIP_PERMISSION));
 
-export type Deliverable = { id: string; brandId: string; month: string; title: string; workOrderId: string | null; due: string | null; doneAt: string | null; doneBy: string | null; position: number; ownerId: string | null; agreedAt: string | null };
-export type WorkOrderLite = { id: string; brandId: string; title: string; month: string | null; status: string };
+export type Deliverable = { id: string; brandId: string; month: string; title: string; workOrderId: string | null; due: string | null; doneAt: string | null; doneBy: string | null; position: number; ownerId: string | null; agreedAt: string | null;
+  /** Prazo do card do Workspace ligado à entrega (o que aparece na página do cliente). */
+  cardDue?: string | null };
+/** Dia da entrega: o combinado com a liderança ou, enquanto não houver acordo, o prazo do card do Workspace. */
+export const deliveryDay = (d: Pick<Deliverable, "due" | "cardDue">) => d.due ?? d.cardDue ?? null;
+export type WorkOrderLite = { id: string; brandId: string; title: string; month: string | null; status: string; due?: string | null };
 
-const rowOf = (r: any): Deliverable => ({ id: r.id, brandId: r.brand_id, month: r.month, title: r.title, workOrderId: r.work_order_id, due: r.due_date, doneAt: r.done_at, doneBy: r.done_by, position: r.position ?? 0, ownerId: r.owner_id ?? null, agreedAt: r.agreed_at ?? null });
+const rowOf = (r: any): Deliverable => ({ id: r.id, brandId: r.brand_id, month: r.month, title: r.title, workOrderId: r.work_order_id, due: r.due_date, doneAt: r.done_at, doneBy: r.done_by, position: r.position ?? 0, ownerId: r.owner_id ?? null, agreedAt: r.agreed_at ?? null, cardDue: orderDue(r.workspace_work_orders) });
+const orderDue = (w: any): string | null => (w ? w.internal_due_date ?? w.requested_due_date ?? w.period_end ?? null : null);
 let demoRows: Deliverable[] | null = null;
 let demoOff = new Map<string, string>();
 
@@ -28,7 +33,9 @@ function demoSeed(month: string): Deliverable[] {
   for (const t of demoOps().tasks) if (t.workOrderId && !orders.has(t.workOrderId)) orders.set(t.workOrderId, t);
   demoRows = [];
   let n = 0;
-  for (const t of orders.values()) demoRows.push({ id: `md${++n}`, brandId: t.brand.id, month, title: t.orderTitle ?? t.frontName ?? "Entrega", workOrderId: t.workOrderId, due: null, doneAt: n % 3 === 0 ? new Date().toISOString() : null, doneBy: null, position: n, ownerId: null, agreedAt: null });
+  // Prazo do card = o prazo mais cedo das etapas da entrega (como o Workspace mostra ao cliente).
+  const firstDue = (wo: string | null) => demoOps().tasks.filter((x) => x.workOrderId === wo && x.due).map((x) => x.due!).sort()[0] ?? null;
+  for (const t of orders.values()) demoRows.push({ id: `md${++n}`, brandId: t.brand.id, month, title: t.orderTitle ?? t.frontName ?? "Entrega", workOrderId: t.workOrderId, due: null, cardDue: firstDue(t.workOrderId), doneAt: n % 3 === 0 ? new Date().toISOString() : null, doneBy: null, position: n, ownerId: null, agreedAt: null });
   for (const b of new Set(demoRows.map((r) => r.brandId))) {
     demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Relatório mensal", workOrderId: null, due: `${month.slice(0, 8)}05`, doneAt: n % 2 ? new Date().toISOString() : null, doneBy: null, position: 90, ownerId: null, agreedAt: null });
     demoRows.push({ id: `md${++n}`, brandId: b, month, title: "Reunião de alinhamento", workOrderId: null, due: `${month.slice(0, 8)}10`, doneAt: null, doneBy: null, position: 91, ownerId: null, agreedAt: null });
@@ -38,7 +45,7 @@ function demoSeed(month: string): Deliverable[] {
 
 export async function listDeliverables(month: string): Promise<Deliverable[]> {
   if (isDemoMode()) return structuredClone(demoSeed(month).filter((r) => r.month === month));
-  const { data, error } = await db.from("monthly_deliverables").select("*").eq("month", month).order("position").order("created_at");
+  const { data, error } = await db.from("monthly_deliverables").select("*, workspace_work_orders(internal_due_date, requested_due_date, period_end)").eq("month", month).order("position").order("created_at");
   if (error) throw error;
   return (data ?? []).map(rowOf);
 }
@@ -59,11 +66,11 @@ export async function setDeliverableDone(id: string, done: boolean) {
 }
 
 /** Edita a entrega. `agree: true` registra o acordo (dia + responsável) com a liderança. */
-export async function updateDeliverable(id: string, patch: { title?: string; due?: string | null; ownerId?: string | null; agree?: boolean }) {
+export async function updateDeliverable(id: string, patch: { title?: string; due?: string | null; ownerId?: string | null; agree?: boolean; position?: number }) {
   const now = new Date().toISOString();
   if (isDemoMode()) {
     const r = demoRows?.find((x) => x.id === id);
-    if (r) { if (patch.title !== undefined) r.title = patch.title; if ("due" in patch) r.due = patch.due ?? null; if ("ownerId" in patch) r.ownerId = patch.ownerId ?? null; if (patch.agree) r.agreedAt = now; }
+    if (r) { if (patch.title !== undefined) r.title = patch.title; if ("due" in patch) r.due = patch.due ?? null; if ("ownerId" in patch) r.ownerId = patch.ownerId ?? null; if (patch.agree) r.agreedAt = now; if (patch.position !== undefined) r.position = patch.position; }
     return;
   }
   const row: Record<string, unknown> = {};
@@ -71,6 +78,7 @@ export async function updateDeliverable(id: string, patch: { title?: string; due
   if ("due" in patch) row.due_date = patch.due || null;
   if ("ownerId" in patch) row.owner_id = patch.ownerId || null;
   if (patch.agree) row.agreed_at = now;
+  if (patch.position !== undefined) row.position = patch.position;
   const { error } = await db.from("monthly_deliverables").update(row).eq("id", id);
   if (error) throw error;
 }
@@ -95,9 +103,9 @@ export async function listWorkOrdersOfMonth(month: string): Promise<WorkOrderLit
     for (const t of demoOps().tasks) if (t.workOrderId && !seen.has(t.workOrderId)) seen.set(t.workOrderId, { id: t.workOrderId, brandId: t.brand.id, title: t.orderTitle ?? "Entrega", month, status: "Aberta" });
     return [...seen.values()];
   }
-  const { data, error } = await db.from("workspace_work_orders").select("id, brand_id, title, period_start, status");
+  const { data, error } = await db.from("workspace_work_orders").select("id, brand_id, title, period_start, status, internal_due_date, requested_due_date, period_end");
   if (error) throw error;
-  return ((data ?? []) as any[]).map((w) => ({ id: w.id, brandId: w.brand_id, title: w.title, month: monthOfOrder(w.title ?? "", w.period_start, year), status: w.status })).filter((w) => w.month === month);
+  return ((data ?? []) as any[]).map((w) => ({ id: w.id, brandId: w.brand_id, title: w.title, month: monthOfOrder(w.title ?? "", w.period_start, year), status: w.status, due: w.internal_due_date ?? w.requested_due_date ?? w.period_end ?? null })).filter((w) => w.month === month);
 }
 
 /** Traz para o mês as entregas do Workspace que ainda não estão na lista. */

@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button } from "./primitives";
 import { Icon } from "./icon";
-import { listDeliverables } from "@/lib/leadership-data";
+import { deliveryDay, listDeliverables } from "@/lib/leadership-data";
 import { listPickable } from "@/lib/team-data";
 
 const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : null);
@@ -17,7 +17,7 @@ export function ClientDeliveries({ brandId }: { brandId: string }) {
   const q = useQuery({ queryKey: ["deliverables", month], queryFn: () => listDeliverables(month), retry: 0 });
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
   if (q.isError) return null;
-  const items = (q.data ?? []).filter((d) => d.brandId === brandId).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || a.position - b.position);
+  const items = (q.data ?? []).filter((d) => d.brandId === brandId).sort((a, b) => (deliveryDay(a) ?? "9").localeCompare(deliveryDay(b) ?? "9") || a.position - b.position);
   const today = new Date().toLocaleDateString("en-CA");
   const done = items.filter((d) => d.doneAt).length;
   const shift = (n: number) => { const d = new Date(`${month}T12:00:00`); d.setMonth(d.getMonth() + n); setMonth(`${d.toLocaleDateString("en-CA").slice(0, 7)}-01`); };
@@ -33,12 +33,13 @@ export function ClientDeliveries({ brandId }: { brandId: string }) {
       {items.length === 0 ? <p className="e-caption" style={{ margin: 0 }}>A liderança ainda não definiu as entregas deste mês. <Link to="/workspace/lideranca" className="e-link">Abrir Liderança</Link></p> : (
         <ol className="cd-del-list">
           {items.map((d) => {
-            const late = !d.doneAt && !!d.due && d.due < today;
+            const day = deliveryDay(d);
+            const late = !d.doneAt && !!day && day < today;
             return (
               <li key={d.id} className={d.doneAt ? "done" : late ? "late" : ""}>
-                <span className="cd-del-day tnum">{ddmm(d.due) ?? "—"}</span>
-                <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{d.title}</b><small className="e-caption">{people.data?.find((p) => p.id === d.ownerId)?.name ?? "sem responsável"}{d.agreedAt ? " · acordada" : " · a acordar"}</small></span>
-                {d.doneAt ? <Badge tone="done" icon="check">Entregue {ddmm(d.doneAt.slice(0, 10))}</Badge> : late ? <Badge tone="late">Atrasada</Badge> : <Badge tone="glass">{d.due ? "No prazo" : "Sem dia"}</Badge>}
+                <span className="cd-del-day tnum">{ddmm(day) ?? "—"}</span>
+                <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{d.title}</b><small className="e-caption">{people.data?.find((p) => p.id === d.ownerId)?.name ?? "sem responsável"}{d.agreedAt ? " · acordada com a liderança" : d.due ? " · a acordar" : d.cardDue ? " · prazo do card, a confirmar" : " · a acordar"}</small></span>
+                {d.doneAt ? <Badge tone="done" icon="check">Entregue {ddmm(d.doneAt.slice(0, 10))}</Badge> : late ? <Badge tone="late">Atrasada</Badge> : <Badge tone="glass">{day ? "No prazo" : "Sem dia"}</Badge>}
               </li>
             );
           })}

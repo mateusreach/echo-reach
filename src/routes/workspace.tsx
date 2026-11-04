@@ -11,21 +11,24 @@ import { isDemoMode } from "@/lib/home-data";
 
 export const Route = createFileRoute("/workspace")({ component: WorkspaceLayout });
 
-/** Navegação principal do Workspace — execução e operação do Reach Echo. */
+/**
+ * Navegação principal do Workspace: os processos do dia a dia, em ordem de uso.
+ * Hoje (quadro do dia) → Demandas → Avaliações → Agenda → Clientes → Controle.
+ */
 const PRIMARY = [
-  { to: "/workspace", label: "Visão geral", exact: true, icon: "home" },
+  { to: "/workspace", label: "Hoje", exact: true, icon: "home" },
   { to: "/workspace/demandas", label: "Demandas", icon: "kanban" },
-  { to: "/workspace/controle", label: "Controle", icon: "chart" },
-  { to: "/workspace/clientes", label: "Clientes", icon: "briefcase" },
-  { to: "/workspace/rotinas", label: "Rotinas", icon: "refresh" },
-  { to: "/workspace/metas", label: "Metas", icon: "flag" },
+  { to: "/workspace/avaliacoes", label: "Avaliações", icon: "eye" },
   { to: "/workspace/agenda", label: "Agenda", icon: "calendar" },
+  { to: "/workspace/clientes", label: "Clientes", icon: "briefcase" },
+  { to: "/workspace/controle", label: "Controle", icon: "chart" },
 ] as const;
 const LEADERSHIP = { to: "/workspace/lideranca", label: "Liderança", icon: "target" } as const;
 
-/** Ações secundárias: continuam acessíveis, sem disputar a navegação principal. */
+/** Menos usados: continuam acessíveis, sem disputar a navegação principal. */
 const SECONDARY = [
-  { to: "/workspace/avaliacoes", label: "Avaliações", icon: "eye" },
+  { to: "/workspace/rotinas", label: "Rotinas", icon: "refresh" },
+  { to: "/workspace/metas", label: "Metas", icon: "flag" },
   { to: "/agencia/comunicacao", label: "Comunicação", icon: "message" },
 ] as const;
 

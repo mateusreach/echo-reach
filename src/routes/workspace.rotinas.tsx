@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
 import { LineTabs, Segmented } from "@/components/echo/controls";
 import { TeamRoutines } from "@/components/echo/team-routines";
+import { DayBoard } from "@/components/echo/day-board";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { WORK_TONE } from "@/components/echo/blocks";
@@ -30,10 +31,11 @@ function RoutinesPage() {
 }
 
 type Group = "status" | "pessoa" | "setor" | "cliente";
-type Period = "semana" | "quinzena" | "mes" | "tudo";
+type Period = "dia" | "semana" | "quinzena" | "mes" | "tudo";
 /** Fim do período: semana corrente (até domingo), próximos 14 dias ou mês corrente. */
 function periodEnd(p: Period) {
   const t = today();
+  if (p === "dia") return toISO(t);
   if (p === "semana") return toISO(addDays(t, (7 - t.getDay()) % 7));
   if (p === "quinzena") return toISO(addDays(t, 14));
   if (p === "mes") return toISO(new Date(t.getFullYear(), t.getMonth() + 1, 0));
@@ -54,6 +56,8 @@ function Routines() {
   if (q.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar as rotinas" actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar novamente</Button>} /></div>;
 
   const limit = periodEnd(period);
+  const periodPicker = <Segmented label="Período" value={period} onChange={setPeriod} items={[{ value: "dia", label: "Dia" }, { value: "semana", label: "Semana" }, { value: "quinzena", label: "Quinzena" }, { value: "mes", label: "Mês" }, { value: "tudo", label: "Tudo" }]} />;
+  if (period === "dia") return <div className="stack-lg"><div className="e-row wrap" style={{ gap: 10 }}>{periodPicker}<span className="e-caption">Quadro do dia: cada pessoa, com horário, ordem e passagem de demanda.</span></div><DayBoard /></div>;
   // Período: atrasadas + prazo até o fim do período. "Tudo" inclui também as sem prazo.
   const open_ = (q.data ?? []).filter((t) => t.status !== DONE && (limit === null || (!!t.due && t.due <= limit)));
   const keyOf = (t: OpsTask) => group === "status" ? t.status : group === "pessoa" ? t.owner ?? "Sem responsável" : group === "setor" ? t.sector ?? "Sem setor" : t.brand.name;
@@ -67,7 +71,7 @@ function Routines() {
       <div className="e-row between wrap" style={{ gap: 10 }}>
         <div className="e-row wrap" style={{ gap: 10 }}>
           <Segmented label="Agrupar por" value={group} onChange={setGroup} items={[{ value: "status", label: "Etapa" }, { value: "pessoa", label: "Pessoa" }, { value: "setor", label: "Setor" }, { value: "cliente", label: "Cliente" }]} />
-          <Segmented label="Período" value={period} onChange={setPeriod} items={[{ value: "semana", label: "Semana" }, { value: "quinzena", label: "Quinzena" }, { value: "mes", label: "Mês" }, { value: "tudo", label: "Tudo" }]} />
+          <Segmented label="Período" value={period} onChange={setPeriod} items={[{ value: "dia", label: "Dia" }, { value: "semana", label: "Semana" }, { value: "quinzena", label: "Quinzena" }, { value: "mes", label: "Mês" }, { value: "tudo", label: "Tudo" }]} />
         </div>
         <span className="e-caption tnum">{open_.length} tarefas abertas{limit ? ` até ${ddmm(limit)} (inclui atrasadas)` : " · incluindo sem prazo"}</span>
       </div>

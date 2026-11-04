@@ -55,6 +55,8 @@ export type OpsTask = {
   reviewPriority?: number;
   reviewPosition?: number;
   reviewAt?: string | null;
+  /** Ordem no quadro do dia da pessoa (arrastar para cima/baixo). */
+  dayPosition?: number | null;
 };
 
 export const DONE: WorkStatus = "Concluído";
@@ -156,7 +158,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
     id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
-    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null,
+    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null, dayPosition: t.day_position ?? null,
   }));
 }
 
@@ -182,7 +184,7 @@ export async function setTaskStatus(id: string, status: WorkStatus, opts: { from
   await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
 }
 
-export type TaskPatch = Partial<Pick<OpsTask, "attachments" | "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial">>;
+export type TaskPatch = Partial<Pick<OpsTask, "attachments" | "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial" | "dayPosition">>;
 export async function patchTask(id: string, patch: TaskPatch) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); return; }
   const row: Record<string, unknown> = {};
@@ -207,6 +209,7 @@ export async function patchTask(id: string, patch: TaskPatch) {
   if ("requiresReview" in patch) row.requires_review = patch.requiresReview;
   if ("reviewChecklist" in patch) row.review_checklist = patch.reviewChecklist;
   if ("reviewText" in patch) row.review_text = patch.reviewText;
+  if ("dayPosition" in patch) row.day_position = patch.dayPosition ?? null;
   if ("attachments" in patch) row.attachments = patch.attachments ?? [];
   if ("likeMaterial" in patch) { row.like_approval = !!patch.likeMaterial; row.material_type = patch.likeMaterial || null; }
   await updateTask(id, row as never);
@@ -365,10 +368,20 @@ export async function submitInternalReview(task: OpsTask, input: { decision: "ap
   if (!isDemoMode()) {
     const { data, error } = await db.rpc("echo_decide_internal_review", { p_task: task.id, p_decision: input.decision, p_phrases: input.phrases, p_comment: input.comment, p_checklist: input.checklist });
     if (error) throw error;
+    // Qualquer pessoa da equipe pode avaliar: quem avaliou sem estar escalado passa a constar como avaliador
+    // (assim a peça segue no quadro em "Em ajuste"/"Aprovadas").
+    if (!task.reviewOwnerId) {
+      // Melhor esforço: a decisão já foi gravada; o registro do avaliador não pode desfazê-la.
+      try {
+        const { data: auth } = await supabase.auth.getUser();
+        if (auth.user) await db.from("workspace_tasks").update({ review_owner_id: auth.user.id }).eq("id", task.id);
+      } catch { /* segue sem registrar o avaliador */ }
+    }
     return data as WorkStatus;
   }
   const current = demo().tasks.find((t) => t.id === task.id);
   if (!current || current.status !== "Avaliação interna") throw new Error("A tarefa já saiu da avaliação interna. Atualize a fila.");
+  if (!current.reviewOwnerId) current.reviewOwnerId = "u-helena";
   await writeReview(task, { scope: "interna", decision: input.decision, phrases: input.phrases, comment: input.comment.trim() || null, checklist: input.checklist });
   // A aprovação interna conclui a tarefa; enviar ao cliente é uma ação manual independente.
   const next: WorkStatus = input.decision === "ajuste" ? "Ajuste" : DONE;

@@ -1,20 +1,21 @@
 import { RequestInbox } from "@/components/echo/request-inbox";
 import { MyPanel } from "@/components/echo/my-panel";
+import { DayBoard } from "@/components/echo/day-board";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
-import { Icon, type IconName } from "@/components/echo/icon";
+import { Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
+import { Icon } from "@/components/echo/icon";
 import { Panel, StatTile } from "@/components/echo/blocks";
 import { stagger } from "@/components/echo/motion";
-import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
+import { TaskDrawer } from "@/components/echo/task-drawer";
 import { RISK_LABELS, toISO, today, type RiskLevel } from "@/lib/workspace-data";
 import { DONE, daysSince, isLateTask, listOpsFronts, listOpsTasks, myName, remindClient, type OpsTask, taskContext } from "@/lib/ops-data";
 import { loadAgencySettings } from "@/lib/settings-data";
 
 export const Route = createFileRoute("/workspace/")({
-  head: () => ({ meta: [{ title: "Visão geral · Workspace · Echo" }, { name: "description", content: "O que precisa de atenção hoje na operação." }] }),
+  head: () => ({ meta: [{ title: "Hoje · Workspace · Echo" }, { name: "description", content: "O quadro do dia da equipe: entregas, ajustes, demandas offline e o que cada pessoa faz hoje." }] }),
   component: Overview,
 });
 
@@ -56,28 +57,32 @@ function Overview() {
         <span className="e-caption e-ellipsis" style={{ display: "block" }}>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : ""}{t.owner ? ` · ${t.owner}` : " · sem responsável"}</span>
       </span>
       {extra}
-      {t.due && <span className={`team-due tnum${isLateTask(t) ? " late" : ""}`}>{ddmm(t.due)}</span>}
-      <StatusMenu task={t} onChanged={refresh} />
     </div>
   );
-  const list = (items: OpsTask[], emptyIcon: IconName, empty: string, extra?: (t: OpsTask) => React.ReactNode) =>
-    items.length ? <div className="now-list">{items.slice(0, 8).map((t) => row(t, extra?.(t)))}{items.length > 8 && <span className="e-caption" style={{ padding: "4px 8px" }}>+{items.length - 8} {items.length - 8 === 1 ? "outra" : "outras"}</span>}</div> : <EmptyState compact icon={emptyIcon} title={empty} />;
+  const internal = review.filter((t) => t.status === "Avaliação interna").sort((a, b) => (b.reviewPriority ?? 0) - (a.reviewPriority ?? 0) || a.since.localeCompare(b.since));
 
   return (
     <div className="stack-lg" ref={root}>
-      <MyPanel page="workspace" />
       <RequestInbox />
       <div className="stat-row">
         <StatTile label="Minhas para hoje" value={mine.length} icon="user" tone="var(--env-workspace)" />
-        <StatTile label="Atrasadas" value={late.length} icon="alert" tone="var(--danger)" />
-        <StatTile label="Em avaliação" value={review.length} icon="eye" tone="var(--review)" />
-        <StatTile label="Sem responsável" value={unassigned.length} icon="users" tone="var(--warn)" />
+        <StatTile label="Atrasadas" value={late.length} icon="alert" tone="var(--danger)" to="/workspace/demandas" />
+        <StatTile label="Para avaliar" value={internal.length} icon="eye" tone="var(--review)" to="/workspace/avaliacoes" />
+        <StatTile label="Sem responsável" value={unassigned.length} icon="users" tone="var(--warn)" to="/workspace/demandas" />
         <StatTile label="Frentes em risco" value={attention.length} icon="flag" tone="var(--danger)" to="/workspace/controle" />
       </div>
 
+      <DayBoard />
+
       <div className="grid-2">
-        <Panel title="Minhas de hoje" icon="user" count={mine.length} tone="var(--env-workspace)">{list(mine, "checkCircle", "Nada seu vence hoje.")}</Panel>
-        <Panel title="Atrasadas" icon="alert" count={late.length} tone="var(--danger)">{list(late, "checkCircle", "Nenhuma tarefa atrasada.", (t) => <Badge tone="late">{daysSince(t.due!)}d</Badge>)}</Panel>
+        <Panel title="Para avaliar · qualquer pessoa da equipe" icon="eye" count={internal.length} tone="var(--review)" action={<Link to="/workspace/avaliacoes" className="e-link" style={{ fontSize: 13 }}>Avaliações <Icon name="arrowRight" size="sm" /></Link>}>
+          {internal.length ? <div className="now-list">{internal.slice(0, 8).map((t) => row(t, (
+            <span className="e-row" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+              {t.reviewAt && <Badge tone="glass">{new Date(t.reviewAt).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
+              <Link to="/workspace/avaliacoes" search={{ avaliar: t.id } as never} className="e-btn secondary sm"><Icon name="eye" size="sm" /> Avaliar</Link>
+            </span>
+          )))}{internal.length > 8 && <span className="e-caption" style={{ padding: "4px 8px" }}>+{internal.length - 8} na fila</span>}</div> : <EmptyState compact icon="eye" title="Nada esperando avaliação interna" />}
+        </Panel>
         <Panel title="Aguardando o cliente" icon="heart" count={waiting.length} tone="var(--env-like)">
           {waiting.length ? <div className="now-list">{waiting.slice(0, 8).map((t) => row(t, (
             <span className="e-row" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
@@ -86,19 +91,17 @@ function Overview() {
             </span>
           )))}</div> : <EmptyState compact icon="heart" title={`Nada com o cliente há ${threshold} dias ou mais`} />}
         </Panel>
-        <Panel title="Em avaliação" icon="eye" count={review.length} tone="var(--review)">{list(review, "eye", "Nada em avaliação.", (t) => <Badge tone="glass">{t.status === "Avaliação interna" ? "Interna" : "Cliente"}</Badge>)}</Panel>
-        <Panel title="Sem responsável" icon="users" count={unassigned.length} tone="var(--warn)">{list(unassigned, "checkCircle", "Tudo tem dono.")}</Panel>
-        <Panel title="Clientes que precisam de atenção" icon="flag" count={attention.length} tone="var(--danger)" action={<Link to="/workspace/controle" className="e-link" style={{ fontSize: 13 }}>Controle <Icon name="arrowRight" size="sm" /></Link>}>
-          {attention.length ? <div className="now-list">{attention.slice(0, 8).map((f) => (
+        {attention.length > 0 && <Panel title="Clientes que precisam de atenção" icon="flag" count={attention.length} tone="var(--danger)" action={<Link to="/workspace/controle" className="e-link" style={{ fontSize: 13 }}>Controle <Icon name="arrowRight" size="sm" /></Link>}>
+          <div className="now-list">{attention.slice(0, 8).map((f) => (
             <Link key={f.front.id} to="/workspace/controle" className="ops-row">
               <ClientLogo name={f.brand.name} logoUrl={f.brand.logo_url} size="sm" />
               <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{f.brand.name} · {f.front.name}</b><span className="e-caption">{f.front.approved_until ? `aprovado até ${ddmm(f.front.approved_until)}` : "sem aprovação"} · antecedência {f.front.lead_days}d</span></span>
               <Badge tone={RISK_TONE[f.level]} dot>{RISK_LABELS[f.level]}</Badge>
             </Link>
-          ))}</div> : <EmptyState compact icon="checkCircle" title="Todos os clientes cobertos" />}
-        </Panel>
+          ))}</div>
+        </Panel>}
+        <MyPanel page="workspace" />
       </div>
-      {me.data && <p className="e-caption" style={{ margin: 0 }}><Avatar name={me.data} size="xs" /> Visão de {me.data}. “Aguardando o cliente” mostra materiais em Avaliação externa há {threshold} dias úteis ou mais (padrão do Like).</p>}
       <TaskDrawer task={task} onClose={() => setOpen(null)} onChanged={refresh} />
     </div>
   );
