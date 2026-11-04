@@ -4068,6 +4068,90 @@ export type Database = {
           },
         ]
       }
+      team_day_items: {
+        Row: {
+          brand_id: string | null
+          created_at: string
+          created_by: string | null
+          day: string
+          done_at: string | null
+          done_by: string | null
+          event_time: string | null
+          id: string
+          organization_id: string
+          owner_id: string | null
+          position: number
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          brand_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day: string
+          done_at?: string | null
+          done_by?: string | null
+          event_time?: string | null
+          id?: string
+          organization_id: string
+          owner_id?: string | null
+          position?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          done_at?: string | null
+          done_by?: string | null
+          event_time?: string | null
+          id?: string
+          organization_id?: string
+          owner_id?: string | null
+          position?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_day_items_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_day_items_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_day_items_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_day_items_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_day_items_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       team_days_off: {
         Row: {
           day: string
@@ -4989,6 +5073,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           created_by: string | null
+          day_position: number | null
           delivery_agreed_at: string | null
           delivery_agreed_by: string | null
           due_date: string | null
@@ -5030,6 +5115,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
+          day_position?: number | null
           delivery_agreed_at?: string | null
           delivery_agreed_by?: string | null
           due_date?: string | null
@@ -5071,6 +5157,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
+          day_position?: number | null
           delivery_agreed_at?: string | null
           delivery_agreed_by?: string | null
           due_date?: string | null

@@ -64,6 +64,13 @@
       "when": 1793736655252,
       "tag": "0008_echo_controle_equipe",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793803883766,
+      "tag": "0009_20261105090000_echo_quadro_do_dia",
+      "breakpoints": true
     }
   ]
 }
