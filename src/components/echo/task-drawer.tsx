@@ -88,7 +88,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   const idx = WORK_STATUSES.indexOf(t.status);
   const owners = [...new Set([...(people.data ?? []).map((p) => p.name), ...(t.owner ? [t.owner] : [])])];
   return (
-    <Drawer open={!!task} onClose={onClose} eyebrow={`${t.brand.name}${taskContext(t) ? ` · ${taskContext(t)}` : " · tarefa avulsa"}`} title={t.title}
+    <Drawer open={!!task} onClose={onClose} eyebrow={`${t.brand.name}${taskContext(t) ? ` · ${taskContext(t)}` : t.offline ? " · demanda offline" : " · tarefa avulsa"}`} title={t.title}
       footer={<><Button variant="ghost" onClick={onClose}>Fechar</Button><Button icon="check" loading={saving} disabled={!dirty || !d.title.trim()} onClick={async () => {
         setSaving(true);
         try { const p: TaskPatch = { attachments: d.attachments, clientVisible: d.clientVisible, likeMaterial: d.likeMaterial || null, title: d.title.trim(), sector: d.sector.trim() || null, owner: d.owner || null, due: d.due || null, note: d.note || null, time: d.time || null, location: d.location || null, urgency: d.urgency || null, highlighted: d.highlighted, pinned: d.pinned, requiresReview: d.requiresReview, reviewChecklist: d.reviewChecklist || null, reviewText: d.reviewText || null }; await patchTask(t.id, p); toast.success("Tarefa atualizada"); onChanged(); onClose(); }

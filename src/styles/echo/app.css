@@ -1840,3 +1840,27 @@ a.agenda-work-main:hover b { text-decoration: underline; }
 .db-add .db-time { width: 86px; }
 .ds-progress { grid-template-columns: minmax(0, 1fr) auto; }
 .ds-progress .ld-progress { min-width: 40px; }
+
+/* Quadro do dia v2: filtros, período, nomenclatura dos prazos e entregas clicáveis. */
+.db-filters { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(170px, 1fr) minmax(170px, 1fr) auto auto; gap: 8px; align-items: center; }
+.db-filters .e-input { min-height: 38px; }
+@media (max-width: 900px) { .db-filters { grid-template-columns: 1fr 1fr; } .db-filters > .e-field:first-child, .db-filters > div:first-child { grid-column: 1 / -1; } }
+.db-hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.35; padding: 0 2px; }
+.db-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.db-due { font-size: 11.5px; color: var(--ink-2); font-weight: 550; }
+.db-due.late, .db-late { color: var(--danger, #dc2626); font-weight: 600; }
+.db-status .status-trigger { transform: scale(.92); transform-origin: left center; }
+.db-row.lane > .db-main { display: grid; gap: 2px; }
+.db-row.lane > svg { color: var(--ink-3); flex: none; }
+.db-row.lane:hover { box-shadow: var(--glass-inset, none), 0 0 0 1px var(--line); }
+.db-late-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 2px; color: var(--danger, #dc2626); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.db-lane .e-btn.ghost { justify-self: start; }
+.db-weekstrip { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.db-wday { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--hover); color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.db-wday b { font-size: 13px; text-transform: capitalize; }
+.db-wday span { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-wday.today { box-shadow: inset 0 0 0 2px var(--env-workspace); }
+.db-wday.off { opacity: .6; }
+.db-wday:hover { background: var(--solid, var(--surface)); }
+@media (max-width: 720px) { .db-weekstrip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dm-title b .e-badge { margin-left: 6px; vertical-align: middle; }

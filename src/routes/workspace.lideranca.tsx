@@ -7,6 +7,7 @@ import { Checkbox, Field, LineTabs, Segmented, Select } from "@/components/echo/
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { Drawer } from "@/components/echo/overlays";
+import { DeliveryDrawer, type DeliveryRow } from "@/components/echo/delivery-drawer";
 import { listPickable } from "@/lib/team-data";
 import { WORK_STATUSES } from "@/lib/workspace-data";
 import { useAccess } from "@/components/echo/session";
@@ -137,7 +138,7 @@ function AddDeliverable({ onAdd }: { onAdd: (title: string, due: string | null) 
 
 // ----- Cronograma da semana: entregas acordadas com a liderança ----------------------------------
 
-type Row = { d: Deliverable; client: { id: string; name: string; slug: string; logoUrl: string | null } | undefined; tasks: OpsTask[]; done: number; late: number; target: string | null };
+type Row = DeliveryRow;
 
 function DeliverySchedule({ leader }: { leader: boolean }) {
   const qc = useQueryClient();
@@ -319,58 +320,6 @@ function workday(iso: string, step: 1 | -1) {
 }
 /** Hoje, ou o próximo dia útil se hoje for fim de semana. */
 const workToday = () => (isWeekend(todayISO()) ? workday(todayISO(), 1) : todayISO());
-
-/** Desdobramentos de uma entrega: as demandas por trás dela, de quem são e onde estão. */
-function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onChanged, onDay, onOwner, onDone }: {
-  row: Row | null; leader: boolean; days: ReturnType<typeof weekDays>; team: { id: string; name: string }[]; draftDay: string | null;
-  onClose: () => void; onChanged: () => void; onDay: (id: string, day: string) => void; onOwner: (id: string, owner: string) => void; onDone: (id: string, v: boolean) => void;
-}) {
-  const [task, setTask] = useState<string | null>(null);
-  if (!row) return <Drawer open={false} onClose={onClose} title="" />;
-  const { d, client, tasks } = row;
-  const today = todayISO();
-  const byStatus = WORK_STATUSES.map((s) => ({ s, list: tasks.filter((t) => t.status === s) })).filter((g) => g.list.length);
-  return (
-    <Drawer open={!!row} onClose={onClose} eyebrow={client?.name ?? "Entrega"} title={d.title}
-      footer={<>{client && <Link to={`/workspace/cliente/${client.slug}` as never} className="e-btn ghost">Abrir cliente</Link>}{leader && <Button variant={d.doneAt ? "secondary" : "primary"} icon={d.doneAt ? "refresh" : "check"} onClick={() => onDone(d.id, !d.doneAt)}>{d.doneAt ? "Reabrir entrega" : "Marcar entregue"}</Button>}</>}>
-      <div className="stack" style={{ gap: 16 }}>
-        <div className="grid-2" style={{ gap: 10 }}>
-          {leader ? <div className="e-field ds-day">
-              <span className="e-field-label">Dia combinado com a liderança</span>
-              <div className="e-input"><Icon name="calendar" size="sm" /><input type="date" value={draftDay ?? d.due ?? d.cardDue ?? ""} onChange={(e) => e.target.value && onDay(d.id, e.target.value)} aria-label="Dia da entrega" /></div>
-              <div className="ds-quick" role="group" aria-label="Atalhos de dia">
-                {[{ label: "Hoje", date: todayISO() }, { label: "Amanhã", date: shiftDays(todayISO(), 1) }, ...days.filter((x) => !x.off && x.date > shiftDays(todayISO(), 1)).map((x) => ({ label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", ""), date: x.date }))].map((o) => (
-                  <button key={o.label + o.date} type="button" className={`ds-chip${(draftDay ?? d.due ?? d.cardDue) === o.date ? " on" : ""}`} onClick={() => onDay(d.id, o.date)}>{o.label}</button>
-                ))}
-              </div>
-            </div>
-            : <div className="e-field"><span className="e-field-label">Dia combinado</span><span>{d.due ? ddmm(d.due) : d.cardDue ? `${ddmm(d.cardDue)} (prazo do card, a confirmar)` : "A acordar"}</span></div>}
-          {leader ? <Select label="Responsável pela entrega" value={d.ownerId ?? ""} onChange={(v) => onOwner(d.id, v)} options={[{ value: "", label: "Sem responsável" }, ...team.map((p) => ({ value: p.id, label: p.name }))]} />
-            : <div className="e-field"><span className="e-field-label">Responsável</span><span>{team.find((p) => p.id === d.ownerId)?.name ?? "—"}</span></div>}
-        </div>
-        {!d.due && d.cardDue && !draftDay && <span className="e-caption">Sem acordo ainda: vale o prazo do card do Workspace ({ddmm(d.cardDue)}), o mesmo que aparece na página do cliente.</span>}
-        {draftDay && <span className="e-caption" role="status">Dia alterado: confirme em “Confirmar acordos” no cronograma.</span>}
-        {d.agreedAt && <span className="e-caption">Acordada em {new Date(d.agreedAt).toLocaleDateString("pt-BR")}{d.doneAt ? ` · entregue em ${new Date(d.doneAt).toLocaleDateString("pt-BR")}` : ""}</span>}
-        {tasks.length === 0 ? <EmptyState compact icon="list" title="Sem demandas ligadas" text="Esta entrega não vem de um card do Workspace (ex.: relatório, reunião)." /> : <>
-          <div className="ds-sum"><span className="ld-progress"><i style={{ width: `${(row.done / tasks.length) * 100}%` }} /></span><span className="e-small"><b>{row.done}</b> de <b>{tasks.length}</b> demandas concluídas{row.late ? ` · ${row.late} atrasadas` : ""}</span></div>
-          {byStatus.map((g) => (
-            <div key={g.s} className="stack" style={{ gap: 6 }}>
-              <span className="e-label">{g.s} · {g.list.length}</span>
-              {g.list.map((t) => (
-                <div key={t.id} className={`ds-task${t.status !== DONE && t.due && t.due < today ? " late" : ""}`}>
-                  <button type="button" className="ds-task-main" onClick={() => setTask(t.id)}><b className="e-ellipsis">{t.title}</b><small>{t.owner ?? "sem responsável"}{t.due ? ` · prazo ${ddmm(t.due)}` : ""}</small></button>
-                  {t.owner && <Avatar name={t.owner} size="xs" />}
-                  <StatusMenu task={t} onChanged={onChanged} />
-                </div>
-              ))}
-            </div>
-          ))}
-        </>}
-      </div>
-      <TaskDrawer task={tasks.find((t) => t.id === task) ?? null} onClose={() => setTask(null)} onChanged={onChanged} />
-    </Drawer>
-  );
-}
 
 // ----- Demandas da equipe (detalhe por pessoa) -------------------------------------------------------------------------
 

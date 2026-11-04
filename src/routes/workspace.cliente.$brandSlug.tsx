@@ -80,7 +80,7 @@ function ClientOpsPage() {
         { value: "entregas", label: `Entregas · ${d.orders.length}`, icon: "kanban" },
         { value: "frentes", label: `Frentes · ${d.fronts.length}`, icon: "feed" },
         { value: "responsaveis", label: "Responsáveis", icon: "users" },
-        { value: "avulsas", label: `Tarefas avulsas · ${d.loose.length}`, icon: "inbox" },
+        { value: "avulsas", label: `Avulsas e offline · ${d.loose.length}`, icon: "inbox" },
       ]} />
       {tab === "entregas" && <Orders d={d} onOpenTask={setOpenTask} onChanged={refresh} />}
       {tab === "frentes" && <Fronts d={d} onChanged={refresh} onCreateDelivery={async (frontId) => { try { await createDeliveryForFront(d, frontId); refresh(); toast.success("Entrega do ciclo pronta", { description: "Agora aplique um modelo ou adicione tarefas." }); setTab("entregas"); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível criar a entrega."); } }} />}
@@ -206,6 +206,7 @@ function TaskStep({ t, n, onOpen, onChanged }: { t: OpsTask; n: number; onOpen: 
         <b className="e-ellipsis" style={{ display: "block" }}>{t.pinned && <Icon name="pin" size="sm" />} {t.title}</b>
         <span className="e-caption e-ellipsis" style={{ display: "block" }}>{[t.sector, t.due ? `prazo ${ddmm(t.due)}` : "sem prazo", t.time].filter(Boolean).join(" · ")}</span>
       </span>
+      {t.offline && <Badge tone="review">offline</Badge>}
       {t.likeMaterial && <Badge tone="glass" icon="heart">Like</Badge>}
       {t.requiresReview && <Badge tone="glass" icon="eye">Avaliação</Badge>}
       {isLateTask(t) && <Badge tone="late">Atrasada</Badge>}

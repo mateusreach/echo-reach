@@ -23,7 +23,7 @@ export const Route = createFileRoute("/workspace/demandas")({
 type SortKey = "due" | "title" | "brand" | "owner" | "status";
 const ddmm = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const EMPTY = { q: "", brand: "", front: "", owner: "", status: "", sector: "", urgency: "", done: false };
+const EMPTY = { q: "", brand: "", front: "", owner: "", status: "", sector: "", urgency: "", done: false, origin: "" };
 
 function Demands() {
   const qc = useQueryClient();
@@ -50,6 +50,7 @@ function Demands() {
   const shown = all
     .filter((t) => (f.done || t.status !== DONE) && (!f.brand || t.brand.id === f.brand) && (!f.front || t.frontName === f.front) && (!f.owner || (f.owner === "__none" ? !t.owner : t.owner === f.owner))
       && (!f.status || t.status === f.status) && (!f.sector || t.sector === f.sector) && (!f.urgency || (f.urgency === "atrasada" ? isLateTask(t) : t.urgency === f.urgency))
+      && (!f.origin || (f.origin === "offline" ? !!t.offline : !t.offline))
       && (!f.q || norm(`${t.title} ${t.owner ?? ""} ${t.sector ?? ""} ${t.brand.name}`).includes(norm(f.q))))
     .sort((a, b) => {
       const v = (t: OpsTask) => sort.key === "due" ? t.due ?? "9999" : sort.key === "title" ? t.title : sort.key === "brand" ? t.brand.name : sort.key === "owner" ? t.owner ?? "~" : String(WORK_STATUSES.indexOf(t.status));
@@ -105,7 +106,7 @@ function Demands() {
         </div>
       </div>
 
-      <Segmented label="Tipo de trabalho" value={mode} onChange={setMode} items={[{ value: "demandas", label: "Demandas / entregas" }, { value: "tarefas", label: "Tarefas / etapas" }]} />
+      <Segmented label="Tipo de trabalho" value={mode} onChange={setMode} items={[{ value: "demandas", label: "Demandas / entregas" }, { value: "tarefas", label: "Tarefas, etapas e offline" }]} />
       {mode === "demandas" ? <DemandList /> : <>
       <div className="filter-bar e-glass">
         <Field icon="search" placeholder="Buscar por título, responsável, setor ou cliente" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Buscar demandas" />
@@ -115,6 +116,7 @@ function Demands() {
           <Select value={f.owner} onChange={(v) => setF({ ...f, owner: v })} options={[{ value: "", label: "Todos os responsáveis" }, { value: "__none", label: "Sem responsável" }, ...owners.map((x) => ({ value: x, label: x }))]} />
           <Select value={f.status} onChange={(v) => setF({ ...f, status: v })} options={[{ value: "", label: "Todas as etapas" }, ...WORK_STATUSES.map((s) => ({ value: s, label: s }))]} />
           <Select value={f.sector} onChange={(v) => setF({ ...f, sector: v })} options={[{ value: "", label: "Todos os setores" }, ...(sectors.data ?? []).map((s) => ({ value: s.name, label: s.name }))]} />
+          <Select value={f.origin} onChange={(v) => setF({ ...f, origin: v })} options={[{ value: "", label: "Planejadas e offline" }, { value: "offline", label: "Só demandas offline" }, { value: "planejada", label: "Só planejadas" }]} />
           <Select value={f.urgency} onChange={(v) => setF({ ...f, urgency: v })} options={[{ value: "", label: "Qualquer prioridade" }, { value: "atrasada", label: "Atrasadas" }, { value: "urgente", label: "Urgente" }, { value: "alta", label: "Alta" }]} />
         </div>
         <div className="e-row between wrap" style={{ gap: 8 }}>
@@ -151,7 +153,7 @@ function Demands() {
           {shown.map((t) => (
             <div key={t.id} data-row={t.id} className={`dm-row${sel.includes(t.id) ? " sel" : ""}${t.status === DONE ? " done" : ""}`} onClick={() => setOpen(t.id)}>
               <span onClick={(e) => e.stopPropagation()}><Checkbox checked={sel.includes(t.id)} onChange={(v) => setSel(v ? [...sel, t.id] : sel.filter((x) => x !== t.id))} label={<span className="e-sr">Selecionar {t.title}</span>} /></span>
-              <span className="dm-title"><b className="e-ellipsis">{t.pinned && <Icon name="pin" size="sm" />} {t.title}</b><small className="e-caption e-ellipsis">{[taskContext(t), t.sector].filter(Boolean).join(" · ") || "Avulsa"}</small></span>
+              <span className="dm-title"><b className="e-ellipsis">{t.pinned && <Icon name="pin" size="sm" />} {t.title}{t.offline && <Badge tone="review">offline</Badge>}</b><small className="e-caption e-ellipsis">{[taskContext(t), t.sector].filter(Boolean).join(" · ") || (t.offline ? "Demanda offline" : "Avulsa")}</small></span>
               <span className="dm-brand"><ClientLogo name={t.brand.name} size="sm" /><span className="e-ellipsis">{t.brand.name}</span></span>
               <span className="dm-owner">{t.owner ? <><Avatar name={t.owner} size="xs" /><span className="e-ellipsis">{t.owner}</span></> : <span className="e-caption">Sem responsável</span>}</span>
               <span className={`dm-due tnum${isLateTask(t) ? " late" : ""}`}>{ddmm(t.due)}{t.urgency === "urgente" && <Badge tone="late">Urgente</Badge>}</span>

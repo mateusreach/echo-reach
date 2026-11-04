@@ -85,7 +85,9 @@ export async function updateDeliverable(id: string, patch: { title?: string; due
 
 /** Entregas dos meses que a semana toca (a semana pode atravessar dois meses). */
 export async function listDeliverablesForRange(from: string, to: string): Promise<Deliverable[]> {
-  const months = [...new Set([`${from.slice(0, 7)}-01`, `${to.slice(0, 7)}-01`])];
+  // Todos os meses do intervalo (o quadro olha até 45 dias para trás para achar atrasadas).
+  const months: string[] = [];
+  for (let m = new Date(`${from.slice(0, 7)}-01T12:00:00`); isoOf(m).slice(0, 7) <= to.slice(0, 7); m.setMonth(m.getMonth() + 1)) months.push(`${isoOf(m).slice(0, 7)}-01`);
   return (await Promise.all(months.map(listDeliverables))).flat();
 }
 

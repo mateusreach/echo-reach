@@ -57,6 +57,8 @@ export type OpsTask = {
   reviewAt?: string | null;
   /** Ordem no quadro do dia da pessoa (arrastar para cima/baixo). */
   dayPosition?: number | null;
+  /** Demanda offline: surgiu fora do planejamento, mas é uma tarefa completa (pode ter cliente, material e avaliação). */
+  offline?: boolean;
 };
 
 export const DONE: WorkStatus = "Concluído";
@@ -116,6 +118,12 @@ function buildDemo(): DemoOps {
   });
   // A pessoa do exemplo (Helena) tem algumas tarefas para hoje.
   tasks.filter((t) => t.status !== DONE && t.due && t.due <= iso(0)).slice(0, 4).forEach((t, i) => { t.owner = "Helena Duarte"; if (i < 2) t.due = iso(0); });
+  // Demandas offline do exemplo: surgiram fora do planejamento, com vencimentos diferentes.
+  const offBrand = (slug: string) => { const t = tasks.find((x) => x.brand.slug === slug); return t ? t.brand : tasks[0].brand; };
+  tasks.push(
+    { id: "off1", title: "Confirmar gravação com o cliente", brand: offBrand("emporium"), frontId: null, frontName: null, workOrderId: null, status: "Parada", owner: "Rafael Monteiro", due: iso(0), time: "10:00", sector: "Atendimento", note: "Cliente pediu por WhatsApp para confirmar o horário da gravação de sexta.", requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null, offline: true },
+    { id: "off2", title: "Arte extra para o Dia do Cliente", brand: offBrand("zelus"), frontId: null, frontName: null, workOrderId: null, status: "Iniciada", owner: "Camila Rocha", due: iso(2), time: null, sector: "Criação / Entrega", note: "Pedido de última hora: um post estático.", requiresReview: true, since: nowISO(), remindedAt: null, likeMaterial: null, offline: true, urgency: "urgente" },
+  );
   // Exemplo do portal: duas demandas da Fina compartilhadas com a cliente.
   tasks.filter((t) => t.brand.slug === "fina-fragrancia").slice(0, 2).forEach((t) => { t.clientVisible = true; });
   return { fronts, tasks, cycles: new Map() };
@@ -158,7 +166,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
     id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
-    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null, dayPosition: t.day_position ?? null,
+    time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null, dayPosition: t.day_position ?? null, offline: !!t.offline,
   }));
 }
 
@@ -184,7 +192,7 @@ export async function setTaskStatus(id: string, status: WorkStatus, opts: { from
   await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
 }
 
-export type TaskPatch = Partial<Pick<OpsTask, "attachments" | "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial" | "dayPosition">>;
+export type TaskPatch = Partial<Pick<OpsTask, "attachments" | "clientVisible" | "reviewOwnerId" | "reviewPriority" | "reviewPosition" | "reviewAt" | "owner" | "due" | "note" | "sector" | "title" | "time" | "location" | "urgency" | "highlighted" | "pinned" | "requiresReview" | "reviewChecklist" | "reviewText" | "likeMaterial" | "dayPosition" | "offline">>;
 export async function patchTask(id: string, patch: TaskPatch) {
   if (isDemoMode()) { const t = demo().tasks.find((x) => x.id === id); if (t) Object.assign(t, patch); return; }
   const row: Record<string, unknown> = {};
@@ -209,6 +217,7 @@ export async function patchTask(id: string, patch: TaskPatch) {
   if ("requiresReview" in patch) row.requires_review = patch.requiresReview;
   if ("reviewChecklist" in patch) row.review_checklist = patch.reviewChecklist;
   if ("reviewText" in patch) row.review_text = patch.reviewText;
+  if ("offline" in patch) row.offline = !!patch.offline;
   if ("dayPosition" in patch) row.day_position = patch.dayPosition ?? null;
   if ("attachments" in patch) row.attachments = patch.attachments ?? [];
   if ("likeMaterial" in patch) { row.like_approval = !!patch.likeMaterial; row.material_type = patch.likeMaterial || null; }
@@ -277,13 +286,16 @@ export async function resolveOwnerId(name: string | null): Promise<string | null
   return matches[0]?.id ?? null;
 }
 
-export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null }) {
+export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null; offline?: boolean; requiresReview?: boolean; urgency?: string | null }) {
   if (isDemoMode()) {
-    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: false, since: nowISO(), remindedAt: null, likeMaterial: null });
+    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: !!input.requiresReview, since: nowISO(), remindedAt: null, likeMaterial: null, offline: !!input.offline, urgency: input.urgency ?? null });
     return;
   }
   const ownerId = await resolveOwnerId(input.owner);
-  const { error } = await db.from("workspace_tasks").insert({ owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, event_time: input.time || null, note: input.note ?? null, status: "Parada" });
+  const row: Record<string, unknown> = { owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, event_time: input.time || null, note: input.note ?? null, status: "Parada", requires_review: !!input.requiresReview };
+  if (input.offline) row.offline = true;
+  if (input.urgency) row.urgency = input.urgency;
+  const { error } = await db.from("workspace_tasks").insert(row);
   if (error) throw error;
 }
 
