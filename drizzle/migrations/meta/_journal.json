@@ -78,6 +78,13 @@
       "when": 1793808124494,
       "tag": "0010_20261105120000_echo_demanda_offline",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793881004291,
+      "tag": "0011_20261106090000_echo_agendamentos",
+      "breakpoints": true
     }
   ]
 }
