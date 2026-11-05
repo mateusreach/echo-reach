@@ -1823,6 +1823,111 @@ export type Database = {
           },
         ]
       }
+      content_schedule: {
+        Row: {
+          brand_id: string
+          collab_brand_ids: string[]
+          created_at: string
+          created_by: string | null
+          day: string
+          event_time: string | null
+          id: string
+          kind: string
+          line: string
+          note: string | null
+          position: number
+          status: string
+          task_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          collab_brand_ids?: string[]
+          created_at?: string
+          created_by?: string | null
+          day: string
+          event_time?: string | null
+          id?: string
+          kind: string
+          line?: string
+          note?: string | null
+          position?: number
+          status?: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          collab_brand_ids?: string[]
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          event_time?: string | null
+          id?: string
+          kind?: string
+          line?: string
+          note?: string | null
+          position?: number
+          status?: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_schedule_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_schedule_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_schedule_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_schedule_lines: {
+        Row: {
+          brand_id: string
+          created_at: string
+          id: string
+          name: string
+          position: number
+        }
+        Insert: {
+          brand_id: string
+          created_at?: string
+          id?: string
+          name: string
+          position?: number
+        }
+        Update: {
+          brand_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_schedule_lines_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conteudos: {
         Row: {
           attachments: Json
