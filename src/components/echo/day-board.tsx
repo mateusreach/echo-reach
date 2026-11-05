@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { DeliveryDrawer, deliveryRow } from "./delivery-drawer";
 import { WorkComposer } from "./work-composer";
+import { usePointerDrag } from "./pointer-drag";
 import { useAccess } from "./session";
 import { listPickable } from "@/lib/team-data";
 import { listPortfolio } from "@/lib/clients-data";
@@ -37,8 +38,6 @@ export function DayBoard() {
   const [day, setDay] = useState(todayISO);
   const [open, setOpen] = useState<string | null>(null);
   const [openDelivery, setOpenDelivery] = useState<string | null>(null);
-  const [drag, setDrag] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
   const [person, setPerson] = useState("");
   const [client, setClient] = useState("");
   const [q, setQ] = useState("");
@@ -52,6 +51,9 @@ export function DayBoard() {
   const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, staleTime: 60_000 });
   const off = useQuery({ queryKey: ["off-days", mondayOf(day)], queryFn: () => listOffDays(mondayOf(day), shift(mondayOf(day), 4)), retry: 0 });
   const refresh = () => { for (const k of ["ops-tasks", "deliverables-range", "deliverables", "client-ops"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const dropRef = { current: (_id: string, _col: string, _before: string | null) => {} };
+  const { dragId: drag, over: overTarget, handle } = usePointerDrag((id, t) => dropRef.current(id, t.col, t.before));
+  const over = overTarget?.col ?? null;
 
   if (tasks.isLoading || people.isLoading) return <div className="db-wrap"><Skeleton h={140} r={20} /><Skeleton h={320} r={20} /></div>;
   if (tasks.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar o quadro" actions={<Button variant="secondary" icon="refresh" onClick={() => tasks.refetch()}>Tentar novamente</Button>} /></div>;
@@ -103,12 +105,21 @@ export function DayBoard() {
     const changes = reorderIds(list.map((t) => t.id), id, beforeId);
     return run(async () => { for (const c of changes) { const t = list.find((x) => x.id === c.id); if (t && t.dayPosition !== c.position) await patchTask(t.id, { dayPosition: c.position }); } });
   };
-  const drop = (col: string, beforeId: string | null) => {
-    const id = drag; setDrag(null); setOver(null);
+  const drop = (id: string, col: string, beforeId: string | null) => {
     const t = all.find((x) => x.id === id);
     if (!t) return;
-    if (personOf(t) !== col) void handoff(t, col); else void reorder(col, t.id, beforeId);
+    if (personOf(t) === col) { void reorder(col, t.id, beforeId); return; }
+    // Passa para a outra pessoa já na posição onde foi solta.
+    const name = col === NONE ? null : nameOf(col);
+    const before = { owner: t.owner, pos: t.dayPosition ?? null };
+    const target = columns.get(col) ?? [];
+    const order = reorderIds(target.map((x) => x.id), t.id, beforeId);
+    void run(async () => {
+      await patchTask(t.id, { owner: name, dayPosition: order.find((o) => o.id === t.id)!.position });
+      for (const o of order) { const x = target.find((y) => y.id === o.id); if (x && x.dayPosition !== o.position) await patchTask(x.id, { dayPosition: o.position }); }
+    }, name ? `${t.title} passada para ${name}` : "Sem responsável", () => patchTask(t.id, { owner: before.owner, dayPosition: before.pos }));
   };
+  dropRef.current = drop;
   const toggle = (t: OpsTask, done: boolean) => {
     if (done && t.requiresReview && t.status !== "Avaliação interna") { toast.message("Esta demanda passa por avaliação interna", { description: "Abra a demanda e envie para avaliação: quem avaliar conclui." }); setOpen(t.id); return; }
     return run(() => setTaskStatus(t.id, done ? DONE : "Iniciada", { from: t.status }), done ? `Concluída · ${t.title}` : "Reaberta", done ? () => setTaskStatus(t.id, t.status) : undefined);
@@ -132,11 +143,9 @@ export function DayBoard() {
       ...team.filter((p) => p.id !== personOf(t)).map((p) => ({ label: p.name, onSelect: () => void handoff(t, p.id) })),
     ];
     return (
-      <li key={t.id} className={`db-row${done ? " done" : ""}${late ? " late" : ""}${t.offline ? " offline" : ""}${drag === t.id ? " dragging" : ""}`}
-        draggable={!!col} onDragStart={col ? (ev) => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", t.id); setDrag(t.id); } : undefined} onDragEnd={() => { setDrag(null); setOver(null); }}
-        onDragOver={col ? (ev) => { if (drag && drag !== t.id) { ev.preventDefault(); ev.stopPropagation(); setOver(col); } } : undefined}
-        onDrop={col ? (ev) => { ev.preventDefault(); ev.stopPropagation(); drop(col, t.id); } : undefined}>
-        {col && <span className="db-grip" aria-hidden="true"><Icon name="grip" size="sm" /></span>}
+      <li key={t.id} className={`db-row${done ? " done" : ""}${late ? " late" : ""}${t.offline ? " offline" : ""}${drag === t.id ? " dragging" : ""}${col && overTarget?.col === col && overTarget.before === t.id && drag !== t.id ? " drop-before" : ""}`}
+        {...(col ? { "data-drag-row": t.id, ...handle(t.id) } : {})}>
+        {col && <span className="db-grip" aria-hidden="true" title="Arraste para mudar a ordem ou passar para outra pessoa"><Icon name="grip" size="sm" /></span>}
         <Checkbox checked={done} onChange={(v) => toggle(t, v)} label={<span className="e-sr">Concluir {t.title}</span>} />
         <span className="db-body">
           <button type="button" className="db-main" onClick={() => setOpen(t.id)} title="Abrir para editar e trabalhar">
@@ -242,10 +251,9 @@ export function DayBoard() {
       </div>}
 
       {cols.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState compact icon="checkCircle" title={filtered ? "Nada com esses filtros" : "Nada para este período"} /></div> : (
-        <div className="db-people" role="list" aria-label="Demandas de cada pessoa">
+        <div className="db-people" role="list" aria-label="Demandas de cada pessoa" data-drag-scroll>
           {cols.map(([col, list]) => (
-            <section key={col} role="listitem" className={`db-col${over === col ? " drop" : ""}${col === meId ? " me" : ""}`}
-              onDragOver={(ev) => { if (drag) { ev.preventDefault(); setOver(col); } }} onDragLeave={() => setOver((o) => (o === col ? null : o))} onDrop={(ev) => { ev.preventDefault(); drop(col, null); }}>
+            <section key={col} role="listitem" data-drop-col={col} className={`db-col${over === col && drag ? " drop" : ""}${col === meId ? " me" : ""}${over === col && drag && overTarget?.before === null ? " drop-end" : ""}`}>
               <header>{col === NONE ? <Icon name="users" size="sm" /> : <Avatar name={nameOf(col) ?? "?"} size="xs" />}<b className="e-ellipsis">{col === NONE ? "Sem responsável" : nameOf(col)}{col === meId ? " (você)" : ""}</b><span className="e-caption tnum" title="abertas / total">{list.filter((t) => t.status !== DONE).length}/{list.length}</span></header>
               {list.length === 0 ? <span className="db-empty">{drag ? "Solte aqui para passar" : range === "dia" ? "Livre no dia" : "Livre na semana"}</span> : <ul className="db-list">{list.map((t, i) => taskRow(t, col, i, list.length))}</ul>}
             </section>

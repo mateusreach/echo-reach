@@ -50,6 +50,7 @@ import { Route as LikeDiagnosticoRouteImport } from './routes/like.diagnostico'
 import { Route as LikePainelRouteImport } from './routes/like.painel'
 import { Route as WorkspaceIndexRouteImport } from './routes/workspace.index'
 import { Route as WorkspaceAgendaRouteImport } from './routes/workspace.agenda'
+import { Route as WorkspaceAgendamentosRouteImport } from './routes/workspace.agendamentos'
 import { Route as WorkspaceAvaliacoesRouteImport } from './routes/workspace.avaliacoes'
 import { Route as WorkspaceClientesRouteImport } from './routes/workspace.clientes'
 import { Route as WorkspaceConfiguracoesRouteImport } from './routes/workspace.configuracoes'
@@ -290,6 +291,11 @@ const WorkspaceAgendaRoute = WorkspaceAgendaRouteImport.update({
   path: '/agenda',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceAgendamentosRoute = WorkspaceAgendamentosRouteImport.update({
+  id: '/agendamentos',
+  path: '/agendamentos',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspaceAvaliacoesRoute = WorkspaceAvaliacoesRouteImport.update({
   id: '/avaliacoes',
   path: '/avaliacoes',
@@ -504,6 +510,7 @@ export interface FileRoutesByFullPath {
   '/like/diagnostico': typeof LikeDiagnosticoRoute
   '/like/painel': typeof LikePainelRoute
   '/workspace/agenda': typeof WorkspaceAgendaRoute
+  '/workspace/agendamentos': typeof WorkspaceAgendamentosRoute
   '/workspace/avaliacoes': typeof WorkspaceAvaliacoesRoute
   '/workspace/clientes': typeof WorkspaceClientesRoute
   '/workspace/configuracoes': typeof WorkspaceConfiguracoesRoute
@@ -576,6 +583,7 @@ export interface FileRoutesByTo {
   '/like/diagnostico': typeof LikeDiagnosticoRoute
   '/like/painel': typeof LikePainelRoute
   '/workspace/agenda': typeof WorkspaceAgendaRoute
+  '/workspace/agendamentos': typeof WorkspaceAgendamentosRoute
   '/workspace/avaliacoes': typeof WorkspaceAvaliacoesRoute
   '/workspace/clientes': typeof WorkspaceClientesRoute
   '/workspace/configuracoes': typeof WorkspaceConfiguracoesRoute
@@ -654,6 +662,7 @@ export interface FileRoutesById {
   '/like/diagnostico': typeof LikeDiagnosticoRoute
   '/like/painel': typeof LikePainelRoute
   '/workspace/agenda': typeof WorkspaceAgendaRoute
+  '/workspace/agendamentos': typeof WorkspaceAgendamentosRoute
   '/workspace/avaliacoes': typeof WorkspaceAvaliacoesRoute
   '/workspace/clientes': typeof WorkspaceClientesRoute
   '/workspace/configuracoes': typeof WorkspaceConfiguracoesRoute
@@ -733,6 +742,7 @@ export interface FileRouteTypes {
     | '/like/diagnostico'
     | '/like/painel'
     | '/workspace/agenda'
+    | '/workspace/agendamentos'
     | '/workspace/avaliacoes'
     | '/workspace/clientes'
     | '/workspace/configuracoes'
@@ -805,6 +815,7 @@ export interface FileRouteTypes {
     | '/like/diagnostico'
     | '/like/painel'
     | '/workspace/agenda'
+    | '/workspace/agendamentos'
     | '/workspace/avaliacoes'
     | '/workspace/clientes'
     | '/workspace/configuracoes'
@@ -882,6 +893,7 @@ export interface FileRouteTypes {
     | '/like/diagnostico'
     | '/like/painel'
     | '/workspace/agenda'
+    | '/workspace/agendamentos'
     | '/workspace/avaliacoes'
     | '/workspace/clientes'
     | '/workspace/configuracoes'
@@ -1249,6 +1261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceAgendaRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/workspace/agendamentos': {
+      id: '/workspace/agendamentos'
+      path: '/agendamentos'
+      fullPath: '/workspace/agendamentos'
+      preLoaderRoute: typeof WorkspaceAgendamentosRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/workspace/avaliacoes': {
       id: '/workspace/avaliacoes'
       path: '/avaliacoes'
@@ -1591,6 +1610,7 @@ const LikeRouteWithChildren = LikeRoute._addFileChildren(LikeRouteChildren)
 
 interface WorkspaceRouteChildren {
   WorkspaceAgendaRoute: typeof WorkspaceAgendaRoute
+  WorkspaceAgendamentosRoute: typeof WorkspaceAgendamentosRoute
   WorkspaceAvaliacoesRoute: typeof WorkspaceAvaliacoesRoute
   WorkspaceClientesRoute: typeof WorkspaceClientesRoute
   WorkspaceConfiguracoesRoute: typeof WorkspaceConfiguracoesRoute
@@ -1608,6 +1628,7 @@ interface WorkspaceRouteChildren {
 
 const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceAgendaRoute: WorkspaceAgendaRoute,
+  WorkspaceAgendamentosRoute: WorkspaceAgendamentosRoute,
   WorkspaceAvaliacoesRoute: WorkspaceAvaliacoesRoute,
   WorkspaceClientesRoute: WorkspaceClientesRoute,
   WorkspaceConfiguracoesRoute: WorkspaceConfiguracoesRoute,

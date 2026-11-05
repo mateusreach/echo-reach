@@ -317,29 +317,69 @@ function NewClientTask({ open, d, onClose, onDone }: { open: boolean; d: ClientO
 
 function Owners({ d, onChanged }: { d: ClientOps; onChanged: () => void }) {
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
-  const titles = useMemo(() => [...new Map([...d.templates.flatMap((t) => t.tasks.map((x) => x.title)), ...d.defaults.map((o) => o.task_title), ...d.owners.map((o) => o.task_title)].filter((t) => !/^avaliação interna(?:\s|$)/i.test(t.trim())).map((t) => [t.trim().toLowerCase(), t.trim()] as const)).values()], [d]);
-  const inherited = (title: string) => d.defaults.find((x) => x.task_title.trim().toLowerCase() === title.trim().toLowerCase());
-  const init = () => titles.map((t) => d.owners.find((o) => o.task_title.trim().toLowerCase() === t.toLowerCase()) ?? { task_title: t, owner_name: null, days_before: null });
+  const [showOthers, setShowOthers] = useState(false);
+  const key = (t: string) => t.trim().toLowerCase();
+  const skip = (t: string) => /^avaliação interna(?:\s|$)/i.test(t.trim());
+  // Ligado às Frentes: cada frente usa um modelo; só as etapas desses modelos valem para este cliente.
+  const groups = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; title: string; hint?: string; titles: string[] }[] = [];
+    for (const f of d.fronts) {
+      const tpl = d.templates.find((t) => t.id === f.front.template_id);
+      // Sem modelo: usa as etapas das demandas que já existem nesta frente.
+      const source = tpl ? tpl.tasks.map((x) => x.title) : d.orders.filter((o) => o.frontId === f.front.id).flatMap((o) => o.tasks.map((t) => t.title));
+      const titles = [...new Map(source.map((t) => t.trim()).filter((t) => !skip(t) && !seen.has(key(t))).map((t) => [key(t), t] as const)).values()];
+      titles.forEach((t) => seen.add(key(t)));
+      out.push({ id: f.front.id, title: f.front.name, hint: tpl ? `modelo ${tpl.name}` : titles.length ? "etapas das demandas desta frente (frente sem modelo)" : "frente sem modelo de etapas: escolha o modelo na aba Frentes", titles });
+    }
+    // Etapas que o cliente já usa (demandas criadas à mão) ou que já têm responsável definido aqui.
+    const used = [...d.orders.flatMap((o) => o.tasks.map((t) => t.title)), ...d.loose.map((t) => t.title), ...d.owners.filter((o) => o.owner_name || o.days_before != null).map((o) => o.task_title)]
+      .map((t) => t.trim()).filter((t) => !skip(t) && !seen.has(key(t)));
+    const extra = [...new Map(used.map((t) => [key(t), t] as const)).values()];
+    extra.forEach((t) => seen.add(key(t)));
+    if (extra.length) out.push({ id: "_usadas", title: "Outras etapas deste cliente", hint: "aparecem em demandas já criadas", titles: extra });
+    const others = [...new Map([...d.templates.flatMap((t) => t.tasks.map((x) => x.title)), ...d.defaults.map((o) => o.task_title)].map((t) => t.trim()).filter((t) => !skip(t) && !seen.has(key(t))).map((t) => [key(t), t] as const)).values()];
+    return { out, others };
+  }, [d]);
+  const titles = useMemo(() => [...groups.out.flatMap((g) => g.titles), ...groups.others], [groups]);
+  const inherited = (title: string) => d.defaults.find((x) => key(x.task_title) === key(title));
+  const init = () => titles.map((t) => d.owners.find((o) => key(o.task_title) === key(t)) ?? { task_title: t, owner_name: null, days_before: null });
   const [rows, setRows] = useState<Owner[]>(init);
   useEffect(() => setRows(init()), [d]);
   const dirty = JSON.stringify(rows) !== JSON.stringify(init());
   const names = [...new Set([...(people.data ?? []).map((p) => p.name), ...rows.map((r) => r.owner_name).filter(Boolean) as string[]])];
+  const row = (title: string) => {
+    const i = rows.findIndex((r) => key(r.task_title) === key(title));
+    const r = rows[i];
+    if (!r) return null;
+    return (
+      <div key={r.task_title} className="owner-row" role="row">
+        <b role="cell">{r.task_title}</b>
+        <div role="cell"><Select value={r.owner_name ?? ""} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, owner_name: v || null } : x)))} options={[{ value: "", label: inherited(r.task_title)?.owner_name ? `Padrão da agência · ${inherited(r.task_title)!.owner_name}` : "Sem responsável" }, ...names.map((n) => ({ value: n, label: n }))]} /></div>
+        <div role="cell"><input className="e-input sm tnum" type="number" min={0} max={60} value={r.days_before ?? ""} placeholder={inherited(r.task_title)?.days_before != null ? String(inherited(r.task_title)!.days_before) : ""} aria-label={`Dias antes para ${r.task_title}`} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, days_before: e.target.value === "" ? null : Number(e.target.value) } : x)))} /></div>
+      </div>
+    );
+  };
   return (
     <section className="settings-section e-glass">
-      <header><h2 className="e-h3" style={{ margin: 0 }}>Responsáveis de {d.brand.name}</h2><p className="e-small" style={{ margin: "4px 0 0" }}>Novas demandas já nascem com o responsável. Deixe em “Padrão da agência” para seguir a regra geral e escolha alguém só quando este cliente for exceção.</p><Link to="/agencia/configuracoes" search={{ secao: "responsaveis" } as never} className="e-link">Padrões da agência <Icon name="arrowRight" size="sm" /></Link></header>
-      <div className="owner-table" role="table">
-        <div className="owner-row head" role="row"><span role="columnheader">Etapa</span><span role="columnheader">Responsável</span><span role="columnheader">Dias antes</span></div>
-        {rows.map((r, i) => (
-          <div key={r.task_title} className="owner-row" role="row">
-            <b role="cell">{r.task_title}</b>
-            <div role="cell"><Select value={r.owner_name ?? ""} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, owner_name: v || null } : x)))} options={[{ value: "", label: inherited(r.task_title)?.owner_name ? `Padrão da agência · ${inherited(r.task_title)!.owner_name}` : "Sem responsável" }, ...names.map((n) => ({ value: n, label: n }))]} /></div>
-            <div role="cell"><input className="e-input sm tnum" type="number" min={0} max={60} value={r.days_before ?? ""} placeholder={inherited(r.task_title)?.days_before != null ? String(inherited(r.task_title)!.days_before) : ""} aria-label={`Dias antes para ${r.task_title}`} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, days_before: e.target.value === "" ? null : Number(e.target.value) } : x)))} /></div>
-          </div>
-        ))}
-      </div>
+      <header><h2 className="e-h3" style={{ margin: 0 }}>Responsáveis de {d.brand.name}</h2><p className="e-small" style={{ margin: "4px 0 0" }}>Organizado pelas frentes deste cliente: só aparecem as etapas do que fazemos para ele. Novas demandas já nascem com o responsável; deixe em “Padrão da agência” quando seguir a regra geral.</p><Link to="/agencia/configuracoes" search={{ secao: "responsaveis" } as never} className="e-link">Padrões da agência <Icon name="arrowRight" size="sm" /></Link></header>
+      {groups.out.length === 0 && <EmptyState compact icon="layers" title="Este cliente ainda não tem frentes" text="Cadastre as frentes (Feed, TikTok, Stories…) com o modelo de etapas: os responsáveis aparecem aqui organizados por frente." />}
+      {groups.out.map((g) => (
+        <div key={g.id} className="owner-group">
+          <div className="owner-group-head"><Icon name="layers" size="sm" /><b>{g.title}</b>{g.hint && <small>{g.hint}</small>}<span className="e-caption tnum">{g.titles.length} etapas</span></div>
+          {g.titles.length ? <div className="owner-table" role="table">
+            <div className="owner-row head" role="row"><span role="columnheader">Etapa</span><span role="columnheader">Responsável</span><span role="columnheader">Dias antes</span></div>
+            {g.titles.map(row)}
+          </div> : <span className="e-caption">Nenhuma etapa nova nesta frente (as etapas já aparecem em outra frente acima).</span>}
+        </div>
+      ))}
+      {groups.others.length > 0 && <div className="owner-group">
+        <button type="button" className="plan-toggle" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}><Icon name={showOthers ? "chevUp" : "chevDown"} size="sm" /> Etapas de outros modelos que este cliente não usa ({groups.others.length})</button>
+        {showOthers && <div className="owner-table" role="table">{groups.others.map(row)}</div>}
+      </div>}
       <div className="e-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="ghost" disabled={!dirty} onClick={() => setRows(init())}>Desfazer</Button>
-        <Button icon="check" disabled={!dirty} onClick={async () => { try { await saveOwners(d, rows); toast.success("Responsáveis salvos"); onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar responsáveis"); } }}>Salvar</Button>
+        <Button icon="check" disabled={!dirty} onClick={async () => { try { await saveOwners(d, rows.filter((r) => r.owner_name || r.days_before != null || d.owners.some((o) => key(o.task_title) === key(r.task_title)))); toast.success("Responsáveis salvos"); onChanged(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar responsáveis"); } }}>Salvar</Button>
       </div>
     </section>
   );
