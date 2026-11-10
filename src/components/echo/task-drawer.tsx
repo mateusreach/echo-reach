@@ -13,6 +13,7 @@ import { Drawer, Modal } from "./overlays";
 import { loadClientWorkflow } from "@/lib/client-workflow-data";
 import { ReviewContentEditor, ReviewContentView, type ReviewContent } from "./review-content";
 import { Icon } from "./icon";
+import { PinnedClientNotes } from "./client-notes";
 import { WORK_TONE } from "./blocks";
 import { WORK_STATUSES, type WorkStatus } from "@/lib/workspace-data";
 import { daysSince, isLateTask, listTaskReviews, patchTask, setTaskStatus, type OpsTask, type TaskPatch, taskContext } from "@/lib/ops-data";
@@ -101,6 +102,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
         {t.status === "Avaliação externa" && likeOff && <Badge tone="review" icon="lock">Decisão pendente · Like em ajustes</Badge>}
         {t.likeMaterial && <Badge tone="glass" icon="heart">Vai para o Like · {t.likeMaterial}</Badge>}
       </div>
+      <PinnedClientNotes brandId={t.brand.id} brandSlug={t.brand.slug} />
       <ol className="flow-steps" aria-label="Etapas">
         {WORK_STATUSES.map((s, i) => <li key={s} className={i < idx ? "done" : i === idx ? "now" : ""} title={s}><i />{i === idx && <span>{s}</span>}</li>)}
       </ol>

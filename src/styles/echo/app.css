@@ -1986,3 +1986,58 @@ body.is-pointer-dragging, body.is-pointer-dragging * { user-select: none !import
 .ta-card:hover { filter: brightness(1.03); box-shadow: inset 3px 0 0 var(--c), 0 0 0 1px var(--line); }
 .ta-card.zero { opacity: .6; }
 .t-danger { --c: var(--danger, #dc2626); } .t-warn { --c: var(--warn, #d97706); } .t-like { --c: var(--env-like, #db2777); } .t-info { --c: var(--env-workspace, #6366f1); }
+
+/* ===== Anotações do cliente ===== */
+.cn-board { display: grid; gap: 12px; padding: 14px 16px; border-radius: var(--r-2xl, 22px); }
+.cn-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cn-title { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; }
+.cn-filters { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.cn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 10px; align-items: start; }
+.cn-card { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--solid, var(--surface)); box-shadow: inset 3px 0 0 var(--c), var(--glass-inset, none); min-width: 0; }
+.cn-card.pinned { box-shadow: inset 3px 0 0 var(--c), 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
+.cn-card-head { display: flex; align-items: center; gap: 8px; }
+.cn-card-head .e-badge { color: var(--c); }
+.cn-pin { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--ink-3); }
+.cn-more { border: 0; background: none; color: var(--ink-3); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+.cn-more:hover { background: var(--hover); }
+.cn-card-title { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.cn-body { margin: 0; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
+.cn-body.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.cn-link { font-size: 12.5px; justify-self: start; }
+.cn-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.cn-progress .ld-progress { min-width: 0; }
+.cn-progress small { font-size: 11.5px; color: var(--ink-3); }
+.cn-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cn-items li { padding: 2px 0; }
+.cn-item { display: grid; gap: 1px; }
+.cn-item small { font-size: 11px; color: var(--ink-3); }
+.cn-items li.done .cn-item > span { text-decoration: line-through; color: var(--ink-3); }
+.cn-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); padding-top: 6px; border-top: 1px solid var(--line); }
+.cn-meta b { color: var(--ink-2); font-weight: 600; }
+.cn-comments-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 0; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; justify-self: start; }
+.cn-comments { display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--hover); }
+.cn-comment { display: flex; gap: 8px; align-items: flex-start; }
+.cn-comment-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.cn-comment-head small { color: var(--ink-3); font-size: 11.5px; }
+.cn-comment p { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-del { margin-left: auto; border: 0; background: none; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; opacity: .6; }
+.cn-del:hover { opacity: 1; background: var(--solid, var(--surface)); }
+.cn-new-comment { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.cn-new-comment .e-input { min-height: 34px; padding: 0 10px; }
+.cn-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cn-kind { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--solid, var(--surface)); color: inherit; font: inherit; cursor: pointer; }
+.cn-kind > svg { color: var(--c); grid-row: span 2; }
+.cn-kind b { font-size: 13px; }
+.cn-kind small { font-size: 11px; color: var(--ink-3); }
+.cn-kind.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); background: color-mix(in srgb, var(--c) 8%, var(--solid, var(--surface))); }
+.cn-edit-items { display: grid; gap: 6px; }
+.cn-edit-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; color: var(--ink-3); }
+.cn-edit-item .e-input { min-height: 34px; padding: 0 10px; }
+.cn-edit-item button { border: 0; background: var(--hover); color: var(--ink-2); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+.cn-pinned { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--warn, #d97706) 7%, var(--hover)); margin: 4px 0 8px; }
+.cn-pinned .e-label { display: inline-flex; align-items: center; gap: 4px; }
+.cn-pinned-row { display: grid; gap: 2px; padding-left: 8px; box-shadow: inset 2px 0 0 var(--c); }
+.cn-pinned-row b { font-size: 13px; }
+.cn-pinned-row small { font-size: 12px; color: var(--ink-2); }
+.cn-clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+@media (max-width: 560px) { .cn-kinds { grid-template-columns: 1fr; } }
