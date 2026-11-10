@@ -1823,6 +1823,122 @@ export type Database = {
           },
         ]
       }
+      client_note_comments: {
+        Row: {
+          body: string
+          brand_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          note_id: string
+        }
+        Insert: {
+          body: string
+          brand_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note_id: string
+        }
+        Update: {
+          body?: string
+          brand_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_note_comments_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_note_comments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_note_comments_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "client_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_notes: {
+        Row: {
+          body: string | null
+          brand_id: string
+          created_at: string
+          created_by: string | null
+          format: string
+          id: string
+          items: Json
+          kind: string
+          pinned: boolean
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          body?: string | null
+          brand_id: string
+          created_at?: string
+          created_by?: string | null
+          format?: string
+          id?: string
+          items?: Json
+          kind?: string
+          pinned?: boolean
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          body?: string | null
+          brand_id?: string
+          created_at?: string
+          created_by?: string | null
+          format?: string
+          id?: string
+          items?: Json
+          kind?: string
+          pinned?: boolean
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_notes_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_notes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_notes_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       content_schedule: {
         Row: {
           brand_id: string
