@@ -25,7 +25,9 @@ export function HomeOperation() {
   if (tasks.isLoading || goals.isLoading) return <Skeleton h={260} r={24} />;
   if (tasks.isError || goals.isError || calendar.isError) return <EmptyState kind="error" title="Não foi possível carregar a operação" actions={<Button onClick={() => { tasks.refetch(); goals.refetch(); calendar.refetch(); }}>Tentar novamente</Button>} />;
   const all = tasks.data ?? [];
-  const mine = all.filter((t) => t.status !== DONE && t.owner === session?.name);
+  // Minhas: por id (ou nome, nas antigas) e também as que divido com outra pessoa.
+  const isMine = (t: OpsTask) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === session?.name) || (!!session?.userId && !!t.coOwnerIds?.includes(session.userId));
+  const mine = all.filter((t) => t.status !== DONE && isMine(t));
   const open = all.filter((t) => t.status !== DONE && (session?.isAdmin || t.owner === session?.name));
   const week = weekOf(today());
   const activeGoals = (goals.data ?? []).filter((g) => goalApplies(g, week)).sort((a, b) => Number(["manual", "checklist"].includes(b.metric)) - Number(["manual", "checklist"].includes(a.metric)));
@@ -68,7 +70,7 @@ export function HomeOperation() {
           {events.map((e) => <div key={e.id} className="agenda-work event"><span className="agenda-work-main"><b>{e.title}</b><small>{e.brand.name} · {e.kind}</small></span></div>)}
           {!dayTasks.length && !events.length && !late.length && !dayExtras.length && <EmptyState compact icon="checkCircle" title="Nada com você neste dia" text="Escolha outro dia na semana ou abra suas tarefas." />}
         </div>
-        {link("/workspace/demandas", "Abrir minhas tarefas")}
+        <Link to={"/workspace/agenda" as never} search={{ view: "lista" } as never} className="e-link">Abrir minhas tarefas ({mine.filter((t) => !!t.due && t.due <= todayISO).length} até hoje) <Icon name="arrowRight" size="sm" /></Link>
       </Panel>
       {session?.isAdmin && <TeamNow open={open} />}
     </div>

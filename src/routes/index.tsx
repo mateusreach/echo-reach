@@ -140,19 +140,19 @@ function HomeContent({ data }: { data: HomeData }) {
       </div>
       {isClient ? <ClientNow data={data} /> : <TeamNow data={data} />}
 
-      {!isClient && <nav className="home-admin" aria-label="Atalhos do dia"><span className="e-label">Seus atalhos</span><Link to="/workspace/demandas" className="e-chip">Minhas tarefas</Link><Link to="/workspace/agenda" className="e-chip">Minha agenda</Link><Link to="/brand" className="e-chip">Planejar uma marca</Link></nav>}
+      {!isClient && <nav className="home-admin" aria-label="Atalhos do dia"><span className="e-label">Seus atalhos</span><Link to={"/workspace/agenda" as never} search={{ view: "lista" } as never} className="e-chip">Minhas tarefas</Link><Link to="/workspace/agenda" className="e-chip">Minha agenda</Link><Link to="/workspace" className="e-chip">Equipe hoje</Link><Link to="/brand" className="e-chip">Planejar uma marca</Link></nav>}
 
     </div>
   );
 }
 
+/** A página inicial é pessoal: fala só do que está com a pessoa. O da equipe fica no Workspace › Hoje. */
 function teamLead(d: HomeData) {
   const t = d.team!;
   const parts: string[] = [];
-  if (t.myTasksTotal) parts.push(`${t.myTasksTotal} ${t.myTasksTotal === 1 ? "tarefa vence" : "tarefas vencem"} até hoje`);
-  if (t.waitingClient.length) parts.push(`${t.waitingClient.length} ${t.waitingClient.length === 1 ? "material espera" : "materiais esperam"} o cliente`);
-  if (t.coverage.length) parts.push(`${t.coverage.length} ${t.coverage.length === 1 ? "frente precisa" : "frentes precisam"} de conteúdo`);
-  if (!parts.length) return "Tudo em dia. Nenhuma tarefa vencendo, nenhum cliente sem cobertura.";
+  if (t.myTasksTotal) parts.push(`${t.myTasksTotal} ${t.myTasksTotal === 1 ? "tarefa sua vence" : "tarefas suas vencem"} até hoje${t.myLate ? ` (${t.myLate} ${t.myLate === 1 ? "atrasada" : "atrasadas"})` : ""}`);
+  if (t.myReviews.length) parts.push(`${t.myReviews.length} ${t.myReviews.length === 1 ? "avaliação está" : "avaliações estão"} com você`);
+  if (!parts.length) return "Nada seu vencendo hoje. Veja a agenda para os próximos dias.";
   const last = parts.pop();
   return (parts.length ? `${parts.join(", ")} e ${last}` : last!).replace(/^./, (c) => c.toUpperCase()) + ".";
 }
@@ -244,26 +244,21 @@ function TeamNow({ data }: { data: HomeData }) {
     <TaskDrawer task={(opsTasks.data ?? []).find((x) => x.id === taskId) ?? null} onClose={() => setTaskId(null)} onChanged={refresh} />
     <FrontDrawer frontId={frontId} onClose={() => { setFrontId(null); refresh(); }} />
   </>;
-  const all = t.myTasks.length + t.waitingClient.length + t.coverage.length;
-  if (!all)
-    return (
-      <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}>
-        <EmptyState kind="ok" title="Tudo em dia" text="Nenhuma tarefa vencendo, nenhum material parado com o cliente e todas as frentes cobertas." />
-      </div>
-    );
   return (
     <div className="home-now">
-      <Panel title="Minhas para hoje" icon="checkCircle" count={t.myTasksTotal} tone="var(--env-workspace)"
-        foot={<Link to={"/workspace/agenda" as never} className="e-link">Abrir minha agenda <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.myTasks} onSelect={setTaskId} empty={<EmptyState kind="ok" compact title="Nada vencendo hoje" text="Suas próximas tarefas estão na Minha agenda." />} />
+      <Panel title="Minhas tarefas até hoje" icon="checkCircle" count={t.myTasksTotal} tone="var(--env-workspace)"
+        foot={<Link to={"/workspace/agenda" as never} search={{ view: "lista" } as never} className="e-link">Abrir minha agenda completa <Icon name="arrowRight" size="sm" /></Link>}>
+        {t.myLate > 0 && <p className="e-caption" style={{ margin: "0 0 6px", color: "var(--danger)" }}>{t.myLate} {t.myLate === 1 ? "atrasada" : "atrasadas"}</p>}
+        <List items={t.myTasks} onSelect={setTaskId} empty={<EmptyState kind="ok" compact title="Nada seu vencendo hoje" text="Suas próximas tarefas estão na sua agenda." />} />
       </Panel>
-      <Panel title="Aguardando o cliente" icon="heart" count={t.waitingClient.length} tone="var(--env-like)"
-        foot={likeOff ? <span className="e-caption"><Icon name="lock" size="sm" /> Like em ajustes · as decisões continuam pendentes</span> : <Link to={"/like" as never} className="e-link">Abrir o Like <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.waitingClient} empty={<EmptyState kind="ok" compact title="Nenhum material parado" text="Nada em avaliação externa há mais de 2 dias." />} />
+      <Panel title="Avaliações com você" icon="eye" count={t.myReviews.length} tone="var(--review)"
+        foot={<Link to={"/workspace/avaliacoes" as never} className="e-link">Abrir avaliações <Icon name="arrowRight" size="sm" /></Link>}>
+        <List items={t.myReviews} empty={<EmptyState kind="ok" compact title="Nenhuma avaliação marcada com você" text="Qualquer pessoa pode avaliar as peças do quadro de Avaliações." />} />
       </Panel>
-      <Panel title="Cobertura em risco" icon="feed" count={t.coverage.length} tone="var(--danger)"
-        foot={<Link to={"/workspace/controle" as never} className="e-link">Abrir controle de cobertura <Icon name="arrowRight" size="sm" /></Link>}>
-        <List items={t.coverage} onSelect={setFrontId} empty={<EmptyState kind="ok" compact title="Todas as frentes cobertas" text="Nenhum cliente sem post à vista." />} />
+      <Panel title="Equipe" icon="users" tone="var(--ink-3)"
+        foot={<Link to={"/workspace" as never} className="e-link">Abrir o Workspace · Hoje <Icon name="arrowRight" size="sm" /></Link>}>
+        <p className="e-small" style={{ margin: 0 }}>Atrasos da equipe, o que vence hoje, materiais parados com o cliente{likeOff ? "" : " (Like)"} e cobertura em risco ficam no Workspace, na página Hoje.</p>
+        {(t.waitingClient.length > 0 || t.coverage.length > 0) && <p className="e-caption" style={{ margin: "8px 0 0" }}>{[t.waitingClient.length ? `${t.waitingClient.length} aguardando o cliente` : "", t.coverage.length ? `${t.coverage.length} ${t.coverage.length === 1 ? "frente" : "frentes"} sem cobertura` : ""].filter(Boolean).join(" · ")}</p>}
       </Panel>
       {editors}
     </div>

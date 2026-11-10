@@ -14,6 +14,7 @@ import { DONE, googleCalendarLink, isLateTask, listOpsTasks, myName, type OpsTas
 
 export const Route = createFileRoute("/workspace/agenda")({
   head: () => ({ meta: [{ title: "Agenda · Workspace · Echo" }, { name: "description", content: "Sua agenda e o calendário da equipe: dia, 3 dias, semana e mês." }] }),
+  validateSearch: (s: Record<string, unknown>): { view?: "lista" | ScheduleMode } => ({ view: ["lista", "dia", "3dias", "semana", "mes"].includes(String(s.view)) ? (s.view as "lista" | ScheduleMode) : undefined }),
   component: MyAgenda,
 });
 
@@ -30,7 +31,8 @@ function MyAgenda() {
   const [ready, setReady] = useState(false);
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [view, setView] = useState<"lista" | ScheduleMode>("semana");
+  const search = Route.useSearch();
+  const [view, setView] = useState<"lista" | ScheduleMode>(search.view ?? "semana");
   const [onlyMine, setOnlyMine] = useState(true);
   const [createDate, setCreateDate] = useState<string | undefined>(undefined);
   const [googleOpen, setGoogleOpen] = useState(false);
@@ -41,7 +43,7 @@ function MyAgenda() {
   if (!ready || q.isLoading || me.isLoading) return <div className="stack-lg"><Skeleton h={60} r={18} /><Skeleton h={320} r={22} /></div>;
   const todayISO = toISO(today());
   // Só o que é de quem está logado e ainda não terminou.
-  const isMine = (t: OpsTask) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === me.data);
+  const isMine = (t: OpsTask) => (t.ownerId ? t.ownerId === session?.userId : !!t.owner && t.owner === me.data) || (!!session?.userId && !!t.coOwnerIds?.includes(session.userId));
   const mine = (q.data ?? []).filter((t) => isMine(t) && t.status !== DONE);
   const dated = mine.filter((t) => t.due).sort((a, b) => a.due!.localeCompare(b.due!));
   const undated = mine.filter((t) => !t.due);

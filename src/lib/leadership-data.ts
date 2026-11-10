@@ -118,6 +118,18 @@ export async function importWorkOrders(month: string, existing: Deliverable[]) {
   return fresh.length;
 }
 
+/**
+ * Mantém o mês em dia com o Workspace: demanda nova num cliente (ex.: outra entrega da Emporium)
+ * entra sozinha na Liderança. Roda uma vez por mês aberto na sessão; só quem gere grava.
+ */
+const synced = new Set<string>();
+export async function syncMonthWithWorkspace(month: string): Promise<number> {
+  if (synced.has(month)) return 0;
+  synced.add(month);
+  try { return await importWorkOrders(month, await listDeliverables(month)); }
+  catch (e) { synced.delete(month); throw e; }
+}
+
 /** Repete no mês as entregas fixas do mês anterior (as que não vêm de um card do Workspace). */
 export async function copyPreviousMonth(month: string, existing: Deliverable[]) {
   const d = new Date(`${month}T12:00:00`); d.setMonth(d.getMonth() - 1);

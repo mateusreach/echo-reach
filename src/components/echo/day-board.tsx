@@ -68,7 +68,7 @@ export function DayBoard() {
   const nameOf = (id: string | null) => (id ? team.find((p) => p.id === id)?.name ?? (id.startsWith("name:") ? id.slice(5) : null) : null);
   const clientOf = (id: string | null) => clientList.find((c) => c.id === id);
   // Filtros valem para tudo: faixas e colunas.
-  const passTask = (t: OpsTask) => (!client || t.brand.id === client) && (!person || personOf(t) === person) && (!q || norm(`${t.title} ${t.brand.name} ${t.owner ?? ""} ${taskContext(t) ?? ""}`).includes(norm(q)));
+  const passTask = (t: OpsTask) => (!client || t.brand.id === client) && (!person || personOf(t) === person || !!t.coOwnerIds?.includes(person)) && (!q || norm(`${t.title} ${t.brand.name} ${t.owner ?? ""} ${taskContext(t) ?? ""}`).includes(norm(q)));
 
   // ----- Entregas ao cliente -----
   const dRows = (deliveries.data ?? []).filter((d) => (!client || d.brandId === client) && (!person || d.ownerId === person) && (!q || norm(`${d.title} ${clientOf(d.brandId)?.name ?? ""}`).includes(norm(q))));
@@ -86,7 +86,12 @@ export function DayBoard() {
   const columns = new Map<string, OpsTask[]>();
   if (!person && !client && !q) for (const p of team) columns.set(p.id, []);
   if (person) columns.set(person, []);
-  for (const t of work) { const k = personOf(t); columns.set(k, [...(columns.get(k) ?? []), t]); }
+  for (const t of work) {
+    const k = personOf(t);
+    columns.set(k, [...(columns.get(k) ?? []), t]);
+    // Demanda feita a dois (ou mais): aparece também na coluna de quem participa.
+    for (const c of t.coOwnerIds ?? []) if (c !== k && team.some((p) => p.id === c) && (!person || person === c)) columns.set(c, [...(columns.get(c) ?? []), t]);
+  }
   for (const [k, list] of columns) columns.set(k, list.sort((a, b) => Number(a.status === DONE) - Number(b.status === DONE)));
   const cols = [...columns.entries()].sort((a, b) => Number(b[0] === meId) - Number(a[0] === meId) || Number(a[0] === NONE) - Number(b[0] === NONE)
     || b[1].filter((t) => t.status !== DONE).length - a[1].filter((t) => t.status !== DONE).length || (nameOf(a[0]) ?? "").localeCompare(nameOf(b[0]) ?? "", "pt-BR"));
@@ -109,6 +114,7 @@ export function DayBoard() {
     const t = all.find((x) => x.id === id);
     if (!t) return;
     if (personOf(t) === col) { void reorder(col, t.id, beforeId); return; }
+    if (t.coOwnerIds?.includes(col)) return; // já está com essa pessoa (participa junto)
     // Passa para a outra pessoa já na posição onde foi solta.
     const name = col === NONE ? null : nameOf(col);
     const before = { owner: t.owner, pos: t.dayPosition ?? null };
@@ -150,7 +156,7 @@ export function DayBoard() {
         <span className="db-body">
           <button type="button" className="db-main" onClick={() => setOpen(t.id)} title="Abrir para editar e trabalhar">
             <b>{t.title}</b>
-            <small>{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : t.offline ? " · demanda offline" : " · tarefa avulsa"}{!col && t.owner ? ` · ${t.owner}` : !col ? " · sem responsável" : ""}</small>
+            <small>{col && personOf(t) !== col && t.owner ? `junto com ${t.owner} · ` : ""}{t.brand.name}{taskContext(t) ? ` · ${taskContext(t)}` : t.offline ? " · demanda offline" : " · tarefa avulsa"}{!col && t.owner ? ` · ${t.owner}` : !col ? " · sem responsável" : ""}</small>
           </button>
           <span className="db-line">
             <span className={`db-due${late ? " late" : ""}`}>{done ? `concluída ${ddmm(t.completedAt)}` : dueLabel(t.due, today)}</span>

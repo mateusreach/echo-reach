@@ -127,7 +127,9 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
   const [clearing, setClearing] = useState<Order | null>(null);
   const [clearBusy, setClearBusy] = useState(false);
   const likeOff = useLikeSuspended();
-  const list = d.orders.filter((o) => filter === "todas" || (filter === "concluidas" ? o.external === "Concluído" && o.tasks.length > 0 : !(o.external === "Concluído" && o.tasks.length > 0)));
+  const [kindF, setKindF] = useState("");
+  const kinds = [...new Map(d.orders.map((o) => [o.kind, o.kindLabel] as const)).entries()];
+  const list = d.orders.filter((o) => (!kindF || o.kind === kindF) && (filter === "todas" || (filter === "concluidas" ? o.external === "Concluído" && o.tasks.length > 0 : !(o.external === "Concluído" && o.tasks.length > 0))));
   const toggle = (id: string) => setOpen((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   useEffect(() => { if (!open.length && list[0]) setOpen([list[0].id]); }, []);
   return (
@@ -135,8 +137,9 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
       <div className="e-row between wrap" style={{ gap: 8 }}>
         <div className="e-row" style={{ gap: 6 }}>
           {(["abertas", "concluidas", "todas"] as const).map((f) => <Chip key={f} pressed={filter === f} onClick={() => setFilter(f)}>{f === "abertas" ? "Abertas" : f === "concluidas" ? "Concluídas" : "Todas"}</Chip>)}
+          {kinds.length > 1 && <span className="e-row wrap" style={{ gap: 6, marginLeft: 8 }}>{kinds.map(([k, l]) => <Chip key={k} pressed={kindF === k} onClick={() => setKindF(kindF === k ? "" : k)}>{l} · {d.orders.filter((o) => o.kind === k).length}</Chip>)}</span>}
         </div>
-        <Button icon="plus" onClick={() => setCreating(true)}>Nova entrega</Button>
+        <Button icon="plus" onClick={() => setCreating(true)}>Nova demanda</Button>
       </div>
       {list.length === 0 && <div className="e-glass" style={{ borderRadius: "var(--r-xl)" }}><EmptyState compact icon="kanban" title="Nenhuma entrega aqui" text="Crie uma entrega avulsa ou gere o ciclo de uma frente no Controle." /></div>}
       {list.map((o) => {
@@ -165,7 +168,7 @@ function Orders({ d, onOpenTask, onChanged }: { d: ClientOps; onOpenTask: (id: s
             )}
             {expanded && (
               <div className="delivery-body">
-                {o.tasks.length === 0 ? <EmptyState compact icon="kanban" title="Sem etapas ainda" text="Aplique um modelo de execução para criar as etapas com responsáveis e prazos." /> : (
+                {o.tasks.length === 0 ? <EmptyState compact icon="kanban" title="Sem etapas ainda" text="Escreva as etapas no campo “Nova etapa” abaixo (depois clique nelas para definir responsável e prazo) ou aplique um modelo." /> : (
                   <ol className="step-list">
                     {o.tasks.map((t, i) => <TaskStep key={t.id} t={t} n={i + 1} onOpen={() => onOpenTask(t.id)} onChanged={onChanged} />)}
                   </ol>

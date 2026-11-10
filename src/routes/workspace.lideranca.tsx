@@ -13,7 +13,7 @@ import { WORK_STATUSES } from "@/lib/workspace-data";
 import { useAccess } from "@/components/echo/session";
 import { listPortfolio } from "@/lib/clients-data";
 import { DONE, taskContext, type OpsTask } from "@/lib/ops-data";
-import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, deliveryDay, listDeliverables, listDeliverablesForRange, listOffDays, updateDeliverable, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
+import { addDeliverable, applyAgreements, copyPreviousMonth, deleteDeliverable, importWorkOrders, isLeader, deliveryDay, syncMonthWithWorkspace, listDeliverables, listDeliverablesForRange, listOffDays, updateDeliverable, listOpsTasks, setDayOff, setDeliverableDone, type Deliverable } from "@/lib/leadership-data";
 import { isoOf, mondayOf, periodEndOf, planWeek, suggestDeliveryDay, weekDays, type Placement } from "@/lib/leadership-plan";
 
 export const Route = createFileRoute("/workspace/lideranca")({
@@ -54,10 +54,16 @@ function MonthDeliveries({ leader }: { leader: boolean }) {
   const [month, setMonth] = useState(() => `${todayISO().slice(0, 7)}-01`);
   const [filter, setFilter] = useState<"todos" | "pendentes" | "concluidos">("pendentes");
   const [busy, setBusy] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const rows = useQuery({ queryKey: ["deliverables", month], queryFn: () => listDeliverables(month) });
   const clients = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio, staleTime: 60_000 });
   const tasks = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks });
   const refresh = () => qc.invalidateQueries({ queryKey: ["deliverables", month] });
+  // Demandas novas do Workspace entram sozinhas no mês (antes dependia de "Trazer entregas do Workspace").
+  useEffect(() => {
+    if (!leader || !rows.data) return;
+    syncMonthWithWorkspace(month).then((n) => { if (n) { toast.message(`${n} ${n === 1 ? "entrega nova veio" : "entregas novas vieram"} do Workspace`); void qc.invalidateQueries({ queryKey: ["deliverables"] }); void qc.invalidateQueries({ queryKey: ["deliverables-range"] }); } }).catch(() => undefined);
+  }, [leader, month, !!rows.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Entregas do mês indisponíveis" text="Verifique se a atualização do banco de dados foi aplicada." actions={<Button onClick={() => rows.refetch()}>Tentar novamente</Button>} /></div>;
   if (rows.isLoading || clients.isLoading) return <Skeleton h={320} r={22} />;
   const list = rows.data ?? [];
@@ -108,8 +114,11 @@ function MonthDeliveries({ leader }: { leader: boolean }) {
                 <ul className="ld-items">
                   {[...items].sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || (deliveryDay(a) ?? "9").localeCompare(deliveryDay(b) ?? "9") || a.position - b.position).map((d) => (
                     <li key={d.id} className={d.doneAt ? "done" : late(d) ? "late" : ""}>
+                      {leader && editingId === d.id ? <EditDeliverable d={d} onCancel={() => setEditingId(null)} onSave={(title, due) => run(`e${d.id}`, () => updateDeliverable(d.id, { title, due, agree: !!due }), () => "Entrega atualizada").then(() => setEditingId(null))} /> : <>
                       <Checkbox checked={!!d.doneAt} disabled={!leader || busy === d.id} onChange={(v) => run(d.id, () => setDeliverableDone(d.id, v))} label={<span className="ld-item"><span>{d.title}</span><small>{d.doneAt ? `entregue ${ddmm(d.doneAt.slice(0, 10))}` : late(d) ? `atrasada · era ${ddmm(deliveryDay(d))}` : d.due ? `${d.agreedAt ? "acordada" : "até"} ${ddmm(d.due)}` : d.cardDue ? `prazo do card ${ddmm(d.cardDue)} · a confirmar` : ready(d) ? "tarefas concluídas · pronta para marcar" : "pendente"}</small></span>} />
+                      {leader && <button type="button" className="ld-x ld-edit" aria-label={`Editar nome e data de ${d.title}`} title="Editar nome e data" onClick={() => setEditingId(d.id)}><Icon name="edit" size="sm" /></button>}
                       {leader && <button type="button" className="ld-x" aria-label={`Remover ${d.title}`} onClick={() => run(`x${d.id}`, () => deleteDeliverable(d.id))}><Icon name="x" size="sm" /></button>}
+                      </>}
                     </li>
                   ))}
                 </ul>
@@ -119,6 +128,22 @@ function MonthDeliveries({ leader }: { leader: boolean }) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Edição da entrega do mês: nome e dia (o dia fica acordado com a liderança). */
+function EditDeliverable({ d, onSave, onCancel }: { d: Deliverable; onSave: (title: string, due: string | null) => void; onCancel: () => void }) {
+  const [title, setTitle] = useState(d.title);
+  const [due, setDue] = useState(d.due ?? d.cardDue ?? "");
+  return (
+    <div className="ld-editrow">
+      <input className="e-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Nome da entrega" autoFocus onKeyDown={(e) => { if (e.key === "Enter" && title.trim()) onSave(title.trim(), due || null); if (e.key === "Escape") onCancel(); }} />
+      <input className="e-input" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Dia da entrega" />
+      <span className="e-row" style={{ gap: 4 }}>
+        <Button size="sm" icon="check" disabled={!title.trim()} onClick={() => onSave(title.trim(), due || null)}>Salvar</Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
+      </span>
     </div>
   );
 }
@@ -159,6 +184,11 @@ function DeliverySchedule({ leader }: { leader: boolean }) {
   useEffect(() => setDraft(new Map()), [week]);
   const days = useMemo(() => weekDays(week, off.data?.days ?? new Map()), [week, off.data]);
   const refresh = () => { for (const k of ["deliverables-range", "deliverables", "ops-tasks"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  useEffect(() => {
+    if (!leader) return;
+    const months = [...new Set([`${week.slice(0, 7)}-01`, `${weekEnd.slice(0, 7)}-01`])];
+    Promise.all(months.map(syncMonthWithWorkspace)).then((n) => { if (n.some(Boolean)) refresh(); }).catch(() => undefined);
+  }, [leader, week]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.isError) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Cronograma indisponível" text="Verifique se a atualização do banco de dados foi aplicada." actions={<Button onClick={() => rows.refetch()}>Tentar novamente</Button>} /></div>;
   if (rows.isLoading || clients.isLoading || tasks.isLoading || off.isLoading) return <Skeleton h={360} r={22} />;
 

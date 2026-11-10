@@ -24,7 +24,7 @@ export const Route = createFileRoute("/agenda-echo/$token")({
         const from = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
         const to = new Date(now.getTime() + 120 * 86400000).toISOString().slice(0, 10);
         const [tasks, routines, reviews, slots, deliveries] = await Promise.all([
-          admin.from("workspace_tasks").select("id, title, due_date, event_time, status, brands(name, slug)").eq("owner_id", uid).neq("status", "Concluído").not("due_date", "is", null).gte("due_date", from).lte("due_date", to).eq("archived_internal_step", false),
+          admin.from("workspace_tasks").select("id, title, due_date, event_time, status, brands(name, slug)").or(`owner_id.eq.${uid},co_owner_ids.cs.{${uid}}`).neq("status", "Concluído").not("due_date", "is", null).gte("due_date", from).lte("due_date", to).eq("archived_internal_step", false),
           profile?.organization_id ? admin.from("team_routines").select("*").eq("organization_id", profile.organization_id).eq("active", true) : Promise.resolve({ data: [] }),
           admin.from("workspace_tasks").select("id, title, review_at, brands(name)").eq("review_owner_id", uid).eq("status", "Avaliação interna").not("review_at", "is", null),
           admin.from("workspace_review_availability").select("starts_at, ends_at, minutes_per_review").eq("user_id", uid),

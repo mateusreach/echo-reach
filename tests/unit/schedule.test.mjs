@@ -41,3 +41,11 @@ assert.equal(head.split(';').length, 31);
 assert.ok(head.includes('03/11 ter'));
 assert.equal(row.split(';')[3], 'ESTÁTICO (Agendado) + REELS');
 console.log('Agendamentos: dias do mês, cor pela demanda, repetição do padrão e planilha verificados.');
+
+const { orderBrands, moveBefore } = ctx.exports;
+const brands = [{ id: 'a', name: 'Zelus' }, { id: 'b', name: 'Brito' }, { id: 'c', name: 'Emporium' }];
+assert.deepEqual(Array.from(orderBrands(brands, {}), (x) => x.name), ['Brito', 'Emporium', 'Zelus'], 'sem ordem salva: alfabética');
+assert.deepEqual(Array.from(orderBrands(brands, { a: 0 }), (x) => x.name), ['Zelus', 'Brito', 'Emporium'], 'ordem salva primeiro, o resto alfabético');
+assert.deepEqual(Array.from(moveBefore(['a', 'b', 'c'], 'c', 'a')), ['c', 'a', 'b']);
+assert.deepEqual(Array.from(moveBefore(['a', 'b', 'c'], 'a', null)), ['b', 'c', 'a']);
+console.log('Agendamentos: ordem dos clientes verificada.');

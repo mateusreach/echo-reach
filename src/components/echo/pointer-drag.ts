@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type DropTarget = { col: string; before: string | null };
 
-export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void) {
+/** `attrs` troca os nomes dos atributos (para ter dois arrastos independentes na mesma tela). */
+export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void, attrs: { row?: string; col?: string } = {}) {
+  const rowA = `data-${attrs.row ?? "drag-row"}`, colA = `data-${attrs.col ?? "drop-col"}`;
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<DropTarget | null>(null);
   const st = useRef<{ id: string; x: number; y: number; active: boolean; ghost: HTMLElement | null; src: HTMLElement | null; dx: number; dy: number; target: DropTarget | null; raf: number; px: number; py: number } | null>(null);
@@ -26,11 +28,11 @@ export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void)
 
   const locate = (x: number, y: number): DropTarget | null => {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
-    const colEl = el?.closest<HTMLElement>("[data-drop-col]");
+    const colEl = el?.closest<HTMLElement>(`[${colA}]`);
     if (!colEl) return null;
-    const rows = [...colEl.querySelectorAll<HTMLElement>("[data-drag-row]")].filter((r) => r.dataset.dragRow !== st.current?.id);
+    const rows = [...colEl.querySelectorAll<HTMLElement>(`[${rowA}]`)].filter((r) => r.getAttribute(rowA) !== st.current?.id);
     const next = rows.find((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
-    return { col: colEl.dataset.dropCol!, before: next?.dataset.dragRow ?? null };
+    return { col: colEl.getAttribute(colA)!, before: next?.getAttribute(rowA) ?? null };
   };
 
   // Rolagem automática perto das bordas (da área rolável e da janela).
@@ -42,6 +44,7 @@ export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void)
     if (area) {
       const b = area.getBoundingClientRect();
       if (s.px < b.left + edge) area.scrollLeft -= speed; else if (s.px > b.right - edge) area.scrollLeft += speed;
+      if (area.scrollHeight > area.clientHeight) { if (s.py < b.top + edge) area.scrollTop -= speed; else if (s.py > b.bottom - edge) area.scrollTop += speed; }
     }
     if (s.py < edge) window.scrollBy(0, -speed); else if (s.py > window.innerHeight - edge) window.scrollBy(0, speed);
     s.raf = requestAnimationFrame(autoScroll);
@@ -55,7 +58,7 @@ export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void)
       if (!s.active) {
         if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 6) return;
         s.active = true;
-        const src = document.querySelector<HTMLElement>(`[data-drag-row="${CSS.escape(s.id)}"]`);
+        const src = document.querySelector<HTMLElement>(`[${rowA}="${CSS.escape(s.id)}"]`);
         s.src = src;
         if (src) {
           const b = src.getBoundingClientRect();
@@ -88,7 +91,7 @@ export function usePointerDrag(onDrop: (id: string, target: DropTarget) => void)
     window.addEventListener("pointercancel", cleanup);
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cleanup); window.removeEventListener("keydown", key); };
-  }, [cleanup]);
+  }, [cleanup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handle = (id: string) => ({
     onPointerDown: (e: React.PointerEvent) => {

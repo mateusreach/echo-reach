@@ -44,6 +44,10 @@ export type HomeData = {
   team?: {
     myTasks: HomeItem[];
     myTasksTotal: number;
+    /** Das que vencem até hoje, quantas já passaram do prazo. */
+    myLate: number;
+    /** Avaliações internas marcadas para a pessoa. */
+    myReviews: HomeItem[];
     waitingClient: HomeItem[];
     coverage: (HomeItem & { level: RiskLevel })[];
     requests: HomeItem[];
@@ -116,19 +120,23 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
   if (access.isAgency) {
     const [tasksRes, externalRes, fronts, reqRes, brandsRes, openTasks] = await Promise.all([
       Promise.all([
-        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug)").eq("owner_id", access.userId!).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
-        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug)").is("owner_id", null).eq("owner_name", name).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
-      ]).then(([assigned, legacy]) => { if (assigned.error) throw assigned.error; if (legacy.error) throw legacy.error; return { data: [...(assigned.data ?? []), ...(legacy.data ?? [])].sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "")) }; }),
+        // Só tarefas de verdade: etapas antigas de avaliação arquivadas e clientes arquivados não contam.
+        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug,status)").eq("owner_id", access.userId!).eq("archived_internal_step", false).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
+        supabase.from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug,status)").is("owner_id", null).eq("owner_name", name).eq("archived_internal_step", false).neq("status", "Concluído").lte("due_date", todayISO).order("due_date").limit(1000),
+        // Também as tarefas em que a pessoa participa junto (mais de um responsável).
+        (supabase as any).from("workspace_tasks").select("id,title,due_date,status,owner_id,owner_name,brands(name,slug,status)").contains("co_owner_ids", [access.userId!]).eq("archived_internal_step", false).neq("status", "Concluído").lte("due_date", todayISO).limit(1000).then((r: any) => (r.error ? { data: [] } : r)),
+      ]).then(([assigned, legacy, shared]: any[]) => { if (assigned.error) throw assigned.error; if (legacy.error) throw legacy.error; const all = [...(assigned.data ?? []), ...(legacy.data ?? []), ...(shared.data ?? [])]; return { data: [...new Map(all.map((t: any) => [t.id, t])).values()].filter((t: any) => t.brands?.status !== "arquivado").sort((a: any, b: any) => (a.due_date ?? "").localeCompare(b.due_date ?? "")) }; }),
       supabase.from("workspace_tasks").select("id,title,due_date,status,updated_at,brands(name,slug)").eq("status", "Avaliação externa").order("updated_at", { ascending: true }).limit(20),
       listFrontsWithRisk().catch(() => []),
       supabase.from("solicitacoes").select("id,title,due_date,status,created_at,brands(name,slug)").eq("status", "nova").order("created_at", { ascending: false }).limit(6),
       supabase.from("brands").select("id,modules,status"),
-      count("workspace_tasks", (q) => q.neq("status", "Concluído")),
+      count("workspace_tasks", (q) => q.neq("status", "Concluído").eq("archived_internal_step", false)),
     ]);
-    const tasks = ((tasksRes.data ?? []) as any[]).filter((t) => t.owner_id === access.userId || (!t.owner_id && t.owner_name === name));
+    const tasks = (tasksRes.data ?? []) as any[];
+    const reviewsRes = await supabase.from("workspace_tasks").select("id,title,due_date,review_at,brands(name,slug)").eq("review_owner_id", access.userId!).eq("status", "Avaliação interna").eq("archived_internal_step", false).order("review_at", { ascending: true, nullsFirst: false }).limit(20);
     const dueNow = tasks.filter((t) => t.due_date && t.due_date <= todayISO);
     const brands = (brandsRes.data ?? []) as any[];
-    const lateAll = await count("workspace_tasks", (q) => q.neq("status", "Concluído").lt("due_date", todayISO));
+    const lateAll = await count("workspace_tasks", (q) => q.neq("status", "Concluído").eq("archived_internal_step", false).lt("due_date", todayISO));
     const with360 = brands.filter((b) => brandModules(b).espaco360).length;
     const requestsNew = await count("solicitacoes", (q) => q.eq("status", "nova"));
     const external = (externalRes.data ?? []) as any[];
@@ -147,7 +155,12 @@ async function loadLive(): Promise<HomeData | "unauthenticated"> {
       ],
       team: {
         myTasksTotal: dueNow.length,
-        myTasks: dueNow.slice(0, 6).map((t) => ({
+        myLate: dueNow.filter((t) => t.due_date < todayISO).length,
+        myReviews: ((reviewsRes.data ?? []) as any[]).map((t) => ({
+          id: t.id, title: t.title, client: t.brands?.name, meta: `${t.brands?.name ?? ""}${t.review_at ? ` · ${new Date(t.review_at).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}` : " · sem horário"}`,
+          tone: "soon" as Tone, badge: { label: "Avaliar", tone: "review" as const }, href: `/workspace/avaliacoes?avaliar=${t.id}`,
+        })),
+        myTasks: dueNow.slice(0, 8).map((t) => ({
           id: t.id, title: t.title, client: t.brands?.name, meta: t.brands?.name ?? "Sem cliente", due: t.due_date, tone: tone(t.due_date),
           badge: WORK_BADGE[t.status], href: t.brands?.slug ? `/workspace/cliente/${t.brands.slug}` : "/workspace/agenda",
         })),
@@ -241,6 +254,8 @@ function demo(role: "team" | "client"): HomeData {
       ],
       team: {
         myTasksTotal: 5,
+        myLate: 2,
+        myReviews: [{ id: "r1", title: "Artes do carrossel “Cachos no inverno”", client: "Gaby Mota Cachos", meta: "Gaby Mota Cachos · hoje 15:00", tone: "soon", badge: { label: "Avaliar", tone: "review" }, href: "/workspace/avaliacoes" }],
         myTasks: [
           { id: "t1", title: "Legendas do Feed · semana 12/10", client: "Fina Fragrância", meta: "Fina Fragrância · Criação / Entrega", due: d(-2), tone: "late", badge: { label: "Ajuste", tone: "adjust" }, href: "/workspace" },
           { id: "t2", title: "Roteiro do Reels de lançamento", client: "Zelus", meta: "Zelus · Conteúdo", due: d(-1), tone: "late", badge: { label: "Iniciada", tone: "doing" }, href: "/workspace" },

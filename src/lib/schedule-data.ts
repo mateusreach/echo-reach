@@ -85,7 +85,7 @@ export function toCSV(month: string, rows: { label: string; brandId: string; lin
 
 // ----- Dados ---------------------------------------------------------------------------------
 
-let demo: { items: ScheduleItem[]; lines: ScheduleLine[] } | null = null;
+let demo: { items: ScheduleItem[]; lines: ScheduleLine[]; order?: Record<string, number> } | null = null;
 function demoStore(month: string, brandIds: string[]) {
   if (demo) return demo;
   const days = monthDays(month);
@@ -104,16 +104,42 @@ function demoStore(month: string, brandIds: string[]) {
   return (demo = { items, lines });
 }
 
-export async function loadSchedule(month: string, brandIds: string[]): Promise<{ items: ScheduleItem[]; lines: ScheduleLine[] }> {
+export async function loadSchedule(month: string, brandIds: string[]): Promise<{ items: ScheduleItem[]; lines: ScheduleLine[]; order: Record<string, number> }> {
   const end = monthDays(month).at(-1)!.date;
-  if (isDemoMode()) { const s = demoStore(month, brandIds); return structuredClone({ items: s.items.filter((i) => i.day >= month && i.day <= end), lines: s.lines }); }
-  const [items, lines] = await Promise.all([
+  if (isDemoMode()) { const s = demoStore(month, brandIds); return structuredClone({ items: s.items.filter((i) => i.day >= month && i.day <= end), lines: s.lines, order: s.order ?? {} }); }
+  const [items, lines, order] = await Promise.all([
     db.from("content_schedule").select("*").gte("day", month).lte("day", end).order("day").order("position"),
     db.from("content_schedule_lines").select("*").order("position").order("name"),
+    // A ordem é opcional: se a tabela ainda não existir, a grade segue em ordem alfabética.
+    db.from("content_schedule_order").select("brand_id, position").then((r: any) => (r.error ? { data: [] } : r)),
   ]);
   if (items.error) throw items.error;
   if (lines.error) throw lines.error;
-  return { items: (items.data ?? []).map(rowOf), lines: (lines.data ?? []).map((r: any) => ({ id: r.id, brandId: r.brand_id, name: r.name, position: r.position ?? 0 })) };
+  return {
+    items: (items.data ?? []).map(rowOf),
+    lines: (lines.data ?? []).map((r: any) => ({ id: r.id, brandId: r.brand_id, name: r.name, position: r.position ?? 0 })),
+    order: Object.fromEntries(((order.data ?? []) as any[]).map((r) => [r.brand_id, r.position])),
+  };
+}
+
+/** Ordem dos clientes na grade: a lista inteira, na ordem desejada (vale para toda a equipe). */
+export async function saveBrandOrder(brandIds: string[]) {
+  if (isDemoMode()) { if (demo) demo.order = Object.fromEntries(brandIds.map((id, i) => [id, i])); return; }
+  const { error } = await db.from("content_schedule_order").upsert(brandIds.map((brand_id, position) => ({ brand_id, position, updated_at: new Date().toISOString() })), { onConflict: "brand_id" });
+  if (error) throw error;
+}
+
+/** Ordena clientes pela ordem salva; quem não tem posição vai para o fim, em ordem alfabética. */
+export function orderBrands<T extends { id: string; name: string }>(brands: T[], order: Record<string, number>): T[] {
+  return [...brands].sort((a, b) => (order[a.id] ?? 1e6) - (order[b.id] ?? 1e6) || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/** Move um item para antes de outro (ou para o fim), devolvendo a nova lista de ids. */
+export function moveBefore(ids: string[], id: string, beforeId: string | null) {
+  const rest = ids.filter((x) => x !== id);
+  const at = beforeId ? rest.indexOf(beforeId) : rest.length;
+  rest.splice(at < 0 ? rest.length : at, 0, id);
+  return rest;
 }
 
 export type ItemInput = { brandId: string; line: string; day: string; kind: ContentKind; status?: ContentStatus; collab?: string[]; taskId?: string | null; note?: string | null; time?: string | null; position?: number };

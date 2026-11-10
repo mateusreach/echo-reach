@@ -118,9 +118,11 @@ export function Floating({ p, align = "left", match = false, className = "", chi
       setStyle({ ...vars, position: "fixed", top: up ? a.top - gap - h : a.bottom + gap, left, width, maxWidth: vw - m * 2, maxHeight: maxH, overflowY: natural > maxH ? "auto" : undefined, transformOrigin: `${align === "right" ? "right" : "left"} ${up ? "bottom" : "top"}` } as CSSProperties);
     };
     place();
+    // Rolar a própria lista não reposiciona o menu (antes zerava a rolagem e a lista não descia).
+    const onScroll = (e: Event) => { const el = p.pop.current; if (el && e.target instanceof Node && el.contains(e.target)) return; place(); };
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    window.addEventListener("scroll", onScroll, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", onScroll, true); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.open]);
   if (typeof document === "undefined") return null;

@@ -13,6 +13,7 @@ import { TaskDrawer } from "@/components/echo/task-drawer";
 import { RISK_LABELS, toISO, today, type RiskLevel } from "@/lib/workspace-data";
 import { DONE, daysSince, isLateTask, listOpsFronts, listOpsTasks, myName, remindClient, type OpsTask, taskContext } from "@/lib/ops-data";
 import { loadAgencySettings } from "@/lib/settings-data";
+import { listPostsWithAcks } from "@/lib/agency-page-data";
 
 export const Route = createFileRoute("/workspace/")({
   head: () => ({ meta: [{ title: "Hoje · Workspace · Echo" }, { name: "description", content: "O quadro do dia da equipe: entregas, ajustes, demandas offline e o que cada pessoa faz hoje." }] }),
@@ -32,6 +33,7 @@ function Overview() {
   const fronts = useQuery({ queryKey: ["ops-fronts"], queryFn: listOpsFronts, enabled: ready });
   const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: ready, staleTime: Infinity });
   const settings = useQuery({ queryKey: ["agency-settings"], queryFn: loadAgencySettings, enabled: ready, staleTime: 60_000 });
+  const posts = useQuery({ queryKey: ["agency-posts-acks"], queryFn: listPostsWithAcks, enabled: ready, staleTime: 60_000, retry: 0 });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ops-tasks"] }); qc.invalidateQueries({ queryKey: ["ops-fronts"] }); };
   useEffect(() => { if (root.current && tasks.data) stagger(root.current.querySelectorAll(".now-panel, .stat-tile"), { y: 10, dur: 420 }, 35); }, [!!tasks.data]);
 
@@ -44,6 +46,9 @@ function Overview() {
   const late = all.filter(isLateTask).sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""));
   const review = all.filter((t) => t.status === "Avaliação interna" || t.status === "Avaliação externa");
   const unassigned = all.filter((t) => !t.owner);
+  const dueToday = all.filter((t) => t.due === todayISO);
+  const soonLimit = toISO(new Date(today().getTime() + 3 * 86400000));
+  const dueSoon = all.filter((t) => !!t.due && t.due > todayISO && t.due <= soonLimit);
   const threshold = settings.data?.like_defaults.decisionDays ?? 2;
   const waiting = all.filter((t) => t.status === "Avaliação externa" && daysSince(t.since) >= threshold).sort((a, b) => daysSince(b.since) - daysSince(a.since));
   const attention = (fronts.data ?? []).filter((f) => f.level === "red" || f.level === "orange");
@@ -64,13 +69,15 @@ function Overview() {
   return (
     <div className="stack-lg" ref={root}>
       <RequestInbox />
-      <div className="stat-row">
-        <StatTile label="Minhas para hoje" value={mine.length} icon="user" tone="var(--env-workspace)" />
-        <StatTile label="Atrasadas" value={late.length} icon="alert" tone="var(--danger)" to="/workspace/demandas" />
-        <StatTile label="Para avaliar" value={internal.length} icon="eye" tone="var(--review)" to="/workspace/avaliacoes" />
-        <StatTile label="Sem responsável" value={unassigned.length} icon="users" tone="var(--warn)" to="/workspace/demandas" />
-        <StatTile label="Frentes em risco" value={attention.length} icon="flag" tone="var(--danger)" to="/workspace/controle" />
-      </div>
+
+      <TeamAlerts items={[
+        { tone: "danger", icon: "alert", n: late.length, label: late.length === 1 ? "tarefa atrasada na equipe" : "tarefas atrasadas na equipe", hint: late.length ? [...new Set(late.map((t) => t.owner ?? "sem responsável"))].slice(0, 3).join(", ") : "nenhuma", to: "/workspace/demandas" },
+        { tone: "warn", icon: "clock", n: dueToday.length, label: dueToday.length === 1 ? "vence hoje" : "vencem hoje", hint: dueToday.length ? `${new Set(dueToday.map((t) => t.brand.name)).size} clientes` : "nada vencendo hoje", to: "/workspace/demandas" },
+        { tone: "warn", icon: "calendar", n: dueSoon.length, label: "vencem nos próximos 3 dias", hint: "para a equipe se organizar", to: "/workspace/agenda" },
+        { tone: "like", icon: "heart", n: waiting.length, label: `com o cliente há ${threshold}+ dias`, hint: "lembre o cliente", to: "/workspace/avaliacoes" },
+        { tone: "warn", icon: "alert" as const, n: unassigned.length, label: "sem responsável", hint: "atribua para não se perderem", to: "/workspace/demandas" },
+        { tone: "danger", icon: "flag", n: attention.length, label: attention.length === 1 ? "frente sem cobertura" : "frentes sem cobertura", hint: attention.slice(0, 2).map((f) => f.brand.name).join(", ") || "todas cobertas", to: "/workspace/controle" },
+      ]} posts={(posts.data ?? []).filter((p) => !p.mine).slice(0, 3)} />
 
       <DayBoard />
 
@@ -104,5 +111,25 @@ function Overview() {
       </div>
       <TaskDrawer task={task} onClose={() => setOpen(null)} onChanged={refresh} />
     </div>
+  );
+}
+
+/** Avisos da equipe no topo do Workspace: o que está atrasado, vence agora, está parado e os comunicados não lidos. */
+function TeamAlerts({ items, posts }: { items: { tone: "danger" | "warn" | "like"; icon: "alert" | "clock" | "calendar" | "heart" | "flag"; n: number; label: string; hint: string; to: string }[]; posts: { id: string; title: string; kind: string; pinned: boolean }[] }) {
+  return (
+    <section className="team-alerts" aria-label="Avisos da equipe">
+      {items.map((a) => (
+        <Link key={a.label} to={a.to as never} className={`ta-card t-${a.tone}${a.n ? "" : " zero"}`}>
+          <Icon name={a.icon} size="sm" />
+          <span><b className="tnum">{a.n}</b> {a.label}<small>{a.hint}</small></span>
+        </Link>
+      ))}
+      {posts.length > 0 && (
+        <Link to={"/agencia/comunicacao" as never} className="ta-card t-info">
+          <Icon name="megaphone" size="sm" />
+          <span><b className="tnum">{posts.length}</b> {posts.length === 1 ? "comunicado para ler" : "comunicados para ler"}<small>{posts.map((p) => p.title).join(" · ")}</small></span>
+        </Link>
+      )}
+    </section>
   );
 }

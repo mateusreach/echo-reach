@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useLikeSuspended } from "@/lib/modules";
 import { Badge, Button } from "./primitives";
-import { Checkbox, Field, Menu, Select, Switch, TextArea, Tooltip } from "./controls";
+import { Checkbox, Chip, Field, Menu, Select, Switch, TextArea, Tooltip } from "./controls";
 import { Drawer, Modal } from "./overlays";
 import { loadClientWorkflow } from "@/lib/client-workflow-data";
 import { ReviewContentEditor, ReviewContentView, type ReviewContent } from "./review-content";
@@ -69,7 +69,7 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
 export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null; onClose: () => void; onChanged: () => void }) {
   // Hooks must run even while the drawer has no selected task.
   const likeOff = useLikeSuspended();
-  type Draft = { attachments: { name: string; url: string }[]; clientVisible: boolean; likeMaterial: string; title: string; sector: string; owner: string; due: string; note: string; time: string; location: string; urgency: string; highlighted: boolean; pinned: boolean; requiresReview: boolean; reviewChecklist: string; reviewText: string };
+  type Draft = { attachments: { name: string; url: string }[]; clientVisible: boolean; likeMaterial: string; title: string; sector: string; owner: string; due: string; note: string; time: string; location: string; urgency: string; highlighted: boolean; pinned: boolean; requiresReview: boolean; reviewChecklist: string; reviewText: string; coOwners: string[] };
   const [d, setD] = useState<Draft | null>(null);
   const [more, setMore] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
@@ -79,7 +79,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
   const t = task ?? last;
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
   const reviews = useQuery({ queryKey: ["task-reviews", t?.id, t?.status], queryFn: () => listTaskReviews(t!.id), enabled: !!task, staleTime: 30_000 });
-  const draftOf = (x: OpsTask): Draft => ({ attachments: x.attachments ?? [], clientVisible: !!x.clientVisible, likeMaterial: x.likeMaterial ?? "", title: x.title, sector: x.sector ?? "", owner: x.owner ?? "", due: x.due ?? "", note: x.note ?? "", time: x.time ?? "", location: x.location ?? "", urgency: x.urgency ?? "", highlighted: !!x.highlighted, pinned: !!x.pinned, requiresReview: !!x.requiresReview, reviewChecklist: x.reviewChecklist ?? "", reviewText: x.reviewText ?? "" });
+  const draftOf = (x: OpsTask): Draft => ({ attachments: x.attachments ?? [], clientVisible: !!x.clientVisible, likeMaterial: x.likeMaterial ?? "", title: x.title, sector: x.sector ?? "", owner: x.owner ?? "", due: x.due ?? "", note: x.note ?? "", time: x.time ?? "", location: x.location ?? "", urgency: x.urgency ?? "", highlighted: !!x.highlighted, pinned: !!x.pinned, requiresReview: !!x.requiresReview, reviewChecklist: x.reviewChecklist ?? "", reviewText: x.reviewText ?? "", coOwners: x.coOwnerIds ?? [] });
   useEffect(() => { if (task) { setD(draftOf(task)); setMore(!!(task.time || task.location || task.requiresReview)); setChecked([]); } }, [task?.id]);
   if (!t || !d) return <Drawer open={false} onClose={onClose} title="" />;
   const dirty = !!task && JSON.stringify(d) !== JSON.stringify(draftOf(task));
@@ -91,7 +91,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
     <Drawer open={!!task} onClose={onClose} eyebrow={`${t.brand.name}${taskContext(t) ? ` · ${taskContext(t)}` : t.offline ? " · demanda offline" : " · tarefa avulsa"}`} title={t.title}
       footer={<><Button variant="ghost" onClick={onClose}>Fechar</Button><Button icon="check" loading={saving} disabled={!dirty || !d.title.trim()} onClick={async () => {
         setSaving(true);
-        try { const p: TaskPatch = { attachments: d.attachments, clientVisible: d.clientVisible, likeMaterial: d.likeMaterial || null, title: d.title.trim(), sector: d.sector.trim() || null, owner: d.owner || null, due: d.due || null, note: d.note || null, time: d.time || null, location: d.location || null, urgency: d.urgency || null, highlighted: d.highlighted, pinned: d.pinned, requiresReview: d.requiresReview, reviewChecklist: d.reviewChecklist || null, reviewText: d.reviewText || null }; await patchTask(t.id, p); toast.success("Tarefa atualizada"); onChanged(); onClose(); }
+        try { const p: TaskPatch = { attachments: d.attachments, clientVisible: d.clientVisible, likeMaterial: d.likeMaterial || null, title: d.title.trim(), sector: d.sector.trim() || null, owner: d.owner || null, due: d.due || null, note: d.note || null, time: d.time || null, location: d.location || null, urgency: d.urgency || null, highlighted: d.highlighted, pinned: d.pinned, requiresReview: d.requiresReview, reviewChecklist: d.reviewChecklist || null, reviewText: d.reviewText || null, coOwnerIds: d.coOwners.filter((id) => (people.data ?? []).find((x) => x.id === id)?.name !== (d.owner || null)) }; await patchTask(t.id, p); toast.success("Tarefa atualizada"); onChanged(); onClose(); }
         catch { toast.error("Não foi possível salvar."); } finally { setSaving(false); }
       }}>Salvar</Button></>}>
       <div className="drawer-actions">
@@ -107,6 +107,14 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
       <Field label="Nome da etapa" value={d.title} onChange={(e) => setD((d) => d && ({ ...d, title: e.target.value }))} />
       <Field label="Setor" value={d.sector} onChange={(e) => setD((d) => d && ({ ...d, sector: e.target.value }))} />
       <Select label="Responsável" value={d.owner} placeholder="Sem responsável" onChange={(v) => setD((d) => d && ({ ...d, owner: v }))} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} icon="user" />
+      <div className="e-field">
+        <span className="e-field-label">Também fazem junto <small className="e-caption">(opcional · entra na agenda de cada um)</small></span>
+        <div className="co-owners" role="group" aria-label="Também fazem junto">
+          {(people.data ?? []).filter((p) => !p.id.startsWith("member:") && p.name !== d.owner).map((p) => (
+            <Chip key={p.id} icon={d.coOwners.includes(p.id) ? "check" : "plus"} pressed={d.coOwners.includes(p.id)} onClick={() => setD((x) => x && ({ ...x, coOwners: x.coOwners.includes(p.id) ? x.coOwners.filter((i) => i !== p.id) : [...x.coOwners, p.id] }))}>{p.name}</Chip>
+          ))}
+        </div>
+      </div>
       <div className="grid-2" style={{ gap: 12, alignItems: "start" }}>
         <Field label="Prazo" type="date" value={d.due} onChange={(e) => setD((d) => d && ({ ...d, due: e.target.value }))} />
         <Field label="Hora" type="time" optional value={d.time} onChange={(e) => setD((d) => d && ({ ...d, time: e.target.value }))} />
