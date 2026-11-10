@@ -1928,6 +1928,32 @@ export type Database = {
           },
         ]
       }
+      content_schedule_order: {
+        Row: {
+          brand_id: string
+          position: number
+          updated_at: string
+        }
+        Insert: {
+          brand_id: string
+          position?: number
+          updated_at?: string
+        }
+        Update: {
+          brand_id?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_schedule_order_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: true
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conteudos: {
         Row: {
           attachments: Json
@@ -5175,6 +5201,7 @@ export type Database = {
           attachments: Json
           brand_id: string
           client_visible: boolean
+          co_owner_ids: string[]
           completed_at: string | null
           created_at: string
           created_by: string | null
@@ -5218,6 +5245,7 @@ export type Database = {
           attachments?: Json
           brand_id: string
           client_visible?: boolean
+          co_owner_ids?: string[]
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -5261,6 +5289,7 @@ export type Database = {
           attachments?: Json
           brand_id?: string
           client_visible?: boolean
+          co_owner_ids?: string[]
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
