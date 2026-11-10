@@ -92,6 +92,13 @@
       "when": 1794319592915,
       "tag": "0012_echo_corresponsaveis_ordem_agendamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794321958699,
+      "tag": "0013_echo_anotacoes_cliente",
+      "breakpoints": true
     }
   ]
 }
