@@ -3696,8 +3696,11 @@ export type Database = {
           done_by: string | null
           due_date: string | null
           id: string
+          kind: string
           month: string
           owner_id: string | null
+          period_end: string | null
+          period_start: string | null
           position: number
           title: string
           updated_at: string
@@ -3712,8 +3715,11 @@ export type Database = {
           done_by?: string | null
           due_date?: string | null
           id?: string
+          kind?: string
           month: string
           owner_id?: string | null
+          period_end?: string | null
+          period_start?: string | null
           position?: number
           title: string
           updated_at?: string
@@ -3728,8 +3734,11 @@ export type Database = {
           done_by?: string | null
           due_date?: string | null
           id?: string
+          kind?: string
           month?: string
           owner_id?: string | null
+          period_end?: string | null
+          period_start?: string | null
           position?: number
           title?: string
           updated_at?: string

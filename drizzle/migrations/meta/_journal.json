@@ -99,6 +99,13 @@
       "when": 1794321958699,
       "tag": "0013_echo_anotacoes_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795538081385,
+      "tag": "0014_echo_entregas_tipos",
+      "breakpoints": true
     }
   ]
 }
