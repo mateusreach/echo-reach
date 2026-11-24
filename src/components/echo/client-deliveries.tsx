@@ -7,17 +7,20 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button } from "./primitives";
 import { Icon } from "./icon";
-import { deliveryDay, listDeliverables } from "@/lib/leadership-data";
+import { deliveryDay, listDeliverablesForRange } from "@/lib/leadership-data";
+import { kindLabel, kindOrder } from "@/lib/leadership-plan";
 import { listPickable } from "@/lib/team-data";
 
 const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : null);
 
 export function ClientDeliveries({ brandId }: { brandId: string }) {
   const [month, setMonth] = useState(() => `${new Date().toLocaleDateString("en-CA").slice(0, 7)}-01`);
-  const q = useQuery({ queryKey: ["deliverables", month], queryFn: () => listDeliverables(month), retry: 0 });
+  const monthEnd = (() => { const d = new Date(`${month}T12:00:00`); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toLocaleDateString("en-CA"); })();
+  // O mês e o que é entregue nele (ex.: o planejamento do mês seguinte), como na Liderança.
+  const q = useQuery({ queryKey: ["deliverables", month, "range"], queryFn: () => listDeliverablesForRange(month, monthEnd), retry: 0 });
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, staleTime: 60_000 });
   if (q.isError) return null;
-  const items = (q.data ?? []).filter((d) => d.brandId === brandId).sort((a, b) => (deliveryDay(a) ?? "9").localeCompare(deliveryDay(b) ?? "9") || a.position - b.position);
+  const items = (q.data ?? []).filter((d) => d.brandId === brandId && (d.month === month || (deliveryDay(d) ?? "").slice(0, 7) === month.slice(0, 7))).sort((a, b) => (deliveryDay(a) ?? "9").localeCompare(deliveryDay(b) ?? "9") || kindOrder(a.kind) - kindOrder(b.kind) || a.position - b.position);
   const today = new Date().toLocaleDateString("en-CA");
   const done = items.filter((d) => d.doneAt).length;
   const shift = (n: number) => { const d = new Date(`${month}T12:00:00`); d.setMonth(d.getMonth() + n); setMonth(`${d.toLocaleDateString("en-CA").slice(0, 7)}-01`); };
@@ -38,7 +41,7 @@ export function ClientDeliveries({ brandId }: { brandId: string }) {
             return (
               <li key={d.id} className={d.doneAt ? "done" : late ? "late" : ""}>
                 <span className="cd-del-day tnum">{ddmm(day) ?? "—"}</span>
-                <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{d.title}</b><small className="e-caption">{people.data?.find((p) => p.id === d.ownerId)?.name ?? "sem responsável"}{d.agreedAt ? " · acordada com a liderança" : d.due ? " · a acordar" : d.cardDue ? " · prazo do card, a confirmar" : " · a acordar"}</small></span>
+                <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}><span className={`ld-kchip k-${d.kind}`} style={{ marginRight: 6 }}>{kindLabel(d.kind)}</span>{d.title}</b><small className="e-caption">{d.periodStart ? `${ddmm(d.periodStart)}–${ddmm(d.periodEnd)} · ` : ""}{people.data?.find((p) => p.id === d.ownerId)?.name ?? "sem responsável"}{d.agreedAt ? " · acordada com a liderança" : d.due ? " · a acordar" : d.cardDue ? " · prazo do card, a confirmar" : " · a acordar"}</small></span>
                 {d.doneAt ? <Badge tone="done" icon="check">Entregue {ddmm(d.doneAt.slice(0, 10))}</Badge> : late ? <Badge tone="late">Atrasada</Badge> : <Badge tone="glass">{day ? "No prazo" : "Sem dia"}</Badge>}
               </li>
             );

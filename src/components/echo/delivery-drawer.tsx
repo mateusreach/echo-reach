@@ -12,7 +12,7 @@ import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { WORK_STATUSES } from "@/lib/workspace-data";
 import { DONE, type OpsTask } from "@/lib/ops-data";
 import type { Deliverable } from "@/lib/leadership-data";
-import { isoOf, type weekDays } from "@/lib/leadership-plan";
+import { isoOf, kindLabel, type weekDays } from "@/lib/leadership-plan";
 
 export type DeliveryRow = { d: Deliverable; client: { id: string; name: string; slug: string; logoUrl: string | null } | undefined; tasks: OpsTask[]; done: number; late: number; target: string | null };
 type Row = DeliveryRow;
@@ -43,6 +43,7 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
     <Drawer open={!!row} onClose={onClose} eyebrow={client?.name ?? "Entrega"} title={d.title}
       footer={<>{client && <Link to={`/workspace/cliente/${client.slug}` as never} className="e-btn ghost">Abrir cliente</Link>}{leader && <Button variant={d.doneAt ? "secondary" : "primary"} icon={d.doneAt ? "refresh" : "check"} onClick={() => onDone(d.id, !d.doneAt)}>{d.doneAt ? "Reabrir entrega" : "Marcar entregue"}</Button>}</>}>
       <div className="stack" style={{ gap: 16 }}>
+        <div className="ds-kind"><span className={`ld-kchip k-${d.kind}`}>{kindLabel(d.kind)}</span>{d.periodStart && <small className="tnum">cobre {ddmm(d.periodStart)}{d.periodEnd && d.periodEnd !== d.periodStart ? ` a ${ddmm(d.periodEnd)}` : ""}</small>}{d.cardTitle && d.cardTitle !== d.title && <small>· card “{d.cardTitle.replace(/[[\]]/g, "")}”</small>}</div>
         <div className="grid-2" style={{ gap: 10 }}>
           {leader ? <div className="e-field ds-day">
               <span className="e-field-label">Dia combinado com a liderança</span>
@@ -59,6 +60,8 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
         </div>
         {!d.due && d.cardDue && !draftDay && <span className="e-caption">Sem acordo ainda: vale o prazo do card do Workspace ({ddmm(d.cardDue)}), o mesmo que aparece na página do cliente.</span>}
         {draftDay && <span className="e-caption" role="status">Dia alterado: confirme em “Confirmar acordos” no cronograma.</span>}
+        {d.workOrderId && <span className="e-caption">O dia combinado aqui vira o prazo final do card no Workspace (mesma data na página do cliente e na agenda).</span>}
+        {(() => { const day = draftDay ?? d.due ?? d.cardDue ?? null; const n = day ? tasks.filter((t) => t.status !== DONE && t.due && t.due > day).length : 0; return n > 0 && !d.doneAt ? <span className="e-caption" style={{ color: "var(--warn, #b45309)", fontWeight: 600 }}>{n} demanda{n > 1 ? "s têm" : " tem"} prazo depois do dia da entrega ({ddmm(day)}): antecipe ou mude o dia.</span> : null; })()}
         {d.agreedAt && <span className="e-caption">Acordada em {new Date(d.agreedAt).toLocaleDateString("pt-BR")}{d.doneAt ? ` · entregue em ${new Date(d.doneAt).toLocaleDateString("pt-BR")}` : ""}</span>}
         {tasks.length === 0 ? <EmptyState compact icon="list" title="Sem demandas ligadas" text="Esta entrega não vem de um card do Workspace (ex.: relatório, reunião)." /> : <>
           <div className="ds-sum"><span className="ld-progress"><i style={{ width: `${(row.done / tasks.length) * 100}%` }} /></span><span className="e-small"><b>{row.done}</b> de <b>{tasks.length}</b> demandas concluídas{row.late ? ` · ${row.late} atrasadas` : ""}</span></div>

@@ -53,3 +53,48 @@ assert.equal(suggestDeliveryDay('2026-11-02', days), '2026-11-03', 'vence no fer
 assert.equal(suggestDeliveryDay('2026-11-15', days), null, 'fica para a semana do prazo');
 assert.equal(suggestDeliveryDay(null, days), null);
 console.log('Cronograma: período do título e dia sugerido verificados.');
+
+// ----- Tipos, divisões e dia-alvo das entregas ------------------------------------------------
+{
+  const { inferKind, splitMonth, deliveryTarget, deliveryName, matchOrder, workdayOnOrBefore } = ctx.exports;
+  assert.equal(inferKind('Planejamento estratégico'), 'planejamento');
+  assert.equal(inferKind('Qualquer', 'strategy'), 'planejamento');
+  assert.equal(inferKind('Stories 24/11 - 01/12'), 'stories');
+  assert.equal(inferKind('[28/11 - 31/12] Feed'), 'feed');
+  assert.equal(inferKind('Reels da semana'), 'video');
+  assert.equal(inferKind('Relatório mensal'), 'relatorio');
+  assert.equal(inferKind('Cartão de fim de ano'), 'outro');
+
+  // Feed em quinzenas e stories em semanas (dezembro tem 31 dias).
+  assert.deepEqual(Array.from(splitMonth('2026-12-01', 2), (p) => `${p.start}..${p.end} ${p.label}`), ['2026-12-01..2026-12-15 1ª quinzena', '2026-12-16..2026-12-31 2ª quinzena']);
+  assert.deepEqual(Array.from(splitMonth('2027-02-01', 4), (p) => p.end), ['2027-02-07', '2027-02-15', '2027-02-23', '2027-02-28']);
+  assert.equal(splitMonth('2026-12-01', 1)[0].end, '2026-12-31');
+
+  // Fim de semana e dia sem expediente puxam para o último dia útil antes.
+  assert.equal(workdayOnOrBefore('2026-11-29'), '2026-11-27');               // domingo → sexta
+  assert.equal(workdayOnOrBefore('2026-11-20', new Set(['2026-11-20'])), '2026-11-19');
+
+  // Conteúdo é entregue ANTES do período (3 dias de aprovação): stories 24/11 → sexta 20/11, não o fim do período.
+  assert.equal(deliveryTarget({ kind: 'stories', month: '2026-11-01', periodStart: '2026-11-24', leadDays: 3 }), '2026-11-20');
+  assert.equal(deliveryTarget({ kind: 'feed', month: '2026-12-01', periodStart: '2026-12-01' }), '2026-11-27');
+  // Planejamento de dezembro: até 25/11 (quarta) do mês anterior; dia 29 (domingo) → sexta 27.
+  assert.equal(deliveryTarget({ kind: 'planejamento', month: '2026-12-01', planDay: 25 }), '2026-11-25');
+  assert.equal(deliveryTarget({ kind: 'planejamento', month: '2026-12-01', planDay: 29 }), '2026-11-27');
+  assert.equal(deliveryTarget({ kind: 'planejamento', month: '2027-03-01', planDay: 31 }), '2027-02-26', 'fevereiro não tem 31: último dia útil');
+  assert.equal(deliveryTarget({ kind: 'relatorio', month: '2026-12-01' }), null);
+
+  assert.equal(deliveryName('feed', '2026-12-01', '1ª quinzena'), 'Feed · 1ª quinzena');
+  assert.equal(deliveryName('stories', '2026-12-01', 'Mês todo'), 'Stories');
+
+  // Liga a parte montada pela liderança ao card do Workspace com mais dias em comum.
+  const orders = [
+    { id: 'feed-a', brandId: 'b', kind: 'feed', month: '2026-12-01', periodStart: '2026-12-01', periodEnd: '2026-12-15' },
+    { id: 'feed-b', brandId: 'b', kind: 'feed', month: '2026-12-01', periodStart: '2026-12-14', periodEnd: '2026-12-31' },
+    { id: 'stories', brandId: 'b', kind: 'stories', month: '2026-12-01', periodStart: '2026-12-01', periodEnd: '2026-12-31' },
+    { id: 'outro-cliente', brandId: 'x', kind: 'feed', month: '2026-12-01', periodStart: '2026-12-01', periodEnd: '2026-12-31' },
+  ];
+  assert.equal(matchOrder({ brandId: 'b', kind: 'feed', month: '2026-12-01', periodStart: '2026-12-16', periodEnd: '2026-12-31' }, orders)?.id, 'feed-b');
+  assert.equal(matchOrder({ brandId: 'b', kind: 'feed', month: '2026-12-01', periodStart: '2026-12-01', periodEnd: '2026-12-15' }, orders)?.id, 'feed-a');
+  assert.equal(matchOrder({ brandId: 'b', kind: 'planejamento', month: '2026-12-01', periodStart: null, periodEnd: null }, orders), null);
+}
+console.log('leadership-plan: tipos e divisões ok');
