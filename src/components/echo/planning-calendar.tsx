@@ -18,9 +18,10 @@ import { datesBetween, type CalDate } from "@/lib/commercial-dates";
 import { listPickable } from "@/lib/team-data";
 import { inspectFile, uploadAsset, type ItemKind } from "@/lib/like-data";
 import { useLikeSuspended } from "@/lib/modules";
+import { driveFolder } from "@/lib/drive-media";
 import {
-  ENTRY_KINDS, ENTRY_STATUS, FORMATS, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth,
-  type CalEntry, type CalendarData, type EntryInput, type EntryKind, type EntryStatus,
+  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, briefingColumnsMissing, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth,
+  type CalEntry, type CalendarData, type EntryInput, type EntryKind, type EntryStatus, type ReviewNote, type ReviewStatus,
 } from "@/lib/content-calendar-data";
 
 const WEEK = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -35,6 +36,7 @@ const blankEntry = (kind: EntryKind, date: string): EntryInput => ({
   kind, title: "", start: date, end: null, time: kind === "conteudo" ? "11:00" : null, color: null, notes: null,
   format: kind === "conteudo" ? "post" : null, channel: kind === "conteudo" ? "Instagram" : null, campaignId: null, status: "rascunho",
   briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: kind === "conteudo" ? newChecklist("post") : [],
+  objective: null, driveUrl: null, references: null, review: blankReview(),
 });
 
 export function PlanningCalendar({ brandSlug }: { brandSlug: string }) {
@@ -207,134 +209,271 @@ function PlanList({ d, cursor, dates, entries, onOpen }: { d: CalendarData; curs
   );
 }
 
-// ----- Card da entrada: onde a equipe constrói o conteúdo --------------------------------
+// ----- Card da entrada: onde a equipe constrói e avalia o conteúdo ------------------------
+const URL_RE = /https?:\/\/[^\s<>"')]+/g;
+const STATUS_STEPS = ["rascunho", "em_producao", "pronto"] as const;
+const fmtWhen = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+
 function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; entry: EntryInput | null; onClose: () => void; onSaved: () => void }) {
   const [e, setE] = useState<EntryInput | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [removing, setRemoving] = useState(false);
   const [newStep, setNewStep] = useState("");
+  const [note, setNote] = useState("");
+  const [noteKind, setNoteKind] = useState<ReviewNote["kind"]>("ajuste");
+  const [dragOver, setDragOver] = useState(false);
+  const [broken, setBroken] = useState<string[]>([]);
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: !!entry, staleTime: 60_000 });
-  useEffect(() => { setE(entry ? structuredClone(entry) : null); setNewStep(""); }, [entry]);
+  const me = useQuery({ queryKey: ["calendar-me"], queryFn: whoAmI, enabled: !!entry, staleTime: Infinity });
+  useEffect(() => {
+    setE(entry ? { ...structuredClone(entry), objective: entry.objective ?? null, driveUrl: entry.driveUrl ?? null, references: entry.references ?? null, review: entry.review ?? blankReview() } : null);
+    setNewStep(""); setNote(""); setBroken([]); setDragOver(false);
+  }, [entry]);
   if (!e) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
   const set = (p: Partial<EntryInput>) => setE((x) => x && ({ ...x, ...p }));
   const k = kindMeta(e.kind);
+  const isContent = e.kind === "conteudo";
   const sent = !!(entry && "likeItemId" in entry && (entry as CalEntry).likeItemId);
   const campaigns = data.entries.filter((x) => x.kind === "campanha" && x.id !== e.id);
   const owners = [...new Set([...(people.data ?? []).map((p) => p.name), ...(e.owner ? [e.owner] : [])])].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const r = e.kind === "conteudo" ? readiness({ ...(e as CalEntry), id: e.id ?? "", brandId: data.brand.id, likeItemId: null, position: 0 }) : null;
+  const r = isContent ? readiness({ ...(e as CalEntry), id: e.id ?? "", brandId: data.brand.id, likeItemId: null, position: 0 }) : null;
+  const author = me.data ?? "Equipe";
+  const review = e.review ?? blankReview();
+  const drive = e.driveUrl?.trim() ?? "";
+  const driveValid = !drive || /^https:\/\/\S+$/.test(drive);
+  const driveIsFolder = !!drive && !!driveFolder(drive);
+  const refLinks = [...new Set((e.references ?? "").match(URL_RE) ?? [])];
+  const openAdjusts = review.notes.filter((n) => n.kind === "ajuste" && !n.done).length;
 
   const save = async (status?: EntryStatus) => {
+    if (!driveValid) { toast.error("O link do Drive precisa começar com https://"); return; }
     setBusy(true);
     try {
       const next = status ? { ...e, status } : e;
       await saveEntry(data.brand.id, next);
       toast.success(e.id ? "Salvo" : `${k.label} criado`, { description: next.title });
+      if (briefingColumnsMissing && (next.objective || next.driveUrl || next.references || next.review.notes.length || next.review.status !== "pendente"))
+        toast.warning("Objetivo, Drive, referências e avaliação ainda não foram gravados", { description: "Falta aplicar a atualização do banco (migração do calendário) no Lovable. O restante foi salvo." });
       onSaved(); onClose();
     } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível salvar."); } finally { setBusy(false); }
   };
-  const upload = async (files: FileList | null) => {
-    if (!files?.length) return;
-    setUploading(files.length);
+  const upload = async (files: FileList | File[] | null) => {
+    const list = files ? Array.from(files).filter((f) => /^(image|video)\//.test(f.type) || f.type === "application/pdf") : [];
+    if (!list.length) return;
+    setUploading(list.length);
     try {
       const out: Awaited<ReturnType<typeof uploadAsset>>[] = [];
-      for (const f of Array.from(files)) { const meta = await inspectFile(f); out.push(await uploadAsset(data.brand.id, f, meta)); }
+      for (const f of list) { const meta = await inspectFile(f); out.push(await uploadAsset(data.brand.id, f, meta)); }
       setE((x) => x && ({ ...x, files: [...x.files, ...out] }));
     } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível enviar o arquivo."); } finally { setUploading(0); }
   };
+  const moveFile = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= e.files.length) return; const f = [...e.files]; [f[i], f[j]] = [f[j], f[i]]; set({ files: f }); };
   const changeKind = (kind: EntryKind) => set({ kind, format: kind === "conteudo" ? e.format ?? "post" : null, checklist: kind === "conteudo" && !e.checklist.length ? newChecklist(e.format ?? "post") : e.checklist, time: kind === "conteudo" ? e.time ?? "11:00" : e.time });
+  const setVerdict = (status: ReviewStatus) => set({ review: { ...review, status, by: author, at: new Date().toISOString() } });
+  const addNote = () => {
+    const text = note.trim();
+    if (!text) return;
+    const n: ReviewNote = { id: `n${Date.now().toString(36)}`, kind: noteKind, text, author, at: new Date().toISOString(), done: false };
+    set({ review: { ...review, status: noteKind === "ajuste" ? "ajustes" : review.status, by: noteKind === "ajuste" ? author : review.by, at: noteKind === "ajuste" ? n.at : review.at, notes: [...review.notes, n] } });
+    setNote("");
+  };
+  const toggleNote = (id: string) => set({ review: { ...review, notes: review.notes.map((n) => (n.id === id ? { ...n, done: !n.done, doneBy: !n.done ? author : null } : n)) } });
+  const removeNote = (id: string) => set({ review: { ...review, notes: review.notes.filter((n) => n.id !== id) } });
+
+  const titleInput = <Field label="Título" value={e.title} autoFocus placeholder={isContent ? "Ex.: Carrossel · 5 motivos para…" : e.kind === "whatsapp" ? "Ex.: Disparo para a lista VIP" : e.kind === "campanha" ? "Ex.: Campanha de verão" : "Ex.: Ação na loja"} onChange={(ev) => set({ title: ev.target.value })} />;
+  const kindChips = !e.id && <div className="e-row wrap" style={{ gap: 6 }}>{ENTRY_KINDS.map((x) => <Chip key={x.value} icon={x.icon} pressed={e.kind === x.value} onClick={() => changeKind(x.value)}>{x.label}</Chip>)}</div>;
+  const dateRow = (
+    <div className="e-row wrap" style={{ gap: 10 }}>
+      <div className="e-grow" style={{ minWidth: 140 }}><Field label={k.range ? "Início" : "Data"} type="date" value={e.start} onChange={(ev) => set({ start: ev.target.value })} /></div>
+      {k.range && <div className="e-grow" style={{ minWidth: 140 }}><Field label="Fim" type="date" optional value={e.end ?? ""} min={e.start} onChange={(ev) => set({ end: ev.target.value || null })} /></div>}
+      <div style={{ width: 120 }}><Field label="Hora" type="time" optional value={e.time ?? ""} onChange={(ev) => set({ time: ev.target.value || null })} /></div>
+    </div>
+  );
 
   return (
     <>
-      <Drawer open={!!entry} onClose={() => !busy && onClose()} eyebrow={`${data.brand.name} · ${k.label}`} title={e.id ? e.title || k.label : `Novo · ${k.label}`}
+      <Drawer open={!!entry} size={isContent ? "wide" : undefined} onClose={() => !busy && onClose()} eyebrow={`${data.brand.name} · ${k.label}${isContent && e.format ? ` · ${FORMATS.find((f) => f.value === e.format)?.label ?? ""}` : ""}`} title={e.id ? e.title || k.label : `Novo · ${k.label}`}
         footer={<>
           {e.id && !sent && <Button variant="ghost" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>Apagar</Button>}
-          {e.id && <Button variant="ghost" icon="copy" disabled={busy} onClick={() => setE({ ...e, id: undefined, title: `${e.title} (cópia)`, status: "rascunho", files: e.files })}>Duplicar</Button>}
+          {e.id && <Button variant="ghost" icon="copy" disabled={busy} onClick={() => setE({ ...e, id: undefined, title: `${e.title} (cópia)`, status: "rascunho", files: e.files, review: blankReview() })}>Duplicar</Button>}
           <span style={{ flex: 1 }} />
           <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
-          {e.kind === "conteudo" && !sent && e.status !== "pronto" && <Button variant="secondary" icon="checkCircle" disabled={busy} onClick={() => save("pronto")}>Salvar como pronto</Button>}
-          <Button icon="check" loading={busy} onClick={() => save()}>{e.kind === "conteudo" && e.status === "rascunho" ? "Salvar rascunho" : "Salvar"}</Button>
+          {isContent && !sent && e.status !== "pronto" && <Button variant="secondary" icon="checkCircle" disabled={busy} onClick={() => save("pronto")}>Salvar como pronto</Button>}
+          <Button icon="check" loading={busy} onClick={() => save()}>{isContent && e.status === "rascunho" ? "Salvar rascunho" : "Salvar"}</Button>
         </>}>
-        {sent && <div className="plan-sent"><Icon name="send" /> Este conteúdo já foi enviado para aprovação. Ajustes no material são feitos no Like, com nova versão.</div>}
-        {!e.id && <div className="e-row wrap" style={{ gap: 6 }}>{ENTRY_KINDS.map((x) => <Chip key={x.value} icon={x.icon} pressed={e.kind === x.value} onClick={() => changeKind(x.value)}>{x.label}</Chip>)}</div>}
-        <Field label="Título" value={e.title} autoFocus placeholder={e.kind === "conteudo" ? "Ex.: Carrossel · 5 motivos para…" : e.kind === "whatsapp" ? "Ex.: Disparo para a lista VIP" : e.kind === "campanha" ? "Ex.: Campanha de verão" : "Ex.: Ação na loja"} onChange={(ev) => set({ title: ev.target.value })} />
-        <div className="e-row wrap" style={{ gap: 10 }}>
-          <div className="e-grow" style={{ minWidth: 150 }}><Field label={k.range ? "Início" : "Data"} type="date" value={e.start} onChange={(ev) => set({ start: ev.target.value })} /></div>
-          {k.range && <div className="e-grow" style={{ minWidth: 150 }}><Field label="Fim" type="date" optional value={e.end ?? ""} min={e.start} onChange={(ev) => set({ end: ev.target.value || null })} /></div>}
-          <div style={{ width: 130 }}><Field label="Hora" type="time" optional value={e.time ?? ""} onChange={(ev) => set({ time: ev.target.value || null })} /></div>
-        </div>
+        {isContent ? (
+          <div className="brief">
+            <div className="brief-main">
+              {sent && <div className="plan-sent"><Icon name="send" /> Este conteúdo já foi enviado para aprovação. Ajustes no material são feitos no Like, com nova versão.</div>}
+              {kindChips}
+              {titleInput}
 
-        {e.kind === "conteudo" ? (
-          <>
-            <div className="e-row wrap" style={{ gap: 10 }}>
-              <div className="e-grow" style={{ minWidth: 160 }}><Select label="Formato" value={e.format ?? "post"} onChange={(v) => set({ format: v as ItemKind, checklist: e.checklist.some((c) => c.done) ? e.checklist : newChecklist(v as ItemKind) })} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} /></div>
-              <div className="e-grow" style={{ minWidth: 160 }}><Field label="Canal" value={e.channel ?? ""} placeholder="Instagram, TikTok…" onChange={(ev) => set({ channel: ev.target.value })} /></div>
-            </div>
-            <div className="e-row wrap" style={{ gap: 10 }}>
-              <div className="e-grow" style={{ minWidth: 160 }}><Select label="Responsável" value={e.owner ?? ""} onChange={(v) => set({ owner: v || null })} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} /></div>
-              <div className="e-grow" style={{ minWidth: 160 }}><Select label="Campanha" value={e.campaignId ?? ""} onChange={(v) => set({ campaignId: v || null })} options={[{ value: "", label: "Sem campanha" }, ...campaigns.map((c) => ({ value: c.id, label: c.title }))]} /></div>
-            </div>
-            {!sent && <div className="e-field">
-              <span className="e-field-label">Situação</span>
-              <Segmented label="Situação" value={(["rascunho", "em_producao", "pronto"].includes(e.status) ? e.status : "rascunho") as "rascunho" | "em_producao" | "pronto"} onChange={(status) => set({ status })}
-                items={[{ value: "rascunho", label: "Rascunho" }, { value: "em_producao", label: "Em produção" }, { value: "pronto", label: "Pronto para aprovação" }]} />
-            </div>}
-            <TextArea label="Briefing · o que criar" value={e.briefing ?? ""} placeholder="Ex.: Arte com a foto do produto em fundo claro, destacar o frasco e o preço de lançamento." onChange={(ev) => set({ briefing: ev.target.value })} />
+              <section className="brief-sec" aria-labelledby="brief-h-1">
+                <h4 className="brief-h" id="brief-h-1"><Icon name="edit" size="sm" /> Briefing <small>o que criar</small></h4>
+                <Field label="Objetivo do post" optional value={e.objective ?? ""} placeholder="Ex.: gerar autoridade e levar pedidos de orçamento pelo direct" onChange={(ev) => set({ objective: ev.target.value })} />
+                <TextArea className="brief-text" label="Roteiro e texto da arte" max={8000} value={e.briefing ?? ""}
+                  help={e.format === "video" || e.format === "stories" ? "Escreva cena por cena: o que aparece, o que é falado e o texto na tela." : e.format === "carrossel" ? "Escreva card por card (Card 1, Card 2…): título, texto e o que a imagem mostra." : "O que a arte precisa mostrar, o texto que vai nela e o destaque principal."}
+                  placeholder={e.format === "carrossel" ? "Card 1 · capa\nO que pouca gente considera ao construir uma casa de alto padrão.\n\nCard 2\n…" : "Ex.: Arte com a foto do produto em fundo claro, destacar o frasco e o preço de lançamento."}
+                  onChange={(ev) => set({ briefing: ev.target.value })} />
+                <TextArea className="brief-refs" label="Referências" optional value={e.references ?? ""} placeholder="Links de posts, perfis ou estilos que servem de exemplo, e observações visuais (cores, fontes, fotos)." onChange={(ev) => set({ references: ev.target.value })} />
+                {refLinks.length > 0 && <div className="brief-links">{refLinks.map((u) => <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="brief-link"><Icon name="external" size="sm" />{hostOf(u)}</a>)}</div>}
+              </section>
 
-            <div className="e-field">
-              <span className="e-field-label">Material {e.files.length > 0 && <span>{e.files.length} arquivo(s)</span>}</span>
-              <div className="plan-files">
-                {e.files.map((f, i) => (
-                  <div key={f.url + i} className="plan-file">
-                    {f.type === "image" ? <img src={f.url} alt={f.name ?? ""} /> : f.type === "video" && f.poster ? <img src={f.poster} alt={f.name ?? ""} /> : <Icon name={f.type === "pdf" ? "fileText" : "paperclip"} />}
-                    <small className="e-ellipsis">{f.name ?? f.type}</small>
-                    {!sent && <button type="button" aria-label={`Remover ${f.name ?? "arquivo"}`} onClick={() => set({ files: e.files.filter((_, j) => j !== i) })}><Icon name="x" size="sm" /></button>}
+              <section className="brief-sec" aria-labelledby="brief-h-2">
+                <h4 className="brief-h" id="brief-h-2"><Icon name="folder" size="sm" /> Material</h4>
+                <Field label="Pasta do Drive · material para editar" icon="link" value={e.driveUrl ?? ""} disabled={sent} placeholder="Cole o link da pasta do Google Drive com fotos, vídeos e arquivos brutos"
+                  error={!driveValid ? "Cole o link completo, começando com https://" : undefined}
+                  help={driveValid && drive && !driveIsFolder ? "Este link não parece ser de uma pasta do Google Drive. Confira se está certo." : "Quem vai editar abre a pasta direto daqui. Confira se a pasta está compartilhada com a equipe."}
+                  suffix={drive && driveValid ? <a className="e-btn secondary sm" href={drive} target="_blank" rel="noopener noreferrer" style={{ marginRight: -4 }}><Icon name="external" size="sm" /> Abrir</a> : undefined}
+                  onChange={(ev) => set({ driveUrl: ev.target.value })} />
+                <div className="e-field">
+                  <span className="e-field-label">Artes finais <span>{e.files.length ? `${e.files.length} arquivo(s) · vão para o cliente no Like` : "vão para o cliente no Like"}</span></span>
+                  <div className="brief-files">
+                    {e.files.map((f, i) => {
+                      const key = f.url + i;
+                      const thumb = f.type === "image" ? f.url : f.type === "video" ? f.poster : undefined;
+                      return (
+                        <figure key={key} className="brief-file">
+                          <a href={f.url} target="_blank" rel="noopener noreferrer" className="brief-file-art" title={`Abrir ${f.name ?? "arquivo"} em tamanho real`}>
+                            {thumb && !broken.includes(key) ? <img src={thumb} alt={f.name ?? ""} loading="lazy" onError={() => setBroken((b) => [...b, key])} /> : <span className="brief-file-ph"><Icon name={f.type === "pdf" ? "fileText" : f.type === "video" ? "video" : "image"} size="lg" /><small>{broken.includes(key) ? "Prévia indisponível" : f.type === "pdf" ? "PDF" : "Arquivo"}</small></span>}
+                            <span className="brief-file-n tnum">{i + 1}</span>
+                            {f.type === "video" && <span className="brief-file-badge"><Icon name="play" size="sm" /></span>}
+                          </a>
+                          <figcaption className="e-ellipsis" title={f.name ?? ""}>{f.name ?? f.type}</figcaption>
+                          {!sent && <div className="brief-file-tools">
+                            <button type="button" aria-label="Mover para antes" disabled={i === 0} onClick={() => moveFile(i, -1)}><Icon name="chevLeft" size="sm" /></button>
+                            <button type="button" aria-label="Mover para depois" disabled={i === e.files.length - 1} onClick={() => moveFile(i, 1)}><Icon name="chevRight" size="sm" /></button>
+                            <button type="button" className="danger" aria-label={`Remover ${f.name ?? "arquivo"}`} onClick={() => set({ files: e.files.filter((_, j) => j !== i) })}><Icon name="x" size="sm" /></button>
+                          </div>}
+                        </figure>
+                      );
+                    })}
+                    {!sent && <label className={`brief-file add${dragOver ? " over" : ""}`}
+                      onDragOver={(ev) => { ev.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
+                      onDrop={(ev) => { ev.preventDefault(); setDragOver(false); upload(ev.dataTransfer.files); }}>
+                      <input type="file" multiple accept="image/*,video/*,application/pdf" hidden onChange={(ev) => { upload(ev.target.files); ev.target.value = ""; }} />
+                      <Icon name="upload" size="lg" />
+                      {uploading ? <small>Enviando {uploading}…</small> : <><b>Enviar artes ou vídeos</b><small>Clique ou arraste os arquivos para cá</small></>}
+                    </label>}
                   </div>
-                ))}
-                {!sent && <label className="plan-file add">
-                  <input type="file" multiple accept="image/*,video/*,application/pdf" hidden onChange={(ev) => { upload(ev.target.files); ev.target.value = ""; }} />
-                  {uploading ? <><Icon name="upload" /><small>Enviando {uploading}…</small></> : <><Icon name="upload" /><small>Enviar artes ou vídeos</small></>}
-                </label>}
-              </div>
-            </div>
-            <TextArea label="Legenda" optional value={e.caption ?? ""} onChange={(ev) => set({ caption: ev.target.value })} />
-            <div className="e-row wrap" style={{ gap: 10 }}>
-              <div className="e-grow" style={{ minWidth: 160 }}><Field label="CTA" optional value={e.cta ?? ""} placeholder="Ex.: Garanta o seu no link da bio" onChange={(ev) => set({ cta: ev.target.value })} /></div>
-              <div className="e-grow" style={{ minWidth: 160 }}><Field label="Hashtags" optional value={e.hashtags ?? ""} onChange={(ev) => set({ hashtags: ev.target.value })} /></div>
+                </div>
+              </section>
+
+              <section className="brief-sec" aria-labelledby="brief-h-3">
+                <h4 className="brief-h" id="brief-h-3"><Icon name="message" size="sm" /> Texto do post</h4>
+                <TextArea className="brief-text sm" label="Legenda" optional max={2200} value={e.caption ?? ""} placeholder="A legenda como vai ser publicada." onChange={(ev) => set({ caption: ev.target.value })} />
+                <div className="e-row wrap" style={{ gap: 10 }}>
+                  <div className="e-grow" style={{ minWidth: 200 }}><Field label="CTA" optional value={e.cta ?? ""} placeholder="Ex.: Garanta o seu no link da bio" onChange={(ev) => set({ cta: ev.target.value })} /></div>
+                  <div className="e-grow" style={{ minWidth: 200 }}><Field label="Hashtags" optional value={e.hashtags ?? ""} placeholder="#exemplo #marca" onChange={(ev) => set({ hashtags: ev.target.value })} /></div>
+                </div>
+              </section>
+
+              <section className={`brief-sec brief-review v-${review.status}`} aria-labelledby="brief-h-4">
+                <div className="e-row between wrap" style={{ gap: 8 }}>
+                  <h4 className="brief-h" id="brief-h-4"><Icon name="checks" size="sm" /> Avaliação <small>instruções e ajustes</small></h4>
+                  <Badge tone={REVIEW_STATUS[review.status].tone} dot>{REVIEW_STATUS[review.status].label}{openAdjusts ? ` · ${openAdjusts} em aberto` : ""}</Badge>
+                </div>
+                <p className="e-small" style={{ margin: 0, color: "var(--ink-3)" }}>Quem avalia escreve o que precisa mudar ou instruções para a produção. Quem produz marca cada ajuste como feito. Tudo fica registrado ao salvar.</p>
+                {!sent && <div className="brief-verdict" role="radiogroup" aria-label="Resultado da avaliação">
+                  {(["pendente", "aprovado", "ajustes"] as ReviewStatus[]).map((s) => (
+                    <button key={s} type="button" role="radio" aria-checked={review.status === s} className={`v-${s}${review.status === s ? " on" : ""}`} onClick={() => setVerdict(s)}>
+                      <Icon name={s === "aprovado" ? "checkCircle" : s === "ajustes" ? "edit" : "clock"} size="sm" />{s === "pendente" ? "Aguardando" : s === "aprovado" ? "Aprovar" : "Pedir ajustes"}
+                    </button>
+                  ))}
+                </div>}
+                {review.by && review.at && <span className="e-caption">{REVIEW_STATUS[review.status].label} por {review.by} · {fmtWhen(review.at)}</span>}
+                {review.notes.length > 0 && <ol className="brief-notes">
+                  {review.notes.map((n) => (
+                    <li key={n.id} className={`brief-note k-${n.kind}${n.done ? " done" : ""}`}>
+                      {n.kind === "ajuste"
+                        ? <button type="button" className="brief-note-check" aria-pressed={n.done} aria-label={n.done ? "Marcar como pendente" : "Marcar como feito"} disabled={sent} onClick={() => toggleNote(n.id)}>{n.done && <Icon name="check" size="sm" />}</button>
+                        : <span className="brief-note-ico"><Icon name="info" size="sm" /></span>}
+                      <div className="e-grow" style={{ minWidth: 0 }}>
+                        <div className="brief-note-meta"><b>{n.kind === "ajuste" ? "Ajuste" : "Instrução"}</b> · {n.author} · {fmtWhen(n.at)}{n.done && n.doneBy ? ` · feito por ${n.doneBy}` : ""}</div>
+                        <p className="brief-note-text">{n.text}</p>
+                      </div>
+                      {!sent && <button type="button" className="plan-check-x" aria-label="Remover" onClick={() => removeNote(n.id)}><Icon name="x" size="sm" /></button>}
+                    </li>
+                  ))}
+                </ol>}
+                {!sent && <div className="brief-composer">
+                  <div className="e-row wrap" style={{ gap: 6 }}>
+                    <Chip icon="edit" pressed={noteKind === "ajuste"} onClick={() => setNoteKind("ajuste")}>Ajuste</Chip>
+                    <Chip icon="info" pressed={noteKind === "instrucao"} onClick={() => setNoteKind("instrucao")}>Instrução</Chip>
+                  </div>
+                  <TextArea aria-label={noteKind === "ajuste" ? "Novo ajuste" : "Nova instrução"} className="brief-text sm" value={note}
+                    placeholder={noteKind === "ajuste" ? "Ex.: Card 3: trocar a foto por uma da fachada e reduzir o texto." : "Ex.: Usar a paleta da campanha e a foto da pasta “Obra Zelus”."}
+                    onChange={(ev) => setNote(ev.target.value)} onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); addNote(); } }} />
+                  <div className="e-row between wrap" style={{ gap: 8 }}>
+                    <span className="e-caption">Ctrl/⌘ + Enter adiciona</span>
+                    <Button size="sm" variant="secondary" icon="plus" disabled={!note.trim()} onClick={addNote}>Adicionar {noteKind === "ajuste" ? "ajuste" : "instrução"}</Button>
+                  </div>
+                </div>}
+              </section>
             </div>
 
-            <div className="e-field">
-              <span className="e-field-label">Produção da equipe <span>{e.checklist.filter((c) => c.done).length}/{e.checklist.length}</span></span>
-              <div className="plan-check">
-                {e.checklist.map((c) => (
-                  <div key={c.id} className="plan-check-row">
-                    <Checkbox label={c.text} checked={c.done} onChange={(v) => set({ checklist: e.checklist.map((x) => (x.id === c.id ? { ...x, done: v } : x)) })} />
-                    <button type="button" className="plan-check-x" aria-label={`Remover ${c.text}`} onClick={() => set({ checklist: e.checklist.filter((x) => x.id !== c.id) })}><Icon name="x" size="sm" /></button>
+            <aside className="brief-side">
+              <div className="e-field">
+                <span className="e-field-label">Situação</span>
+                {sent ? <Badge tone={ENTRY_STATUS[e.status].tone} dot>{ENTRY_STATUS[e.status].label}</Badge> : (
+                  <div className="brief-status" role="radiogroup" aria-label="Situação">
+                    {STATUS_STEPS.map((s) => (
+                      <button key={s} type="button" role="radio" aria-checked={e.status === s} className={e.status === s ? "on" : ""} onClick={() => set({ status: s })}>
+                        <i className={`plan-st t-${ENTRY_STATUS[s].tone}`} />{ENTRY_STATUS[s].label}
+                      </button>
+                    ))}
                   </div>
-                ))}
-                <form className="e-row" style={{ gap: 6 }} onSubmit={(ev) => { ev.preventDefault(); if (!newStep.trim()) return; set({ checklist: [...e.checklist, { id: `c${Date.now()}`, text: newStep.trim(), done: false }] }); setNewStep(""); }}>
-                  <input className="e-input sm e-grow" value={newStep} placeholder="Nova etapa (ex.: Aprovar com o gestor)" aria-label="Nova etapa da produção" onChange={(ev) => setNewStep(ev.target.value)} />
-                  <Button size="sm" variant="ghost" icon="plus" type="submit" disabled={!newStep.trim()} aria-label="Acrescentar etapa" />
-                </form>
+                )}
               </div>
-            </div>
-            {r && !r.ok && !sent && <p className="e-caption" style={{ margin: 0 }}><Icon name="info" size="sm" /> Para ir ao cliente ainda falta: {r.missing.join(", ")}.</p>}
-          </>
-        ) : (
-          <div className="e-field">
-            <span className="e-field-label">Cor</span>
-            <div className="e-row wrap" style={{ gap: 6 }}>
-              {["#8E74F0", "#E4671A", "#1F9D5C", "#3F8FEA", "#E9619F", "#C9961A", "#7A7F8E"].map((c) => <button key={c} type="button" className={`plan-swatch${(e.color ?? k.color) === c ? " on" : ""}`} style={{ background: c }} aria-label={`Cor ${c}`} onClick={() => set({ color: c })} />)}
-            </div>
+              {dateRow}
+              <Select label="Formato" value={e.format ?? "post"} onChange={(v) => set({ format: v as ItemKind, checklist: e.checklist.some((c) => c.done) ? e.checklist : newChecklist(v as ItemKind) })} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} />
+              <Field label="Canal" value={e.channel ?? ""} placeholder="Instagram, TikTok…" onChange={(ev) => set({ channel: ev.target.value })} />
+              <Select label="Responsável" value={e.owner ?? ""} onChange={(v) => set({ owner: v || null })} options={[{ value: "", label: "Sem responsável" }, ...owners.map((o) => ({ value: o, label: o }))]} />
+              <Select label="Campanha" value={e.campaignId ?? ""} onChange={(v) => set({ campaignId: v || null })} options={[{ value: "", label: "Sem campanha" }, ...campaigns.map((c) => ({ value: c.id, label: c.title }))]} />
+
+              <div className="e-field">
+                <span className="e-field-label">Produção da equipe <span>{e.checklist.filter((c) => c.done).length}/{e.checklist.length}</span></span>
+                <div className="plan-check">
+                  {e.checklist.map((c) => (
+                    <div key={c.id} className="plan-check-row">
+                      <Checkbox label={c.text} checked={c.done} onChange={(v) => set({ checklist: e.checklist.map((x) => (x.id === c.id ? { ...x, done: v } : x)) })} />
+                      <button type="button" className="plan-check-x" aria-label={`Remover ${c.text}`} onClick={() => set({ checklist: e.checklist.filter((x) => x.id !== c.id) })}><Icon name="x" size="sm" /></button>
+                    </div>
+                  ))}
+                  <form className="e-row" style={{ gap: 6 }} onSubmit={(ev) => { ev.preventDefault(); if (!newStep.trim()) return; set({ checklist: [...e.checklist, { id: `c${Date.now()}`, text: newStep.trim(), done: false }] }); setNewStep(""); }}>
+                    <input className="e-input sm e-grow" value={newStep} placeholder="Nova etapa" aria-label="Nova etapa da produção" onChange={(ev) => setNewStep(ev.target.value)} />
+                    <Button size="sm" variant="ghost" icon="plus" type="submit" disabled={!newStep.trim()} aria-label="Acrescentar etapa" />
+                  </form>
+                </div>
+              </div>
+              <TextArea label="Notas da equipe" optional value={e.notes ?? ""} onChange={(ev) => set({ notes: ev.target.value })} />
+              {r && !sent && (r.ok
+                ? <p className="brief-ready ok"><Icon name="checkCircle" size="sm" /> Tudo pronto para ir ao cliente.</p>
+                : <p className="brief-ready"><Icon name="info" size="sm" /> Para ir ao cliente ainda falta: {r.missing.join(", ")}.</p>)}
+            </aside>
           </div>
+        ) : (
+          <>
+            {kindChips}
+            {titleInput}
+            {dateRow}
+            <div className="e-field">
+              <span className="e-field-label">Cor</span>
+              <div className="e-row wrap" style={{ gap: 6 }}>
+                {["#8E74F0", "#E4671A", "#1F9D5C", "#3F8FEA", "#E9619F", "#C9961A", "#7A7F8E"].map((c) => <button key={c} type="button" className={`plan-swatch${(e.color ?? k.color) === c ? " on" : ""}`} style={{ background: c }} aria-label={`Cor ${c}`} onClick={() => set({ color: c })} />)}
+              </div>
+            </div>
+            <TextArea label={e.kind === "whatsapp" ? "Mensagem e público" : "Notas da equipe"} optional value={e.notes ?? ""} onChange={(ev) => set({ notes: ev.target.value })} />
+          </>
         )}
-        <TextArea label={e.kind === "whatsapp" ? "Mensagem e público" : "Notas da equipe"} optional value={e.notes ?? ""} onChange={(ev) => set({ notes: ev.target.value })} />
       </Drawer>
       <Modal open={removing} onClose={() => setRemoving(false)} icon="trash" tone="danger" title="Apagar do calendário?" sub={e.title}
         footer={<><Button variant="secondary" onClick={() => setRemoving(false)}>Manter</Button><Button variant="danger" onClick={async () => {
           try { await deleteEntry(e.id!); toast.success("Apagado do calendário"); setRemoving(false); onSaved(); onClose(); } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível apagar."); }
         }}>Apagar</Button></>}>
-        <p className="e-small" style={{ margin: 0 }}>Briefing, legenda, arquivos e etapas deste item saem do calendário.</p>
+        <p className="e-small" style={{ margin: 0 }}>Briefing, legenda, arquivos, avaliação e etapas deste item saem do calendário.</p>
       </Modal>
     </>
   );
@@ -423,6 +562,7 @@ function ReviewDrawer({ open, data, cursor, readyCount, onClose, onOpen, onDone 
                     <b className="e-ellipsis" style={{ display: "block" }}>{e.title}</b>
                     <span className="e-caption">{[FORMATS.find((f) => f.value === e.format)?.label, e.channel, e.owner].filter(Boolean).join(" · ")}{!e.likeItemId && !r.ok ? ` · falta ${r.missing.join(", ")}` : ""}</span>
                   </button>
+                  {!e.likeItemId && e.review.status !== "pendente" && <Badge tone={REVIEW_STATUS[e.review.status].tone}>{e.review.status === "aprovado" ? "Avaliado" : "Ajustes internos"}</Badge>}
                   <Badge tone={st.tone} dot>{st.label}</Badge>
                   {!e.likeItemId && e.status !== "pronto" && <Button size="sm" variant="secondary" icon="check" onClick={() => markReady(e)}>Pronto</Button>}
                 </div>

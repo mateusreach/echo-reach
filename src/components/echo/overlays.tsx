@@ -66,7 +66,7 @@ export function Modal({ open, onClose, title, sub, icon, tone, children, footer 
   );
 }
 
-export function Drawer({ open, onClose, title, eyebrow, children, footer }: { open: boolean; onClose: () => void; title: string; eyebrow?: string; children?: ReactNode; footer?: ReactNode }) {
+export function Drawer({ open, onClose, title, eyebrow, children, footer, size }: { open: boolean; onClose: () => void; title: string; eyebrow?: string; children?: ReactNode; footer?: ReactNode; size?: "wide" }) {
   const id = useId();
   const { mounted, closing, panel } = useLayer(open, onClose, 260);
   const drag = useRef({ on: false, x0: 0, t0: 0, dx: 0 });
@@ -74,7 +74,7 @@ export function Drawer({ open, onClose, title, eyebrow, children, footer }: { op
   return createPortal(
     <div className={`e-layer e-drawer-layer${closing ? " closing" : ""}`}>
       <div className="e-scrim" onClick={onClose} />
-      <aside ref={panel} className="e-drawer" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+      <aside ref={panel} className={`e-drawer${size === "wide" ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div
           className="e-drawer-head"
           onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; drag.current = { on: true, x0: e.clientX, t0: Date.now(), dx: 0 }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); panel.current?.classList.add("dragging"); }}

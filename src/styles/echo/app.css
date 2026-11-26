@@ -2064,3 +2064,83 @@ body.is-pointer-dragging, body.is-pointer-dragging * { user-select: none !import
 .ds-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .ds-kind small { font-size: 11.5px; color: var(--ink-3); }
 .ds-warn { font-size: 11.5px; font-weight: 600; color: var(--warn, #b45309); line-height: 1.3; }
+
+/* ==========================================================================
+   CALENDÁRIO · CARD DO CONTEÚDO (briefing largo, material, avaliação)
+   ========================================================================== */
+.e-drawer.wide { width: min(1240px, 100%); }
+.e-drawer.wide .e-drawer-body { padding: 0; display: block; }
+.brief { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; min-height: 100%; }
+.brief-main { display: grid; gap: 20px; padding: 24px 32px 40px; min-width: 0; }
+.brief-side { display: grid; gap: 16px; padding: 24px 24px 40px; border-left: 1px solid var(--line); background: color-mix(in oklab, var(--glass) 60%, transparent); position: sticky; top: 0; align-self: stretch; }
+.brief-sec { display: grid; gap: 14px; padding: 20px 22px; border-radius: var(--r-xl, 20px); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
+.brief-h { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--ink); }
+.brief-h small { font-size: 13px; font-weight: 500; color: var(--ink-4); }
+.brief-main .e-field > label, .brief-main .e-field .e-field-label { font-size: 14px; }
+.brief-main .e-input input { font-size: 15.5px; }
+.brief-text .e-input textarea, .brief-refs .e-input textarea { font-size: 16px; line-height: 1.7; color: var(--ink); field-sizing: content; }
+.brief-text .e-input textarea { min-height: 260px; max-height: 70vh; }
+.brief-text.sm .e-input textarea { min-height: 120px; }
+.brief-refs .e-input textarea { min-height: 80px; font-size: 15px; }
+.brief-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.brief-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 13px; color: var(--ink-2); background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; }
+.brief-link:hover { color: var(--ink); background: var(--hover); }
+
+.brief-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.brief-file { position: relative; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.brief-file-art { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); }
+.brief-file-art img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--dur-3, 200ms) ease; }
+.brief-file-art:hover img { transform: scale(1.03); }
+.brief-file-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--ink-4); text-align: center; padding: 8px; }
+.brief-file-n { position: absolute; left: 8px; top: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); }
+.brief-file-badge { position: absolute; right: 8px; bottom: 8px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.55); }
+.brief-file figcaption { font-size: 13px; color: var(--ink-3); }
+.brief-file-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity 150ms ease; }
+.brief-file:hover .brief-file-tools, .brief-file:focus-within .brief-file-tools { opacity: 1; }
+@media (hover: none) { .brief-file-tools { opacity: 1; } }
+.brief-file-tools button { border: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--solid); color: var(--ink-2); box-shadow: var(--sh-1); }
+.brief-file-tools button:disabled { opacity: .4; cursor: default; }
+.brief-file-tools button.danger:hover { color: var(--danger); }
+.brief-file.add { aspect-ratio: 4 / 5; place-content: center; justify-items: center; gap: 6px; text-align: center; padding: 12px; cursor: pointer; border-radius: 14px; color: var(--ink-3); border: 1.5px dashed var(--line-strong); transition: background 150ms ease, border-color 150ms ease; }
+.brief-file.add b { font-size: 14px; color: var(--ink-2); }
+.brief-file.add small { font-size: 12.5px; }
+.brief-file.add:hover, .brief-file.add.over { background: var(--hover); border-color: var(--e-accent, var(--ink-3)); color: var(--ink); }
+
+.brief-status { display: grid; gap: 6px; }
+.brief-status button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 12px; cursor: pointer; text-align: left; font-size: 14px; font-weight: 500; color: var(--ink-2); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.brief-status button:hover { background: var(--hover); }
+.brief-status button.on { color: var(--ink); font-weight: 650; background: var(--solid); box-shadow: inset 0 0 0 1.5px var(--e-accent, var(--ink-3)), var(--sh-1); }
+.brief-ready { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.5; color: var(--ink-3); }
+.brief-ready.ok { color: var(--ok); }
+
+.brief-review { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.brief-review.v-ajustes { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 45%, transparent); }
+.brief-review.v-aprovado { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ok) 45%, transparent); }
+.brief-verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.brief-verdict button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 10px; border: 0; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); }
+.brief-verdict button:hover { background: var(--hover); }
+.brief-verdict button.on.v-pendente { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.brief-verdict button.on.v-aprovado { color: var(--ok); background: color-mix(in oklab, var(--ok) 12%, var(--solid)); box-shadow: inset 0 0 0 1.5px var(--ok); }
+.brief-verdict button.on.v-ajustes { color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, var(--solid)); box-shadow: inset 0 0 0 1.5px var(--danger); }
+.brief-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.brief-note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); }
+.brief-note.k-ajuste { box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1px var(--line); }
+.brief-note.k-instrucao { box-shadow: inset 3px 0 0 var(--env-workspace, var(--ink-3)), inset 0 0 0 1px var(--line); }
+.brief-note.done { opacity: .62; }
+.brief-note.done .brief-note-text { text-decoration: line-through; }
+.brief-note-check { flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 7px; border: 0; cursor: pointer; display: grid; place-items: center; color: #fff; background: var(--solid); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.brief-note-check[aria-pressed="true"] { background: var(--ok); box-shadow: none; }
+.brief-note-ico { flex: none; margin-top: 2px; color: var(--ink-3); }
+.brief-note-meta { font-size: 12.5px; color: var(--ink-4); }
+.brief-note-meta b { color: var(--ink-2); font-weight: 650; }
+.brief-note-text { margin: 4px 0 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.brief-composer { display: grid; gap: 10px; }
+
+@media (max-width: 960px) {
+  .brief { grid-template-columns: minmax(0, 1fr); }
+  .brief-side { position: static; border-left: 0; border-top: 1px solid var(--line); }
+  .brief-main { padding: 20px 18px 32px; }
+  .brief-sec { padding: 16px; }
+  .brief-files { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .brief-verdict { grid-template-columns: minmax(0, 1fr); }
+}

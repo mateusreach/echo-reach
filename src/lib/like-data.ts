@@ -39,7 +39,7 @@ export const STATUS_LABEL: Record<ItemStatus, string> = { rascunho: "Rascunho in
 export const PENDING: ItemStatus[] = ["aguardando", "em_revisao", "nova_versao"];
 export const LIKE_PHRASES = ["Amei!", "Aprovado como está", "Ajustar texto", "Trocar imagem", "Ajustar cores", "Rever CTA", "Mudar a data", "Falta informação"];
 
-export type Asset = { drive?: DriveMetadata; url: string; type: "image" | "video" | "pdf" | "link"; width?: number; height?: number; duration?: number; poster?: string; slide?: number; name?: string };
+export type Asset = { drive?: DriveMetadata; url: string; /** Caminho no bucket like-assets: permite renovar a URL assinada. */ path?: string; type: "image" | "video" | "pdf" | "link"; width?: number; height?: number; duration?: number; poster?: string; slide?: number; name?: string };
 export type ScriptSection = { nome: string; tempo?: string; texto: string; off?: string; cta?: string };
 export type Version = { id: string; itemId: string; number: number; assets: Asset[]; caption: string | null; hashtags: string | null; cta: string | null; script: ScriptSection[]; textBody: string | null; changesNote: string | null; sent: boolean; createdBy: string | null; createdAt: string };
 export type Anchor = { type: "point"; slide: number; x: number; y: number } | { type: "time"; t: number } | { type: "text"; field: "caption" | "script" | "text_body"; start: number; end: number; quote: string };
@@ -728,7 +728,7 @@ export async function uploadAsset(brandId: string, file: File, meta: Omit<Asset,
   const { error } = await supabase.storage.from("like-assets").upload(path, file, { contentType: file.type || undefined });
   if (error) throw error;
   const { data } = await supabase.storage.from("like-assets").createSignedUrl(path, 60 * 60 * 24 * 7);
-  return { ...meta, url: data?.signedUrl ?? path, name: meta.name ?? file.name };
+  return { ...meta, url: data?.signedUrl ?? path, path, name: meta.name ?? file.name };
 }
 
 /** Soma dias úteis (seg–sex) a uma data. */

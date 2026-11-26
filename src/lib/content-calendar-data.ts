@@ -47,10 +47,28 @@ export const FORMATS: { value: ItemKind; label: string; steps: string[] }[] = [
 ];
 
 export type ChecklistItem = { id: string; text: string; done: boolean };
+/** Avaliação interna do briefing e do material, antes de ir ao cliente. */
+export type ReviewStatus = "pendente" | "aprovado" | "ajustes";
+export type ReviewNote = { id: string; kind: "ajuste" | "instrucao"; text: string; author: string; at: string; done: boolean; doneBy?: string | null };
+export type EntryReview = { status: ReviewStatus; notes: ReviewNote[]; by?: string | null; at?: string | null };
+export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: "draft" | "approved" | "adjust" }> = {
+  pendente: { label: "Aguardando avaliação", tone: "draft" },
+  aprovado: { label: "Aprovado pela equipe", tone: "approved" },
+  ajustes: { label: "Ajustes pedidos", tone: "adjust" },
+};
+export const blankReview = (): EntryReview => ({ status: "pendente", notes: [] });
+const asReview = (v: any): EntryReview => (v && typeof v === "object" && !Array.isArray(v) ? { status: ["pendente", "aprovado", "ajustes"].includes(v.status) ? v.status : "pendente", notes: Array.isArray(v.notes) ? v.notes : [], by: v.by ?? null, at: v.at ?? null } : blankReview());
 export type CalEntry = {
   id: string; brandId: string; kind: EntryKind; title: string; start: string; end: string | null; time: string | null; color: string | null; notes: string | null;
   format: ItemKind | null; channel: string | null; campaignId: string | null; status: EntryStatus; briefing: string | null; caption: string | null; cta: string | null; hashtags: string | null;
   owner: string | null; files: Asset[]; checklist: ChecklistItem[]; likeItemId: string | null; position: number;
+  /** Objetivo do post (o que ele precisa provocar). */
+  objective: string | null;
+  /** Link da pasta do Drive com o material bruto para a equipe editar. */
+  driveUrl: string | null;
+  /** Referências visuais e de texto (links e observações). */
+  references: string | null;
+  review: EntryReview;
 };
 export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "position"> & { id?: string };
 export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
@@ -74,7 +92,7 @@ function demo(): DemoStore {
   const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
   const d = (day: number) => `${ym}-${String(day).padStart(2, "0")}`;
   const brandId = "b-fina-fragrancia";
-  const camp: CalEntry = { id: "ce-camp", brandId, kind: "campanha", title: "Campanha de lançamento", start: d(10), end: d(20), time: null, color: null, notes: "Coleção nova nas lojas e no site.", format: null, channel: null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: [], likeItemId: null, position: 0 };
+  const camp: CalEntry = { id: "ce-camp", brandId, kind: "campanha", title: "Campanha de lançamento", start: d(10), end: d(20), time: null, color: null, notes: "Coleção nova nas lojas e no site.", format: null, channel: null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: [], likeItemId: null, position: 0, objective: null, driveUrl: null, references: null, review: blankReview() };
   demoStore = {
     months: new Map(), agency: { ...DEFAULT_SETTINGS }, clients: new Map([["fina-fragrancia", { ...DEFAULT_SETTINGS, segments: ["beleza"], birthday: "2018-" + ym.slice(5) + "-22", birthdaySpan: "semana" }]]),
     dates: [{ id: "cd1", brandId: null, title: "Aniversário da Reach", kind: "marca", month: 5, day: 20, year: null, span: "dia", scope: "agencia" }],
@@ -94,7 +112,32 @@ const mapEntry = (r: any): CalEntry => ({
   id: r.id, brandId: r.brand_id, kind: r.kind, title: r.title, start: r.start_date, end: r.end_date, time: r.time ? String(r.time).slice(0, 5) : null, color: r.color, notes: r.notes,
   format: r.format, channel: r.channel, campaignId: r.campaign_id, status: r.status, briefing: r.briefing, caption: r.caption, cta: r.cta, hashtags: r.hashtags,
   owner: r.owner_name, files: Array.isArray(r.files) ? r.files : [], checklist: Array.isArray(r.checklist) ? r.checklist : [], likeItemId: r.like_item_id, position: r.position ?? 0,
+  objective: r.objective ?? null, driveUrl: r.drive_url ?? null, references: r.reference_links ?? null, review: asReview(r.review),
 });
+
+/** Caminho do arquivo no bucket like-assets, a partir do caminho salvo ou de uma URL assinada antiga. */
+export function storagePathOf(a: { url: string; path?: string }): string | null {
+  if (a.path) return a.path;
+  if (!a.url || /^(data:|blob:)/.test(a.url)) return null;
+  if (!/^https?:/.test(a.url)) return a.url;
+  const m = a.url.match(/\/storage\/v1\/object\/(?:sign|public|authenticated)\/like-assets\/([^?#]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** URLs assinadas vencem (7 dias): renova as dos arquivos do mês a cada leitura, para as artes não quebrarem. */
+async function refreshFileUrls(list: CalEntry[]) {
+  const paths = new Set<string>();
+  for (const e of list) for (const f of e.files) { const p = storagePathOf(f); if (p) paths.add(p); const pp = f.poster ? storagePathOf({ url: f.poster }) : null; if (pp) paths.add(pp); }
+  if (!paths.size) return;
+  const { data, error } = await supabase.storage.from("like-assets").createSignedUrls([...paths], 60 * 60 * 24);
+  if (error || !data) return;
+  const fresh = new Map<string, string>();
+  for (const x of data) if (x.path && x.signedUrl) fresh.set(x.path, x.signedUrl);
+  for (const e of list) e.files = e.files.map((f) => {
+    const p = storagePathOf(f); const pp = f.poster ? storagePathOf({ url: f.poster }) : null;
+    return { ...f, ...(p ? { path: p } : {}), url: (p && fresh.get(p)) || f.url, ...(pp && fresh.get(pp) ? { poster: fresh.get(pp) } : {}) };
+  });
+}
 const mapSettings = (r: any): CalendarSettings => r ? ({ showHolidays: r.show_holidays, showCommercial: r.show_commercial, segments: r.segments ?? [], disabledKeys: r.disabled_keys ?? [], birthday: r.birthday, birthdaySpan: r.birthday_span ?? "dia" }) : { ...DEFAULT_SETTINGS };
 const mapDate = (r: any): CustomDate => ({ id: r.id, title: r.title, kind: r.kind, month: r.month, day: r.day, year: r.year, span: r.span, scope: r.brand_id ? "cliente" : "agencia" });
 
@@ -123,6 +166,7 @@ export async function loadCalendar(brandSlug: string, month: string): Promise<Ca
   ]);
   for (const r of [m, entries, agency, client, dates]) if (r.error) throw r.error;
   const list = ((entries.data ?? []) as any[]).map(mapEntry);
+  await refreshFileUrls(list).catch(() => undefined);
   // Conteúdos já enviados acompanham a decisão do cliente no Like.
   const sent = list.filter((e) => e.likeItemId);
   if (sent.length) {
@@ -151,7 +195,23 @@ const toRow = (brandId: string, e: EntryInput) => ({
   format: e.kind === "conteudo" ? e.format ?? "post" : null, channel: e.channel?.trim() || null, campaign_id: e.campaignId || null, status: e.status,
   briefing: e.briefing?.trim() || null, caption: e.caption?.trim() || null, cta: e.cta?.trim() || null, hashtags: e.hashtags?.trim() || null,
   owner_name: e.owner || null, files: e.files, checklist: e.checklist,
+  objective: e.objective?.trim() || null, drive_url: e.driveUrl?.trim() || null, reference_links: e.references?.trim() || null, review: e.review ?? blankReview(),
 });
+const NEW_COLUMNS = ["objective", "drive_url", "reference_links", "review"] as const;
+/** Banco ainda sem as colunas novas do briefing (migração não aplicada): salva o resto sem perder nada. */
+export let briefingColumnsMissing = false;
+const missingColumn = (err: any) => err && (err.code === "PGRST204" || err.code === "42703" || /column .*(objective|drive_url|reference_links|review)/i.test(String(err.message ?? "")));
+const legacyRow = (row: Record<string, unknown>) => { const r = { ...row }; for (const c of NEW_COLUMNS) delete r[c]; return r; };
+
+/** Nome de quem está usando, para assinar a avaliação. */
+export async function whoAmI(): Promise<string> {
+  if (isDemoMode()) return "Helena Duarte";
+  const { data } = await supabase.auth.getUser();
+  const id = data.user?.id;
+  if (!id) return "Equipe";
+  const { data: p } = await db.from("profiles").select("display_name, email").eq("id", id).maybeSingle();
+  return p?.display_name || p?.email || "Equipe";
+}
 
 export async function saveEntry(brandId: string, e: EntryInput): Promise<string> {
   if (!e.title.trim()) throw new Error("Dê um título.");
@@ -161,11 +221,21 @@ export async function saveEntry(brandId: string, e: EntryInput): Promise<string>
     if (e.id) { const cur = s.entries.find((x) => x.id === e.id); if (cur) Object.assign(cur, { ...e, end: e.end && e.end > e.start ? e.end : null }); return e.id; }
     const id = uid("ce"); s.entries.push({ ...e, id, brandId, likeItemId: null, position: s.entries.length, end: e.end && e.end > e.start ? e.end : null }); return id;
   }
-  const row = toRow(brandId, e);
-  if (e.id) { const { error } = await db.from("calendar_entries").update(row).eq("id", e.id); if (error) throw error; return e.id; }
-  const { data, error } = await db.from("calendar_entries").insert(row).select("id").single();
-  if (error) throw error;
-  return data.id;
+  if (e.driveUrl?.trim() && !/^https:\/\/\S+$/.test(e.driveUrl.trim())) throw new Error("O link do Drive precisa começar com https://");
+  const full = toRow(brandId, e);
+  const write = async (row: Record<string, unknown>) => {
+    if (e.id) { const { error } = await db.from("calendar_entries").update(row).eq("id", e.id); if (error) throw error; return e.id; }
+    const { data, error } = await db.from("calendar_entries").insert(row).select("id").single();
+    if (error) throw error;
+    return data.id as string;
+  };
+  if (briefingColumnsMissing) return write(legacyRow(full));
+  try { return await write(full); }
+  catch (err) {
+    if (!missingColumn(err)) throw err;
+    briefingColumnsMissing = true;
+    return write(legacyRow(full));
+  }
 }
 
 export async function moveEntry(e: CalEntry, start: string) {
@@ -207,7 +277,7 @@ export async function fillMonth(brandId: string, month: string, opts: { weekdays
   for (let d = new Date(`${from}T12:00`); d.toISOString().slice(0, 10) <= to; d.setDate(d.getDate() + 1)) {
     const iso = d.toISOString().slice(0, 10);
     if (!opts.weekdays.includes(d.getDay()) || busy.has(iso) || opts.skip.has(iso)) continue;
-    await saveEntry(brandId, { kind: "conteudo", title: `${fmt} · ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`, start: iso, end: null, time: opts.time || null, color: null, notes: null, format: opts.format, channel: opts.channel || null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: newChecklist(opts.format) });
+    await saveEntry(brandId, { kind: "conteudo", title: `${fmt} · ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`, start: iso, end: null, time: opts.time || null, color: null, notes: null, format: opts.format, channel: opts.channel || null, campaignId: null, status: "rascunho", briefing: null, caption: null, cta: null, hashtags: null, owner: null, files: [], checklist: newChecklist(opts.format), objective: null, driveUrl: null, references: null, review: blankReview() });
     n++;
   }
   return n;
@@ -222,6 +292,7 @@ export function readiness(e: CalEntry): Readiness {
   if ((e.format === "texto" || e.format === "roteiro") && !e.caption && !e.briefing) missing.push("texto");
   if (!e.caption && e.format !== "roteiro" && e.format !== "texto") missing.push("legenda");
   if (e.checklist.some((c) => !c.done)) missing.push("etapas da produção");
+  if (e.review?.status === "ajustes" && e.review.notes.some((n) => n.kind === "ajuste" && !n.done)) missing.push("ajustes da avaliação");
   return { ok: missing.length === 0, missing };
 }
 
