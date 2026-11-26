@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EchoLayout } from "@/components/echo/layout";
 import { PlanningCalendar } from "@/components/echo/planning-calendar";
+import { ClientSwitcher } from "@/components/echo/like-posts";
 import { useLikeSuspended } from "@/lib/modules";
 import { Chip, Segmented, Select } from "@/components/echo/controls";
 import { Badge, EmptyState, Skeleton } from "@/components/echo/primitives";
@@ -18,6 +19,7 @@ import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, listRounds, movePublish,
 
 export const Route = createFileRoute("/like/$brandSlug/calendario")({
   head: () => ({ meta: [{ title: "Calendário · Like · Echo" }] }),
+  validateSearch: (s: Record<string, unknown>) => ({ mes: typeof s.mes === "string" ? s.mes : undefined, post: typeof s.post === "string" ? s.post : undefined }),
   component: PublishCalendar,
 });
 
@@ -27,6 +29,7 @@ const WEEK = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 function PublishCalendar() {
   const { brandSlug } = Route.useParams();
+  const { mes, post } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isTeam } = useAccess();
@@ -48,11 +51,11 @@ function PublishCalendar() {
   const nav = <LikeBrandNav slug={brandSlug} team={team} />;
   // Com o Like suspenso, a equipe só usa o planejamento (as publicações são do Like).
   if (team && (tab === "planejamento" || likeOff)) return (
-    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Calendário do cliente">
+    <EchoLayout env="like" client={brandSlug} wide demoData nav={nav} eyebrow="Like" title="Calendário do cliente" titleAside={<ClientSwitcher current={brandSlug} month={mes} />}>
       <div className="stack-lg">
         {likeOff ? <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes. O planejamento do mês funciona normalmente; o envio para aprovação volta quando o Like for reativado.</div>
           : <Segmented value={tab} onChange={setTab} label="Calendário" items={[{ value: "planejamento", label: "Planejamento do mês", icon: "edit" }, { value: "publicacoes", label: "Publicações", icon: "calendar" }]} />}
-        <PlanningCalendar brandSlug={brandSlug} />
+        <PlanningCalendar key={`${brandSlug}:${mes ?? ""}`} brandSlug={brandSlug} initialMonth={mes} openEntryId={post} />
       </div>
     </EchoLayout>
   );

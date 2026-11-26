@@ -1,3 +1,4 @@
+import { isActiveClient } from "@/lib/content-calendar-data";
 // ---------------------------------------------------------------------------
 // Echo · Like: caixa de aprovação do cliente (página 20)
 // O que decidir, até quando, e começar a revisão em um toque. Nada da operação
@@ -41,7 +42,7 @@ export function ClientBox({ brandSlug, roundId }: { brandSlug: string; roundId?:
   const settings = useQuery({ queryKey: ["like-settings", brand.data?.id], queryFn: () => getSettings(brand.data!.id), enabled: !!brand.data });
   const spaces = useQuery({ queryKey: ["spaces"], queryFn: listSpaces, enabled: ready });
   const allBrands = useQuery({ queryKey: ["like-all-brands", session?.userId, session?.mode], queryFn: async () => {
-    return (await listPortfolio()).filter((b) => b.status !== "encerrado");
+    return (await listPortfolio()).filter((b) => isActiveClient(b.status));
   }, enabled: ready && session?.role === "team", staleTime: 60_000 });
   const [tab, setTab] = useState<Tab>("decidir");
   const [view, setView] = useState<"grade" | "calendario">("grade");

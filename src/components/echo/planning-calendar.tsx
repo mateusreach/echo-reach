@@ -39,9 +39,10 @@ const blankEntry = (kind: EntryKind, date: string): EntryInput => ({
   objective: null, driveUrl: null, references: null, review: blankReview(),
 });
 
-export function PlanningCalendar({ brandSlug }: { brandSlug: string }) {
+export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { brandSlug: string; /** "AAAA-MM" */ initialMonth?: string; openEntryId?: string }) {
   const qc = useQueryClient();
-  const [cursor, setCursor] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`; });
+  const [cursor, setCursor] = useState(() => { if (initialMonth && /^\d{4}-\d{2}/.test(initialMonth)) return `${initialMonth.slice(0, 7)}-01`; const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`; });
+  const [opened, setOpened] = useState<string | null>(null);
   const [view, setView] = useState<"mes" | "lista">("mes");
   const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [showDates, setShowDates] = useState(true);
@@ -54,6 +55,12 @@ export function PlanningCalendar({ brandSlug }: { brandSlug: string }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ["calendar-plan", brandSlug] });
   const d = q.data;
   useEffect(() => { setGoal(null); }, [cursor]);
+  // Veio do calendário de posts da agência: abre o card do post escolhido.
+  useEffect(() => {
+    if (!openEntryId || opened === openEntryId || !d) return;
+    const e = d.entries.find((x) => x.id === openEntryId);
+    if (e) { setEditing({ ...e }); setOpened(openEntryId); }
+  }, [openEntryId, opened, d]);
 
   const days = useMemo(() => {
     const first = new Date(`${cursor}T12:00`);

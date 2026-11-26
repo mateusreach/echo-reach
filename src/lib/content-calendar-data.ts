@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "@/lib/home-data";
 import { getBrandBySlug } from "@/lib/reach-data";
 import { createItem, createRound, sendItems, type Asset, type ItemKind } from "@/lib/like-data";
-import { DEFAULT_SETTINGS, suggestSegments, type CalendarSettings, type CustomDate, type DateKind, type DateSpan } from "@/lib/commercial-dates";
+import { DEFAULT_SETTINGS, datesBetween, suggestSegments, type CalDate, type CalendarSettings, type CustomDate, type DateKind, type DateSpan } from "@/lib/commercial-dates";
 import type { IconName } from "@/components/echo/icon";
 
 const db = supabase as any;
@@ -141,6 +141,77 @@ async function refreshFileUrls(list: CalEntry[]) {
 const mapSettings = (r: any): CalendarSettings => r ? ({ showHolidays: r.show_holidays, showCommercial: r.show_commercial, segments: r.segments ?? [], disabledKeys: r.disabled_keys ?? [], birthday: r.birthday, birthdaySpan: r.birthday_span ?? "dia" }) : { ...DEFAULT_SETTINGS };
 const mapDate = (r: any): CustomDate => ({ id: r.id, title: r.title, kind: r.kind, month: r.month, day: r.day, year: r.year, span: r.span, scope: r.brand_id ? "cliente" : "agencia" });
 
+/** Conteúdos já enviados acompanham a decisão do cliente no Like. */
+async function syncLikeStatus(list: CalEntry[]) {
+  const sent = list.filter((e) => e.likeItemId);
+  if (!sent.length) return;
+  const { data: items } = await db.from("like_items").select("id, status").in("id", sent.map((e) => e.likeItemId));
+  const st = new Map<string, string>(((items ?? []) as any[]).map((i) => [i.id, i.status]));
+  for (const e of sent) {
+    const s = st.get(e.likeItemId!);
+    if (s === "aprovado" || s === "agendado" || s === "publicado") e.status = "aprovado";
+    else if (s === "ajustes" || s === "reprovado") e.status = "ajustes";
+    else if (s) e.status = "enviado";
+  }
+}
+
+// ----- Visão da agência: posts de todos os clientes ativos ------------------------------------
+/** Clientes fora da operação (arquivados, encerrados ou pausados) não aparecem no calendário de posts. */
+export const INACTIVE_CLIENT = new Set(["arquivado", "encerrado", "pausado"]);
+export const isActiveClient = (status: string | null | undefined) => !INACTIVE_CLIENT.has(status ?? "ativo");
+
+/** Etapa do post na esteira: do briefing até a aprovação do cliente. */
+export type PostStage = "briefing" | "producao" | "avaliacao" | "cliente" | "ajustes" | "aprovado";
+export const POST_STAGES: { value: PostStage; label: string; hint: string; tone: "draft" | "doing" | "review" | "approved" | "adjust" | "done"; icon: IconName }[] = [
+  { value: "briefing", label: "Em briefing", hint: "Ideia e briefing sendo definidos", tone: "draft", icon: "edit" },
+  { value: "producao", label: "Em produção", hint: "Arte, vídeo ou legenda em andamento", tone: "doing", icon: "sparkle" },
+  { value: "avaliacao", label: "Em avaliação", hint: "Pronto, aguardando a avaliação interna", tone: "review", icon: "checks" },
+  { value: "ajustes", label: "Ajustes", hint: "Ajustes pedidos pela equipe ou pelo cliente", tone: "adjust", icon: "refresh" },
+  { value: "cliente", label: "Com o cliente", hint: "Enviado para aprovação no Like", tone: "review", icon: "send" },
+  { value: "aprovado", label: "Aprovado", hint: "Aprovado e pronto para publicar", tone: "approved", icon: "check" },
+];
+export function stageOf(e: CalEntry): PostStage {
+  if (e.status === "aprovado") return "aprovado";
+  if (e.status === "ajustes") return "ajustes";
+  if (e.status === "enviado") return "cliente";
+  if (e.review?.status === "ajustes" && e.review.notes.some((n) => n.kind === "ajuste" && !n.done)) return "ajustes";
+  if (e.status === "pronto") return "avaliacao";
+  if (e.status === "em_producao") return "producao";
+  return "briefing";
+}
+
+export type AgencyBrand = { id: string; name: string; slug: string; logoUrl: string | null; primary: string | null };
+export type AgencyEntry = CalEntry & { brand: AgencyBrand };
+export type AgencyCalendar = { brands: AgencyBrand[]; entries: AgencyEntry[]; dates: CalDate[] };
+
+/** Conteúdos (posts) de todos os clientes ativos entre duas datas, com as datas comemorativas do período. */
+export async function loadAgencyPosts(from: string, to: string): Promise<AgencyCalendar> {
+  if (isDemoMode()) {
+    const s = demo();
+    const brand: AgencyBrand = { id: "b-fina-fragrancia", name: "Fina Fragrância", slug: "fina-fragrancia", logoUrl: null, primary: "#8C6A4B" };
+    const entries = s.entries.filter((e) => e.kind === "conteudo" && e.start >= from && e.start <= to).map((e) => ({ ...structuredClone(e), brand }));
+    const custom = s.dates.filter((d) => !d.brandId).map(({ brandId: _b, ...d }) => d);
+    return { brands: [brand], entries, dates: datesBetween(from, to, { agency: s.agency, custom }) };
+  }
+  const { data: brandRows, error: be } = await db.from("brands").select("id, name, slug, logo_url, primary_color, status").order("name");
+  if (be) throw be;
+  const brands: AgencyBrand[] = ((brandRows ?? []) as any[]).filter((b) => isActiveClient(b.status)).map((b) => ({ id: b.id, name: b.name, slug: b.slug, logoUrl: b.logo_url ?? null, primary: b.primary_color ?? null }));
+  const byId = new Map(brands.map((b) => [b.id, b]));
+  const [entries, agency] = await Promise.all([
+    brands.length ? db.from("calendar_entries").select("*").eq("kind", "conteudo").in("brand_id", [...byId.keys()]).gte("start_date", from).lte("start_date", to).order("start_date").order("time", { nullsFirst: true }) : Promise.resolve({ data: [], error: null }),
+    loadAgencyCalendar().catch(() => ({ settings: { ...DEFAULT_SETTINGS }, dates: [] as CustomDate[] })),
+  ]);
+  if (entries.error) throw entries.error;
+  const list = ((entries.data ?? []) as any[]).map(mapEntry);
+  await refreshFileUrls(list).catch(() => undefined);
+  await syncLikeStatus(list).catch(() => undefined);
+  return {
+    brands,
+    entries: list.filter((e) => byId.has(e.brandId)).map((e) => ({ ...e, brand: byId.get(e.brandId)! })),
+    dates: datesBetween(from, to, { agency: agency.settings, custom: agency.dates }),
+  };
+}
+
 /** O mês do cliente: entradas que cruzam o mês, configurações e datas personalizadas. */
 export async function loadCalendar(brandSlug: string, month: string): Promise<CalendarData | null> {
   const from = monthStart(month), to = monthEnd(month);
@@ -167,18 +238,7 @@ export async function loadCalendar(brandSlug: string, month: string): Promise<Ca
   for (const r of [m, entries, agency, client, dates]) if (r.error) throw r.error;
   const list = ((entries.data ?? []) as any[]).map(mapEntry);
   await refreshFileUrls(list).catch(() => undefined);
-  // Conteúdos já enviados acompanham a decisão do cliente no Like.
-  const sent = list.filter((e) => e.likeItemId);
-  if (sent.length) {
-    const { data: items } = await db.from("like_items").select("id, status").in("id", sent.map((e) => e.likeItemId));
-    const st = new Map<string, string>(((items ?? []) as any[]).map((i) => [i.id, i.status]));
-    for (const e of sent) {
-      const s = st.get(e.likeItemId!);
-      if (s === "aprovado" || s === "agendado" || s === "publicado") e.status = "aprovado";
-      else if (s === "ajustes" || s === "reprovado") e.status = "ajustes";
-      else if (s) e.status = "enviado";
-    }
-  }
+  await syncLikeStatus(list);
   const row = m.data;
   return {
     brand: { id: b.id, name: b.name, slug: b.slug, segment: b.segment ?? null },
