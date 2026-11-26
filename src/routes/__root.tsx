@@ -10,6 +10,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { Toaster } from "@/components/ui/sonner";
+import { UpdateNotice } from "@/components/echo/update-notice";
 import { useEffect, type ReactNode } from "react";
 import { applyTheme, getStoredTheme } from "@/lib/branding";
 import { EchoBackdrop } from "@/components/echo/shell";
@@ -136,6 +137,7 @@ function RootComponent() {
       <Outlet />
       <OperationalNav />
       <Toaster />
+      <UpdateNotice />
     </QueryClientProvider>
   );
 }
