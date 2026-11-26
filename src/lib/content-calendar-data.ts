@@ -111,9 +111,21 @@ function demo(): DemoStore {
 const mapEntry = (r: any): CalEntry => ({
   id: r.id, brandId: r.brand_id, kind: r.kind, title: r.title, start: r.start_date, end: r.end_date, time: r.time ? String(r.time).slice(0, 5) : null, color: r.color, notes: r.notes,
   format: r.format, channel: r.channel, campaignId: r.campaign_id, status: r.status, briefing: r.briefing, caption: r.caption, cta: r.cta, hashtags: r.hashtags,
-  owner: r.owner_name, files: Array.isArray(r.files) ? r.files : [], checklist: Array.isArray(r.checklist) ? r.checklist : [], likeItemId: r.like_item_id, position: r.position ?? 0,
-  objective: r.objective ?? null, driveUrl: r.drive_url ?? null, references: r.reference_links ?? null, review: asReview(r.review),
+  owner: r.owner_name, files: Array.isArray(r.files) ? r.files : [], checklist: stepsOf(r.checklist), likeItemId: r.like_item_id, position: r.position ?? 0,
+  ...briefOf(r),
 });
+
+// O objetivo, o Drive, as referências e a avaliação vão também dentro do checklist (jsonb que existe desde
+// a primeira versão), num item oculto "__brief". Assim o salvamento nunca depende das colunas novas da
+// migração 20261126090000: com ou sem elas, nada do que a equipe escreve se perde.
+const BRIEF_ID = "__brief";
+type BriefMeta = { objective: string | null; driveUrl: string | null; references: string | null; review: EntryReview };
+const stepsOf = (v: any): ChecklistItem[] => (Array.isArray(v) ? v.filter((c) => c && c.id !== BRIEF_ID) : []);
+function briefOf(r: any): BriefMeta {
+  const meta = Array.isArray(r.checklist) ? r.checklist.find((c: any) => c && c.id === BRIEF_ID)?.brief : null;
+  if (meta && typeof meta === "object") return { objective: meta.objective ?? null, driveUrl: meta.driveUrl ?? null, references: meta.references ?? null, review: asReview(meta.review) };
+  return { objective: r.objective ?? null, driveUrl: r.drive_url ?? null, references: r.reference_links ?? null, review: asReview(r.review) };
+}
 
 /** Caminho do arquivo no bucket like-assets, a partir do caminho salvo ou de uma URL assinada antiga. */
 export function storagePathOf(a: { url: string; path?: string }): string | null {
@@ -254,12 +266,13 @@ const toRow = (brandId: string, e: EntryInput) => ({
   brand_id: brandId, kind: e.kind, title: e.title.trim(), start_date: e.start, end_date: e.end && e.end > e.start ? e.end : null, time: e.time || null, color: e.color || null, notes: e.notes?.trim() || null,
   format: e.kind === "conteudo" ? e.format ?? "post" : null, channel: e.channel?.trim() || null, campaign_id: e.campaignId || null, status: e.status,
   briefing: e.briefing?.trim() || null, caption: e.caption?.trim() || null, cta: e.cta?.trim() || null, hashtags: e.hashtags?.trim() || null,
-  owner_name: e.owner || null, files: e.files, checklist: e.checklist,
+  owner_name: e.owner || null, files: e.files,
   objective: e.objective?.trim() || null, drive_url: e.driveUrl?.trim() || null, reference_links: e.references?.trim() || null, review: e.review ?? blankReview(),
+  checklist: [...stepsOf(e.checklist), { id: BRIEF_ID, text: "", done: true, brief: { objective: e.objective?.trim() || null, driveUrl: e.driveUrl?.trim() || null, references: e.references?.trim() || null, review: e.review ?? blankReview() } }],
 });
 const NEW_COLUMNS = ["objective", "drive_url", "reference_links", "review"] as const;
-/** Banco ainda sem as colunas novas do briefing (migração não aplicada): salva o resto sem perder nada. */
-export let briefingColumnsMissing = false;
+/** Banco ainda sem as colunas novas do briefing: grava sem elas (os dados seguem no item "__brief" do checklist). */
+let briefingColumnsMissing = false;
 const missingColumn = (err: any) => err && (err.code === "PGRST204" || err.code === "42703" || /column .*(objective|drive_url|reference_links|review)/i.test(String(err.message ?? "")));
 const legacyRow = (row: Record<string, unknown>) => { const r = { ...row }; for (const c of NEW_COLUMNS) delete r[c]; return r; };
 

@@ -20,7 +20,7 @@ import { inspectFile, uploadAsset, type ItemKind } from "@/lib/like-data";
 import { useLikeSuspended } from "@/lib/modules";
 import { driveFolder } from "@/lib/drive-media";
 import {
-  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, briefingColumnsMissing, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth,
+  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth,
   type CalEntry, type CalendarData, type EntryInput, type EntryKind, type EntryStatus, type ReviewNote, type ReviewStatus,
 } from "@/lib/content-calendar-data";
 
@@ -261,8 +261,6 @@ function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; en
       const next = status ? { ...e, status } : e;
       await saveEntry(data.brand.id, next);
       toast.success(e.id ? "Salvo" : `${k.label} criado`, { description: next.title });
-      if (briefingColumnsMissing && (next.objective || next.driveUrl || next.references || next.review.notes.length || next.review.status !== "pendente"))
-        toast.warning("Objetivo, Drive, referências e avaliação ainda não foram gravados", { description: "Falta aplicar a atualização do banco (migração do calendário) no Lovable. O restante foi salvo." });
       onSaved(); onClose();
     } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível salvar."); } finally { setBusy(false); }
   };
