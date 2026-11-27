@@ -8,7 +8,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "@/lib/home-data";
 import { getBrandBySlug } from "@/lib/reach-data";
-import { createItem, createRound, sendItems, type Asset, type ItemKind } from "@/lib/like-data";
+import { createItem, createLink, createRound, demoArt, getSettings, saveSettings, sendItems, type Asset, type ItemKind } from "@/lib/like-data";
 import { DEFAULT_SETTINGS, datesBetween, suggestSegments, type CalDate, type CalendarSettings, type CustomDate, type DateKind, type DateSpan } from "@/lib/commercial-dates";
 import type { IconName } from "@/components/echo/icon";
 
@@ -98,7 +98,7 @@ function demo(): DemoStore {
     dates: [{ id: "cd1", brandId: null, title: "Aniversário da Reach", kind: "marca", month: 5, day: 20, year: null, span: "dia", scope: "agencia" }],
     entries: [
       camp,
-      { ...camp, id: "ce-1", kind: "conteudo", title: "Carrossel · bastidores da coleção", start: d(10), end: null, time: "11:00", format: "carrossel", channel: "Instagram", campaignId: "ce-camp", status: "em_producao", briefing: "Arte com 5 cards mostrando o processo de criação dos perfumes.", owner: "Camila Rocha", checklist: newChecklist("carrossel").map((c, i) => ({ ...c, done: i < 2 })) },
+      { ...camp, id: "ce-1", kind: "conteudo", title: "Carrossel · bastidores da coleção", start: d(10), end: null, time: "11:00", format: "carrossel", channel: "Instagram", campaignId: "ce-camp", status: "em_producao", briefing: "Arte com 5 cards mostrando o processo de criação dos perfumes.", owner: "Camila Rocha", checklist: newChecklist("carrossel").map((c, i) => ({ ...c, done: i < 2 })), files: [{ url: demoArt("Bastidores", 1080, 1350, 32), type: "image", width: 1080, height: 1350 }, { url: demoArt("Processo", 1080, 1350, 280), type: "image", width: 1080, height: 1350 }], caption: "Por trás de cada frasco, semanas de testes. Arraste para ver o processo." },
       { ...camp, id: "ce-2", kind: "conteudo", title: "Reels · lançamento", start: d(12), end: null, time: "18:00", format: "video", channel: "Instagram", campaignId: "ce-camp", status: "rascunho", briefing: "Vídeo curto com a abertura do frasco.", owner: "Rafael Monteiro", checklist: newChecklist("video") },
       { ...camp, id: "ce-3", kind: "whatsapp", title: "Disparo lista VIP", start: d(12), end: null, time: "10:00", campaignId: null, notes: "Cupom de 10% para a lista." },
       { ...camp, id: "ce-4", kind: "acao", title: "Ação na loja física", start: d(15), end: d(16), campaignId: null },
@@ -391,6 +391,67 @@ export async function sendMonth(data: CalendarData): Promise<{ sent: number; rou
   await sendItems(ids, round.id);
   await saveMonth(data.brand.id, data.brand.slug, data.month.month, { status: "enviado" });
   return { sent: ids.length, roundId: round.id };
+}
+
+/** O que impede um conteúdo de ir para avaliação (sem arquivo e sem texto não há o que avaliar). */
+export function blockers(e: CalEntry): string[] {
+  if (e.kind !== "conteudo") return ["não é conteúdo"];
+  if (e.likeItemId) return ["já enviado"];
+  const text = e.format === "texto" || e.format === "roteiro";
+  if (text ? !e.caption && !e.briefing : !e.files.length) return [text ? "falta o texto" : "falta a arte"];
+  return [];
+}
+
+/** URLs assinadas do calendário duram 24 h; para o cliente, valem enquanto o link estiver ativo. */
+async function signForDays(files: Asset[], days: number): Promise<Asset[]> {
+  if (isDemoMode()) return files;
+  const paths = [...new Set(files.flatMap((f) => [storagePathOf(f), f.poster ? storagePathOf({ url: f.poster }) : null]).filter(Boolean) as string[])];
+  if (!paths.length) return files;
+  const { data } = await supabase.storage.from("like-assets").createSignedUrls(paths, (days + 3) * 86400);
+  const fresh = new Map<string, string>(); for (const x of data ?? []) if (x.path && x.signedUrl) fresh.set(x.path, x.signedUrl);
+  return files.map((f) => { const p = storagePathOf(f); const pp = f.poster ? storagePathOf({ url: f.poster }) : null; return { ...f, ...(p ? { path: p } : {}), url: (p && fresh.get(p)) || f.url, ...(pp && fresh.get(pp) ? { poster: fresh.get(pp) } : {}) }; });
+}
+
+export type ReviewSend = { sent: number; roundId: string; url: string | null; linkError: string | null };
+/**
+ * Envia os conteúdos escolhidos no calendário para avaliação: cada um vira material do Like numa
+ * rodada própria, e sai um link compartilhável que abre só esses materiais. Links externos são
+ * ligados para o cliente se ainda estiverem desligados (é a equipe pedindo o link).
+ */
+export async function sendForReview(data: CalendarData, entries: CalEntry[], opts: { title: string; days: number; canDecide: boolean }): Promise<ReviewSend> {
+  const list = entries.filter((e) => !blockers(e).length).sort((a, b) => (a.start + (a.time ?? "")).localeCompare(b.start + (b.time ?? "")));
+  if (!list.length) throw new Error("Nenhum conteúdo selecionado pode ir para avaliação. Cada um precisa da arte (ou do texto).");
+  const days = Math.max(1, Math.min(60, opts.days));
+  const round = await createRound({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: opts.title.trim() || "Avaliação de conteúdos", periodStart: list[0].start, periodEnd: list[list.length - 1].start, message: data.month.goal ?? null });
+  const ids: string[] = [];
+  for (const e of list) {
+    const publishAt = new Date(`${e.start}T${e.time ?? "11:00"}`).toISOString();
+    const assets = await signForDays(e.files, days);
+    const item = await createItem({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: e.title, kind: e.format ?? "post", roundId: round.id, channelName: e.channel, publishAt } as never, { assets, caption: e.caption, hashtags: e.hashtags, cta: e.cta, textBody: e.format === "texto" || e.format === "roteiro" ? e.caption ?? e.briefing : null });
+    ids.push(item.id);
+    if (isDemoMode()) { const cur = demo().entries.find((x) => x.id === e.id); if (cur) { cur.status = "enviado"; cur.likeItemId = item.id; } }
+    else { const { error } = await db.from("calendar_entries").update({ status: "enviado", like_item_id: item.id }).eq("id", e.id); if (error) throw error; }
+  }
+  await sendItems(ids, round.id);
+  let url: string | null = null, linkError: string | null = null;
+  try {
+    const st = await getSettings(data.brand.id);
+    if (!st.allowShareLinks) await saveSettings(data.brand.id, { ...st, allowShareLinks: true });
+    url = (await createLink({ brandId: data.brand.id, roundId: round.id, canComment: true, canDecide: opts.canDecide, days, label: opts.title.trim() || null })).url;
+  } catch (err) { linkError = err instanceof Error ? err.message : "Não foi possível gerar o link."; }
+  return { sent: ids.length, roundId: round.id, url, linkError };
+}
+
+/** Posts do calendário que ainda não viraram material do Like (para a grade mostrar o feed planejado). */
+export async function listPlannedPosts(brandSlug: string): Promise<CalEntry[]> {
+  if (isDemoMode()) return structuredClone(demo().entries.filter((e) => e.brandId === `b-${brandSlug}` && e.kind === "conteudo" && !e.likeItemId));
+  const b = (await getBrandBySlug(brandSlug)) as any;
+  if (!b) return [];
+  const { data, error } = await db.from("calendar_entries").select("*").eq("brand_id", b.id).eq("kind", "conteudo").is("like_item_id", null).order("start_date");
+  if (error) throw error;
+  const list = ((data ?? []) as any[]).map(mapEntry);
+  await refreshFileUrls(list).catch(() => undefined);
+  return list;
 }
 
 // ----- Configurações de datas --------------------------------------------------------------

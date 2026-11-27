@@ -13,6 +13,7 @@ import { useAccess } from "@/components/echo/session";
 import { isViewingAsClient } from "@/lib/view-as";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
 import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, movePublish, type ItemFull } from "@/lib/like-data";
+import { ENTRY_STATUS, listPlannedPosts, type CalEntry } from "@/lib/content-calendar-data";
 
 export const Route = createFileRoute("/like/$brandSlug/grade")({
   head: () => ({ meta: [{ title: "Grade · Like · Echo" }] }),
@@ -36,6 +37,8 @@ function FeedGrid() {
   const team = ready && !!isTeam && !viewAs;
   const brand = useQuery({ queryKey: ["brand-info", brandSlug], queryFn: () => loadBrandInfo(brandSlug), enabled: ready });
   const items = useQuery({ queryKey: ["like-items", brandSlug, viewAs], queryFn: () => listItems({ brandSlug }), enabled: ready });
+  // Posts do calendário que ainda não foram para o Like: a grade mostra o feed planejado também.
+  const planned = useQuery({ queryKey: ["calendar-planned", brandSlug], queryFn: () => listPlannedPosts(brandSlug), enabled: ready && team });
   const [channel, setChannel] = useState<Channel>("feed");
   const [period, setPeriod] = useState<"proximos" | "tudo">("proximos");
   const [drag, setDrag] = useState<string | null>(null);
@@ -52,6 +55,11 @@ function FeedGrid() {
   const inChannel = all.filter((i) => channelOf(i) === channel);
   const dated = inChannel.filter((i) => i.publishAt && (period === "tudo" || i.publishAt >= since)).sort((x, y) => y.publishAt!.localeCompare(x.publishAt!));
   const undated = inChannel.filter((i) => !i.publishAt);
+  const planChannel = (e: CalEntry): Channel => (e.format === "stories" ? "stories" : e.channel === "TikTok" ? "tiktok" : "feed");
+  const plannedIn = (team ? planned.data ?? [] : []).filter((e) => planChannel(e) === channel && (period === "tudo" || e.start >= since.slice(0, 10)));
+  const atOf = (e: CalEntry) => new Date(`${e.start}T${e.time ?? "11:00"}`).toISOString();
+  type Tile = { kind: "like"; at: string; i: ItemFull } | { kind: "plan"; at: string; e: CalEntry };
+  const tiles: Tile[] = [...dated.map((i) => ({ kind: "like" as const, at: i.publishAt!, i })), ...plannedIn.map((e) => ({ kind: "plan" as const, at: atOf(e), e }))].sort((x, y) => y.at.localeCompare(x.at));
   const counts = { publicados: inChannel.filter((i) => i.status === "publicado").length, aprovados: inChannel.filter((i) => ["aprovado", "agendado"].includes(i.status)).length, pendentes: inChannel.filter((i) => !["publicado", "aprovado", "agendado"].includes(i.status)).length };
   const movable = (i: ItemFull) => team && i.status !== "publicado";
   const handle = (b?.name ?? brandSlug).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "");
@@ -85,9 +93,22 @@ function FeedGrid() {
             <div><b>{handle}</b><span className="e-caption">{CHANNELS.find((c) => c.value === channel)?.label}</span></div>
             <dl><div><dt>{counts.publicados}</dt><dd>publicados</dd></div><div><dt>{counts.aprovados}</dt><dd>aprovados</dd></div><div><dt>{counts.pendentes}</dt><dd>pendentes</dd></div></dl>
           </header>
-          {dated.length === 0 ? <EmptyState compact kind="empty" title="Nada com data neste canal" text={team ? "Envie materiais com data de publicação para montar a grade." : "Assim que a Reach enviar materiais, eles aparecem aqui."} /> : (
+          {tiles.length === 0 ? <EmptyState compact kind="empty" title="Nada com data neste canal" text={team ? "Crie conteúdos no calendário do cliente para montar a grade." : "Assim que a Reach enviar materiais, eles aparecem aqui."} /> : (
             <div className={`fg-grid${channel !== "feed" ? " tall" : ""}`}>
-              {dated.map((i) => {
+              {tiles.map((t) => {
+                if (t.kind === "plan") {
+                  const e = t.e; const art = e.files.find((f) => f.type === "image")?.url ?? e.files.find((f) => f.poster)?.poster;
+                  return (
+                    <button key={`p-${e.id}`} type="button" className="fg-tile fg-planned" onClick={() => navigate({ to: `/like/${brandSlug}/calendario` as never, search: { mes: e.start.slice(0, 7), post: e.id } as never })}
+                      aria-label={`${e.title}, no calendário: ${ENTRY_STATUS[e.status].label}, ${ddmm(t.at)}`}>
+                      {art ? <img src={art} alt="" draggable={false} /> : <span className="fg-text" style={{ background: "linear-gradient(160deg, #5b5670, #2b2540)" }}><Icon name={KIND_ICON[e.format ?? "post"]} /><small>{e.title}</small></span>}
+                      {e.files.length > 1 && <span className="fg-multi" aria-hidden="true"><Icon name="carousel" size="sm" /></span>}
+                      <span className="fg-badge"><Badge tone={ENTRY_STATUS[e.status].tone} dot>{`Calendário · ${ENTRY_STATUS[e.status].label}`}</Badge></span>
+                      <span className="fg-date tnum">{ddmm(t.at)} · {hhmm(t.at)}</span>
+                    </button>
+                  );
+                }
+                const i = t.i;
                 const art = i.current?.assets.find((a) => a.type === "image")?.url ?? i.current?.assets.find((a) => a.poster)?.poster;
                 return (
                   <button key={i.id} type="button" className={`fg-tile${over === i.id ? " over" : ""}${drag === i.id ? " dragging" : ""} st-${i.status}`}

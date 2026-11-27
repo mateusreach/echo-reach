@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, EmptyState, Skeleton } from "./primitives";
-import { Checkbox, Chip, Field, Menu, Segmented, Select, TextArea } from "./controls";
+import { Checkbox, Chip, Field, Menu, Segmented, Select, Switch, TextArea } from "./controls";
 import { Drawer, Modal } from "./overlays";
 import { Icon } from "./icon";
 import { PeriodNavigator } from "./operations";
@@ -20,7 +20,7 @@ import { inspectFile, uploadAsset, type ItemKind } from "@/lib/like-data";
 import { useLikeSuspended } from "@/lib/modules";
 import { driveFolder } from "@/lib/drive-media";
 import {
-  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth,
+  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth, blockers, sendForReview, type ReviewSend,
   type CalEntry, type CalendarData, type EntryInput, type EntryKind, type EntryStatus, type ReviewNote, type ReviewStatus,
 } from "@/lib/content-calendar-data";
 
@@ -50,6 +50,11 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
   const [filling, setFilling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [goal, setGoal] = useState<string | null>(null);
+  // Seleção de conteúdos para mandar à avaliação (com link próprio).
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [onlyApproved, setOnlyApproved] = useState(false);
   const key = ["calendar-plan", brandSlug, cursor];
   const q = useQuery({ queryKey: key, queryFn: () => loadCalendar(brandSlug, cursor) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["calendar-plan", brandSlug] });
@@ -76,14 +81,23 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
   if (q.isLoading) return <Skeleton h={560} r={24} />;
   if (q.isError || !d) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState kind="error" title="Não foi possível carregar o planejamento" text={q.error instanceof Error ? q.error.message : undefined} actions={<Button variant="secondary" icon="refresh" onClick={() => q.refetch()}>Tentar de novo</Button>} /></div>;
 
-  const shown = d.entries.filter((e) => !kinds.length || kinds.includes(e.kind));
+  const shown = d.entries.filter((e) => (!kinds.length || kinds.includes(e.kind)) && (!onlyApproved || (e.kind === "conteudo" && e.status === "aprovado")));
   const content = d.entries.filter((e) => e.kind === "conteudo" && e.start.startsWith(cursor.slice(0, 7)));
   const ready = content.filter((e) => e.status === "pronto" && !e.likeItemId);
   const ranges = shown.filter((e) => kindMeta(e.kind).range && e.end && e.kind !== "conteudo");
   const singles = (iso: string) => shown.filter((e) => !(kindMeta(e.kind).range && e.end && e.kind !== "conteudo") && e.start === iso).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
   const step = (n: number) => setCursor((c) => { const [y, m] = c.split("-").map(Number); const x = new Date(y, m - 1 + n, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-01`; });
   const label = new Date(`${cursor}T12:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-  const open = (e: CalEntry) => setEditing({ ...e });
+  const approved = content.filter((e) => e.status === "aprovado");
+  const eligible = content.filter((e) => !blockers(e).length);
+  const pickedEntries = d.entries.filter((e) => picked.includes(e.id));
+  const toggle = (e: CalEntry) => {
+    const why = blockers(e);
+    if (why.length) { toast.info(`${e.title}: ${why[0]}`); return; }
+    setPicked((x) => (x.includes(e.id) ? x.filter((y) => y !== e.id) : [...x, e.id]));
+  };
+  const stopSelecting = () => { setSelecting(false); setPicked([]); };
+  const open = (e: CalEntry) => (selecting ? toggle(e) : setEditing({ ...e }));
   const add = (kind: EntryKind, date = d.entries.length ? cursor : isoOf(new Date()) >= cursor && isoOf(new Date()) <= monthEnd(cursor) ? isoOf(new Date()) : cursor) => setEditing(blankEntry(kind, date));
   const drop = async (id: string, iso: string) => {
     const e = d.entries.find((x) => x.id === id);
@@ -103,13 +117,14 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
         <div className="e-row between wrap" style={{ gap: 10 }}>
           <div className="e-row wrap" style={{ gap: 8, alignItems: "center" }}>
             <Badge tone={d.month.status === "enviado" ? "approved" : d.month.status === "em_revisao" ? "review" : "draft"} dot>{statusLabel}</Badge>
-            <span className="e-caption tnum">{content.length} conteúdo(s) · {content.filter((e) => e.status === "pronto").length} pronto(s) · {d.entries.filter((e) => e.kind !== "conteudo").length} ação(ões), campanha(s) e datas</span>
+            <span className="e-caption tnum">{content.length} conteúdo(s) · {content.filter((e) => e.status === "pronto").length} pronto(s) · {approved.length} aprovado(s) · {d.entries.filter((e) => e.kind !== "conteudo").length} ação(ões), campanha(s) e datas</span>
           </div>
           <div className="e-row wrap" style={{ gap: 6 }}>
             <Menu align="right" trigger={({ toggle }) => <Button icon="plus" onClick={toggle}>Novo</Button>}
               items={[{ title: "Adicionar ao mês" }, ...ENTRY_KINDS.map((k) => ({ label: k.label, icon: k.icon, onSelect: () => add(k.value) }))]} />
             <Button variant="secondary" icon="wand" onClick={() => setFilling(true)}>Preencher o mês</Button>
-            <Button variant="secondary" icon="checks" onClick={() => setReviewing(true)}>Revisar e enviar</Button>
+            <Button variant={selecting ? "primary" : "secondary"} icon="send" onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Sair da seleção" : "Selecionar para avaliação"}</Button>
+            <Button variant="secondary" icon="checks" onClick={() => setReviewing(true)}>Revisar o mês</Button>
           </div>
         </div>
         <div className="plan-goal">
@@ -122,6 +137,7 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
         <PeriodNavigator label={label} unit="mês" onPrevious={() => step(-1)} onNext={() => step(1)} onToday={() => { const n = new Date(); setCursor(`${n.getFullYear()}-${pad(n.getMonth() + 1)}-01`); }} current={cursor.slice(0, 7) === isoOf(new Date()).slice(0, 7)} />
         <div className="e-row wrap" style={{ gap: 6 }}>
           {ENTRY_KINDS.map((k) => <Chip key={k.value} icon={k.icon} pressed={kinds.includes(k.value)} onClick={() => setKinds((x) => (x.includes(k.value) ? x.filter((y) => y !== k.value) : [...x, k.value]))}>{k.label}</Chip>)}
+          <Chip icon="checkCircle" pressed={onlyApproved} count={approved.length} onClick={() => setOnlyApproved(!onlyApproved)}>Aprovados</Chip>
           <Chip icon="star" pressed={showDates} onClick={() => setShowDates(!showDates)}>Datas</Chip>
           <Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: brandSlug, aba: "calendario" } as never} className="e-btn ghost sm" title="Ramo, aniversário e datas deste cliente"><Icon name="sliders" size="sm" /> Datas do cliente</Link>
           <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "mes", label: "Mês", icon: "calendar" }, { value: "lista", label: "Lista", icon: "list" }]} />
@@ -130,6 +146,15 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
 
       {showDates && dates.some((x) => x.span === "mes" && x.start.startsWith(cursor.slice(0, 7))) && (
         <div className="plan-month-dates"><span className="e-label">Neste mês</span>{dates.filter((x) => x.span === "mes" && x.start.startsWith(cursor.slice(0, 7))).map((x) => <span key={x.key} className={`plan-date k-${x.kind}`} style={{ ["--c" as string]: DATE_TONE[x.kind] }}>{x.title}</span>)}</div>
+      )}
+      {selecting && (
+        <div className="plan-pick-bar e-glass" role="region" aria-label="Seleção para avaliação">
+          <span className="e-grow" style={{ minWidth: 200 }}><b>{picked.length} selecionado(s)</b><span className="e-caption" style={{ display: "block" }}>Clique nos conteúdos para marcar. Vão os que têm arte ou texto.</span></span>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(eligible.filter((e) => e.status === "pronto" || e.status === "aprovado").map((e) => e.id))}>Marcar os prontos</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(eligible.map((e) => e.id))}>Marcar todos do mês ({eligible.length})</Button>
+          {picked.length > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Limpar</Button>}
+          <Button size="sm" icon="send" disabled={!picked.length} onClick={() => setSending(true)}>Enviar para avaliação ({picked.length})</Button>
+        </div>
       )}
       {view === "mes" ? (
         <div className="plan-grid" role="grid" aria-label={`Planejamento de ${label}`}>
@@ -155,29 +180,34 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
                   </button>
                 ))}
                 {dayDates.map((x) => <span key={x.key} className={`plan-date k-${x.kind}`} style={{ ["--c" as string]: DATE_TONE[x.kind] }} title={`${x.title}${x.span !== "dia" ? ` (${ddmm(x.start)}–${ddmm(x.end)})` : ""}`}>{x.title}</span>)}
-                {list.map((e) => <EntryChip key={e.id} e={e} onOpen={() => open(e)} />)}
+                {list.map((e) => <EntryChip key={e.id} e={e} onOpen={() => open(e)} selecting={selecting} picked={picked.includes(e.id)} />)}
               </div>
             );
           })}
         </div>
       ) : (
-        <PlanList d={d} cursor={cursor} dates={showDates ? dates : []} entries={shown} onOpen={open} />
+        <PlanList d={d} cursor={cursor} dates={showDates ? dates : []} entries={shown} onOpen={open} picked={selecting ? picked : null} />
       )}
 
       <EntryDrawer data={d} entry={editing} onClose={() => setEditing(null)} onSaved={refresh} />
       <FillMonth open={filling} data={d} cursor={cursor} dates={dates} onClose={() => setFilling(false)} onDone={refresh} />
+      <SendReview open={sending} data={d} entries={pickedEntries} label={label} onClose={() => setSending(false)} onDone={() => { stopSelecting(); refresh(); }} />
       <ReviewDrawer open={reviewing} data={d} cursor={cursor} readyCount={ready.length} onClose={() => setReviewing(false)} onOpen={(e) => { setReviewing(false); open(e); }} onDone={refresh} />
     </div>
   );
 }
 
-function EntryChip({ e, onOpen }: { e: CalEntry; onOpen: () => void }) {
+function EntryChip({ e, onOpen, selecting, picked }: { e: CalEntry; onOpen: () => void; selecting?: boolean; picked?: boolean }) {
   const k = kindMeta(e.kind);
   const st = ENTRY_STATUS[e.status];
   const art = e.files.find((f) => f.type === "image")?.url;
+  const why = selecting ? blockers(e) : [];
   return (
-    <button type="button" className={`plan-chip k-${e.kind} s-${e.status}`} style={{ ["--c" as string]: e.color ?? k.color }} onClick={onOpen} draggable={!e.likeItemId} onDragStart={(ev) => ev.dataTransfer.setData("text/x-cal", e.id)}
-      title={`${k.label}${e.kind === "conteudo" ? ` · ${st.label}` : ""}: ${e.title}`}>
+    <button type="button" className={`plan-chip k-${e.kind} s-${e.status}${selecting ? (why.length ? " pick-off" : " pickable") : ""}${picked ? " picked" : ""}`} style={{ ["--c" as string]: e.color ?? k.color }} onClick={onOpen} draggable={!e.likeItemId && !selecting} onDragStart={(ev) => ev.dataTransfer.setData("text/x-cal", e.id)}
+      aria-pressed={selecting ? !!picked : undefined}
+      title={`${k.label}${e.kind === "conteudo" ? ` · ${st.label}` : ""}: ${e.title}${why.length ? ` (${why[0]})` : ""}`}>
+      {selecting && !why.length && <span className="plan-pick-box" aria-hidden="true">{picked && <Icon name="check" size="sm" />}</span>}
+      {e.status === "aprovado" && e.kind === "conteudo" && !selecting && <span className="plan-ok" aria-label="Aprovado, pronto para executar"><Icon name="check" size="sm" /></span>}
       {art ? <img src={art} alt="" className="plan-chip-art" draggable={false} /> : <Icon name={k.icon} size="sm" />}
       <span className="plan-chip-txt">{e.time && <small className="tnum">{e.time}</small>}{e.title}</span>
       {e.kind === "conteudo" && <i className={`plan-st t-${st.tone}`} aria-label={st.label} />}
@@ -185,7 +215,7 @@ function EntryChip({ e, onOpen }: { e: CalEntry; onOpen: () => void }) {
   );
 }
 
-function PlanList({ d, cursor, dates, entries, onOpen }: { d: CalendarData; cursor: string; dates: CalDate[]; entries: CalEntry[]; onOpen: (e: CalEntry) => void }) {
+function PlanList({ d, cursor, dates, entries, onOpen, picked }: { d: CalendarData; cursor: string; dates: CalDate[]; entries: CalEntry[]; onOpen: (e: CalEntry) => void; picked: string[] | null }) {
   const ym = cursor.slice(0, 7);
   const isos = [...new Set([...entries.map((e) => e.start), ...dates.filter((x) => x.start.startsWith(ym)).map((x) => x.start)])].filter((x) => x.startsWith(ym)).sort();
   if (!isos.length) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="calendar" title="Nada planejado neste mês ainda" text="Use “Novo” ou “Preencher o mês” para começar." /></div>;
@@ -198,14 +228,14 @@ function PlanList({ d, cursor, dates, entries, onOpen }: { d: CalendarData; curs
           {entries.filter((e) => e.start === iso).map((e) => {
             const r = e.kind === "conteudo" ? readiness(e) : null;
             return (
-              <button key={e.id} type="button" className="plan-list-row" onClick={() => onOpen(e)}>
-                <Icon name={kindMeta(e.kind).icon} />
+              <button key={e.id} type="button" className={`plan-list-row${picked?.includes(e.id) ? " picked" : ""}`} onClick={() => onOpen(e)} aria-pressed={picked ? picked.includes(e.id) : undefined}>
+                {picked && e.kind === "conteudo" && !blockers(e).length ? <span className="plan-pick-box" aria-hidden="true">{picked.includes(e.id) && <Icon name="check" size="sm" />}</span> : <Icon name={kindMeta(e.kind).icon} />}
                 <span className="e-grow" style={{ minWidth: 0 }}>
                   <b className="e-ellipsis" style={{ display: "block" }}>{e.title}</b>
                   <span className="e-caption">{[kindMeta(e.kind).label, e.time, e.format && FORMATS.find((f) => f.value === e.format)?.label, e.channel, e.owner, e.end && `até ${ddmm(e.end)}`].filter(Boolean).join(" · ")}</span>
                   {r && !r.ok && e.status !== "enviado" && e.status !== "aprovado" && <span className="e-caption" style={{ display: "block" }}>Falta: {r.missing.join(", ")}</span>}
                 </span>
-                {e.kind === "conteudo" && <Badge tone={ENTRY_STATUS[e.status].tone} dot>{ENTRY_STATUS[e.status].label}</Badge>}
+                {e.kind === "conteudo" && <Badge tone={ENTRY_STATUS[e.status].tone} dot>{e.status === "aprovado" ? "Aprovado · pronto para executar" : ENTRY_STATUS[e.status].label}</Badge>}
               </button>
             );
           })}
@@ -311,7 +341,9 @@ function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; en
         {isContent ? (
           <div className="brief">
             <div className="brief-main">
-              {sent && <div className="plan-sent"><Icon name="send" /> Este conteúdo já foi enviado para aprovação. Ajustes no material são feitos no Like, com nova versão.</div>}
+              {sent && (e.status === "aprovado"
+                ? <div className="plan-sent ok"><Icon name="checkCircle" /> Aprovado pelo cliente. Pronto para a equipe executar e publicar.</div>
+                : <div className="plan-sent"><Icon name="send" /> Este conteúdo já foi enviado para aprovação. Ajustes no material são feitos no Like, com nova versão.</div>)}
               {kindChips}
               {titleInput}
 
@@ -585,3 +617,56 @@ function ReviewDrawer({ open, data, cursor, readyCount, onClose, onOpen, onDone 
   );
 }
 
+
+// ----- Envio da seleção para avaliação, com link compartilhável ---------------------------
+function SendReview({ open, data, entries, label, onClose, onDone }: { open: boolean; data: CalendarData; entries: CalEntry[]; label: string; onClose: () => void; onDone: () => void }) {
+  const likeOff = useLikeSuspended();
+  const [title, setTitle] = useState("");
+  const [days, setDays] = useState("7");
+  const [canDecide, setCanDecide] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ReviewSend | null>(null);
+  useEffect(() => { if (open) { setTitle(`Avaliação · ${label}`); setResult(null); } }, [open, label]);
+  const close = () => { if (busy) return; if (result) onDone(); onClose(); };
+  const send = async () => {
+    setBusy(true);
+    try { const r = await sendForReview(data, entries, { title, days: Number(days), canDecide }); setResult(r); toast.success(`${r.sent} conteúdo(s) enviados para avaliação`); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível enviar."); } finally { setBusy(false); }
+  };
+  const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); toast.success("Link copiado"); } catch { toast.error("Não deu para copiar. Selecione o link e copie."); } };
+  const sorted = [...entries].sort((a, b) => a.start.localeCompare(b.start));
+  return (
+    <Modal open={open} onClose={close} icon={result ? "checkCircle" : "send"} title={result ? "Enviado para avaliação" : "Enviar para avaliação"} sub={result ? `${result.sent} conteúdo(s) · ${data.brand.name}` : `${entries.length} conteúdo(s) de ${data.brand.name}`}
+      footer={result ? <>
+        <Link to={`/like/${data.brand.slug}/rodada/${result.roundId}` as never} className="e-btn ghost"><Icon name="inbox" size="sm" /> Ver no Like</Link>
+        <span style={{ flex: 1 }} />
+        {result.url && <a className="e-btn secondary" href={result.url} target="_blank" rel="noreferrer"><Icon name="external" size="sm" /> Abrir</a>}
+        {result.url ? <Button icon="copy" onClick={() => copy(result.url!)}>Copiar link</Button> : <Button onClick={close}>Fechar</Button>}
+      </> : <>
+        <Button variant="secondary" disabled={busy} onClick={close}>Cancelar</Button>
+        <Button icon="send" loading={busy} disabled={likeOff || !entries.length} onClick={send}>Enviar e gerar link</Button>
+      </>}>
+      {result ? (
+        <div className="stack">
+          {result.url ? <>
+            <p className="e-small" style={{ margin: 0 }}>Mande este link para quem vai avaliar. Ele abre só estes conteúdos, em grade e em calendário, sem precisar de conta.</p>
+            <div className="plan-link"><input readOnly value={result.url} onFocus={(ev) => ev.currentTarget.select()} aria-label="Link de avaliação" /></div>
+            <p className="e-caption" style={{ margin: 0 }}>Válido por {days} dia(s). Quando aprovados, os conteúdos aparecem no calendário com a marca de aprovado, prontos para a equipe executar.</p>
+          </> : <div className="plan-sent"><Icon name="lock" /> Os conteúdos foram para o Like, mas o link não foi gerado: {result.linkError} Gere o link em Like › Configurações.</div>}
+        </div>
+      ) : (
+        <div className="stack">
+          {likeOff && <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes. O envio volta quando ele for reativado.</div>}
+          <Field label="Nome da avaliação" value={title} onChange={(ev) => setTitle(ev.target.value)} help="Aparece para quem abrir o link." />
+          <div className="e-row wrap" style={{ gap: 10, alignItems: "flex-end" }}>
+            <div style={{ width: 180 }}><Select label="Link válido por" value={days} onChange={setDays} options={[{ value: "3", label: "3 dias" }, { value: "7", label: "7 dias" }, { value: "15", label: "15 dias" }, { value: "30", label: "30 dias" }]} /></div>
+            <Switch label="Quem abrir pode aprovar e pedir ajustes" checked={canDecide} onChange={setCanDecide} />
+          </div>
+          <ul className="plan-pick-list">
+            {sorted.map((e) => <li key={e.id}><span className="tnum">{ddmm(e.start)}{e.time ? ` · ${e.time}` : ""}</span><b className="e-ellipsis">{e.title}</b><Badge tone={ENTRY_STATUS[e.status].tone} dot>{ENTRY_STATUS[e.status].label}</Badge></li>)}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
