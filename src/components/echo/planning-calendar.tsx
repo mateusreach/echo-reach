@@ -20,7 +20,7 @@ import { inspectFile, uploadAsset, type ItemKind } from "@/lib/like-data";
 import { useLikeSuspended } from "@/lib/modules";
 import { driveFolder } from "@/lib/drive-media";
 import {
-  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth, blockers, sendForReview, type ReviewSend,
+  ENTRY_KINDS, ENTRY_STATUS, FORMATS, REVIEW_STATUS, blankReview, whoAmI, deleteEntry, fillMonth, kindMeta, loadCalendar, monthEnd, monthStart, moveEntry, newChecklist, readiness, saveEntry, saveMonth, sendMonth, blockersFor, sendForReview, stageOf, stageMeta, POST_STAGES, PAUTA_STATUS, type ReviewSend, type ReviewStage,
   type CalEntry, type CalendarData, type EntryInput, type EntryKind, type EntryStatus, type ReviewNote, type ReviewStatus,
 } from "@/lib/content-calendar-data";
 
@@ -43,7 +43,7 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
   const qc = useQueryClient();
   const [cursor, setCursor] = useState(() => { if (initialMonth && /^\d{4}-\d{2}/.test(initialMonth)) return `${initialMonth.slice(0, 7)}-01`; const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`; });
   const [opened, setOpened] = useState<string | null>(null);
-  const [view, setView] = useState<"mes" | "lista">("mes");
+  const [view, setView] = useState<"mes" | "status" | "quadro" | "lista">("mes");
   const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [showDates, setShowDates] = useState(true);
   const [editing, setEditing] = useState<EntryInput | null>(null);
@@ -51,7 +51,8 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
   const [reviewing, setReviewing] = useState(false);
   const [goal, setGoal] = useState<string | null>(null);
   // Seleção de conteúdos para mandar à avaliação (com link próprio).
-  const [selecting, setSelecting] = useState(false);
+  // Duas avaliações do cliente: a pauta (ideia, antes de produzir) e o post final (arte e legenda).
+  const [selecting, setSelecting] = useState<ReviewStage | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [onlyApproved, setOnlyApproved] = useState(false);
@@ -89,15 +90,26 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
   const step = (n: number) => setCursor((c) => { const [y, m] = c.split("-").map(Number); const x = new Date(y, m - 1 + n, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-01`; });
   const label = new Date(`${cursor}T12:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   const approved = content.filter((e) => e.status === "aprovado");
-  const eligible = content.filter((e) => !blockers(e).length);
+  const pautaOk = content.filter((e) => e.pauta?.status === "aprovada" && e.status !== "aprovado");
+  const canPick = (e: CalEntry) => !!selecting && !blockersFor(selecting)(e).length;
+  const eligible = content.filter(canPick);
   const pickedEntries = d.entries.filter((e) => picked.includes(e.id));
   const toggle = (e: CalEntry) => {
-    const why = blockers(e);
+    const why = selecting ? blockersFor(selecting)(e) : [];
     if (why.length) { toast.info(`${e.title}: ${why[0]}`); return; }
     setPicked((x) => (x.includes(e.id) ? x.filter((y) => y !== e.id) : [...x, e.id]));
   };
-  const stopSelecting = () => { setSelecting(false); setPicked([]); };
+  const stopSelecting = () => { setSelecting(null); setPicked([]); };
+  const startSelecting = (st: ReviewStage) => { setSelecting(st); setPicked([]); };
   const open = (e: CalEntry) => (selecting ? toggle(e) : setEditing({ ...e }));
+  const moveStage = async (id: string, st: (typeof POST_STAGES)[number]) => {
+    const e = d.entries.find((x) => x.id === id);
+    if (!e || !st.status || stageOf(e) === st.value) return;
+    if (e.likeItemId) { toast.error("Este post já foi enviado ao cliente. O andamento agora vem da aprovação no Like."); return; }
+    try { await saveEntry(d.brand.id, { ...e, status: st.status }); refresh(); toast.success(`${e.title} foi para ${st.label}`); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível mover."); }
+  };
+  const monthContent = shown.filter((e) => e.kind === "conteudo" && e.start.startsWith(cursor.slice(0, 7)));
   const add = (kind: EntryKind, date = d.entries.length ? cursor : isoOf(new Date()) >= cursor && isoOf(new Date()) <= monthEnd(cursor) ? isoOf(new Date()) : cursor) => setEditing(blankEntry(kind, date));
   const drop = async (id: string, iso: string) => {
     const e = d.entries.find((x) => x.id === id);
@@ -117,13 +129,18 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
         <div className="e-row between wrap" style={{ gap: 10 }}>
           <div className="e-row wrap" style={{ gap: 8, alignItems: "center" }}>
             <Badge tone={d.month.status === "enviado" ? "approved" : d.month.status === "em_revisao" ? "review" : "draft"} dot>{statusLabel}</Badge>
-            <span className="e-caption tnum">{content.length} conteúdo(s) · {content.filter((e) => e.status === "pronto").length} pronto(s) · {approved.length} aprovado(s) · {d.entries.filter((e) => e.kind !== "conteudo").length} ação(ões), campanha(s) e datas</span>
+            <span className="e-caption tnum">{content.length} conteúdo(s) · {content.filter((e) => e.pauta?.status === "aprovada" || e.status === "aprovado").length} pauta(s) aprovada(s) · {approved.length} post(s) aprovado(s) · {d.entries.filter((e) => e.kind !== "conteudo").length} ação(ões), campanha(s) e datas</span>
           </div>
           <div className="e-row wrap" style={{ gap: 6 }}>
             <Menu align="right" trigger={({ toggle }) => <Button icon="plus" onClick={toggle}>Novo</Button>}
               items={[{ title: "Adicionar ao mês" }, ...ENTRY_KINDS.map((k) => ({ label: k.label, icon: k.icon, onSelect: () => add(k.value) }))]} />
             <Button variant="secondary" icon="wand" onClick={() => setFilling(true)}>Preencher o mês</Button>
-            <Button variant={selecting ? "primary" : "secondary"} icon="send" onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Sair da seleção" : "Selecionar para avaliação"}</Button>
+            {selecting ? <Button icon="x" onClick={stopSelecting}>Sair da seleção</Button> : (
+              <Menu align="right" trigger={({ toggle }) => <Button variant="secondary" icon="send" iconRight="chevDown" onClick={toggle}>Enviar para avaliação</Button>}
+                items={[{ title: "O que o cliente vai avaliar" },
+                  { label: "1 · Pauta (ideia, antes de produzir)", icon: "edit", onSelect: () => startSelecting("pauta") },
+                  { label: "2 · Post final (arte e legenda)", icon: "image", onSelect: () => startSelecting("post") }]} />
+            )}
             <Button variant="secondary" icon="checks" onClick={() => setReviewing(true)}>Revisar o mês</Button>
           </div>
         </div>
@@ -140,7 +157,7 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
           <Chip icon="checkCircle" pressed={onlyApproved} count={approved.length} onClick={() => setOnlyApproved(!onlyApproved)}>Aprovados</Chip>
           <Chip icon="star" pressed={showDates} onClick={() => setShowDates(!showDates)}>Datas</Chip>
           <Link to="/agencia/configuracoes" search={{ secao: "clientes", cliente: brandSlug, aba: "calendario" } as never} className="e-btn ghost sm" title="Ramo, aniversário e datas deste cliente"><Icon name="sliders" size="sm" /> Datas do cliente</Link>
-          <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "mes", label: "Mês", icon: "calendar" }, { value: "lista", label: "Lista", icon: "list" }]} />
+          <Segmented value={view} onChange={setView} label="Visualização" items={[{ value: "mes", label: "Calendário", icon: "calendar" }, { value: "status", label: "Status", icon: "kanban" }, { value: "quadro", label: "Quadro", icon: "grid" }, { value: "lista", label: "Lista", icon: "list" }]} />
         </div>
       </div>
 
@@ -148,12 +165,23 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
         <div className="plan-month-dates"><span className="e-label">Neste mês</span>{dates.filter((x) => x.span === "mes" && x.start.startsWith(cursor.slice(0, 7))).map((x) => <span key={x.key} className={`plan-date k-${x.kind}`} style={{ ["--c" as string]: DATE_TONE[x.kind] }}>{x.title}</span>)}</div>
       )}
       {selecting && (
-        <div className="plan-pick-bar e-glass" role="region" aria-label="Seleção para avaliação">
-          <span className="e-grow" style={{ minWidth: 200 }}><b>{picked.length} selecionado(s)</b><span className="e-caption" style={{ display: "block" }}>Clique nos conteúdos para marcar. Vão os que têm arte ou texto.</span></span>
-          <Button size="sm" variant="ghost" onClick={() => setPicked(eligible.filter((e) => e.status === "pronto" || e.status === "aprovado").map((e) => e.id))}>Marcar os prontos</Button>
-          <Button size="sm" variant="ghost" onClick={() => setPicked(eligible.map((e) => e.id))}>Marcar todos do mês ({eligible.length})</Button>
+        <div className={`plan-pick-bar e-glass st-${selecting}`} role="region" aria-label="Seleção para avaliação">
+          <span className="e-grow" style={{ minWidth: 220 }}>
+            <b>{selecting === "pauta" ? "Avaliação da pauta" : "Avaliação do post final"} · {picked.length} selecionado(s)</b>
+            <span className="e-caption" style={{ display: "block" }}>{selecting === "pauta" ? "O cliente aprova a ideia antes da produção. Não precisa de arte: basta o objetivo ou o roteiro." : "O cliente aprova o post pronto. Vão os que têm arte (ou texto, em roteiros e textos)."}</span>
+          </span>
+          {selecting === "post" && <Button size="sm" variant="ghost" onClick={() => setPicked(eligible.filter((e) => e.status === "pronto").map((e) => e.id))}>Marcar os prontos</Button>}
+          <Button size="sm" variant="ghost" disabled={!eligible.length} onClick={() => setPicked(eligible.map((e) => e.id))}>Marcar {selecting === "pauta" ? "todas" : "todos"} do mês ({eligible.length})</Button>
           {picked.length > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Limpar</Button>}
-          <Button size="sm" icon="send" disabled={!picked.length} onClick={() => setSending(true)}>Enviar para avaliação ({picked.length})</Button>
+          <Button size="sm" icon="send" disabled={!picked.length} onClick={() => setSending(true)}>Enviar {selecting === "pauta" ? "pauta" : "posts"} ({picked.length})</Button>
+        </div>
+      )}
+      {view === "mes" && !selecting && (pautaOk.length > 0 || approved.length > 0 || content.some((e) => e.pauta?.status === "com_cliente")) && (
+        <div className="plan-legend e-caption" aria-label="Legenda">
+          <span><i className="plan-pauta p-com_cliente"><Icon name="edit" size="sm" /></i> Pauta com o cliente</span>
+          <span><i className="plan-pauta p-ajustes"><Icon name="edit" size="sm" /></i> Ajustes na pauta</span>
+          <span><i className="plan-pauta p-aprovada"><Icon name="edit" size="sm" /></i> Pauta aprovada · pode produzir</span>
+          <span><i className="plan-ok"><Icon name="check" size="sm" /></i> Post aprovado · pronto para publicar</span>
         </div>
       )}
       {view === "mes" ? (
@@ -185,29 +213,41 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
             );
           })}
         </div>
+      ) : view === "status" ? (
+        <StageBoard entries={monthContent} onOpen={open} onMove={moveStage} selecting={selecting} picked={picked} />
+      ) : view === "quadro" ? (
+        <CardBoard entries={monthContent} onOpen={open} selecting={selecting} picked={picked} />
       ) : (
-        <PlanList d={d} cursor={cursor} dates={showDates ? dates : []} entries={shown} onOpen={open} picked={selecting ? picked : null} />
+        <PlanList d={d} cursor={cursor} dates={showDates ? dates : []} entries={shown} onOpen={open} picked={selecting ? picked : null} selecting={selecting} />
       )}
 
       <EntryDrawer data={d} entry={editing} onClose={() => setEditing(null)} onSaved={refresh} />
       <FillMonth open={filling} data={d} cursor={cursor} dates={dates} onClose={() => setFilling(false)} onDone={refresh} />
-      <SendReview open={sending} data={d} entries={pickedEntries} label={label} onClose={() => setSending(false)} onDone={() => { stopSelecting(); refresh(); }} />
+      <SendReview open={sending} stage={selecting ?? "post"} data={d} entries={pickedEntries} label={label} onClose={() => setSending(false)} onDone={() => { stopSelecting(); refresh(); }} />
       <ReviewDrawer open={reviewing} data={d} cursor={cursor} readyCount={ready.length} onClose={() => setReviewing(false)} onOpen={(e) => { setReviewing(false); open(e); }} onDone={refresh} />
     </div>
   );
 }
 
-function EntryChip({ e, onOpen, selecting, picked }: { e: CalEntry; onOpen: () => void; selecting?: boolean; picked?: boolean }) {
+/** Marca da pauta no card: com o cliente, com ajustes ou aprovada (some quando o post é aprovado). */
+function PautaMark({ e }: { e: CalEntry }) {
+  const p = e.pauta?.status;
+  if (e.kind !== "conteudo" || !p || p === "nao_enviada" || e.status === "aprovado") return null;
+  return <span className={`plan-pauta p-${p}`} role="img" aria-label={PAUTA_STATUS[p].label} title={PAUTA_STATUS[p].label}><Icon name="edit" size="sm" /></span>;
+}
+
+function EntryChip({ e, onOpen, selecting, picked }: { e: CalEntry; onOpen: () => void; selecting?: ReviewStage | null; picked?: boolean }) {
   const k = kindMeta(e.kind);
-  const st = ENTRY_STATUS[e.status];
+  const st = e.kind === "conteudo" ? stageMeta(stageOf(e)) : ENTRY_STATUS[e.status];
   const art = e.files.find((f) => f.type === "image")?.url;
-  const why = selecting ? blockers(e) : [];
+  const why = selecting ? blockersFor(selecting)(e) : [];
   return (
     <button type="button" className={`plan-chip k-${e.kind} s-${e.status}${selecting ? (why.length ? " pick-off" : " pickable") : ""}${picked ? " picked" : ""}`} style={{ ["--c" as string]: e.color ?? k.color }} onClick={onOpen} draggable={!e.likeItemId && !selecting} onDragStart={(ev) => ev.dataTransfer.setData("text/x-cal", e.id)}
       aria-pressed={selecting ? !!picked : undefined}
       title={`${k.label}${e.kind === "conteudo" ? ` · ${st.label}` : ""}: ${e.title}${why.length ? ` (${why[0]})` : ""}`}>
       {selecting && !why.length && <span className="plan-pick-box" aria-hidden="true">{picked && <Icon name="check" size="sm" />}</span>}
-      {e.status === "aprovado" && e.kind === "conteudo" && !selecting && <span className="plan-ok" aria-label="Aprovado, pronto para executar"><Icon name="check" size="sm" /></span>}
+      {e.status === "aprovado" && e.kind === "conteudo" && !selecting && <span className="plan-ok" aria-label="Post aprovado, pronto para publicar"><Icon name="check" size="sm" /></span>}
+      {!selecting && <PautaMark e={e} />}
       {art ? <img src={art} alt="" className="plan-chip-art" draggable={false} /> : <Icon name={k.icon} size="sm" />}
       <span className="plan-chip-txt">{e.time && <small className="tnum">{e.time}</small>}{e.title}</span>
       {e.kind === "conteudo" && <i className={`plan-st t-${st.tone}`} aria-label={st.label} />}
@@ -215,7 +255,7 @@ function EntryChip({ e, onOpen, selecting, picked }: { e: CalEntry; onOpen: () =
   );
 }
 
-function PlanList({ d, cursor, dates, entries, onOpen, picked }: { d: CalendarData; cursor: string; dates: CalDate[]; entries: CalEntry[]; onOpen: (e: CalEntry) => void; picked: string[] | null }) {
+function PlanList({ d, cursor, dates, entries, onOpen, picked, selecting }: { d: CalendarData; cursor: string; dates: CalDate[]; entries: CalEntry[]; onOpen: (e: CalEntry) => void; picked: string[] | null; selecting: ReviewStage | null }) {
   const ym = cursor.slice(0, 7);
   const isos = [...new Set([...entries.map((e) => e.start), ...dates.filter((x) => x.start.startsWith(ym)).map((x) => x.start)])].filter((x) => x.startsWith(ym)).sort();
   if (!isos.length) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="calendar" title="Nada planejado neste mês ainda" text="Use “Novo” ou “Preencher o mês” para começar." /></div>;
@@ -229,19 +269,93 @@ function PlanList({ d, cursor, dates, entries, onOpen, picked }: { d: CalendarDa
             const r = e.kind === "conteudo" ? readiness(e) : null;
             return (
               <button key={e.id} type="button" className={`plan-list-row${picked?.includes(e.id) ? " picked" : ""}`} onClick={() => onOpen(e)} aria-pressed={picked ? picked.includes(e.id) : undefined}>
-                {picked && e.kind === "conteudo" && !blockers(e).length ? <span className="plan-pick-box" aria-hidden="true">{picked.includes(e.id) && <Icon name="check" size="sm" />}</span> : <Icon name={kindMeta(e.kind).icon} />}
+                {picked && selecting && e.kind === "conteudo" && !blockersFor(selecting)(e).length ? <span className="plan-pick-box" aria-hidden="true">{picked.includes(e.id) && <Icon name="check" size="sm" />}</span> : <Icon name={kindMeta(e.kind).icon} />}
                 <span className="e-grow" style={{ minWidth: 0 }}>
                   <b className="e-ellipsis" style={{ display: "block" }}>{e.title}</b>
                   <span className="e-caption">{[kindMeta(e.kind).label, e.time, e.format && FORMATS.find((f) => f.value === e.format)?.label, e.channel, e.owner, e.end && `até ${ddmm(e.end)}`].filter(Boolean).join(" · ")}</span>
                   {r && !r.ok && e.status !== "enviado" && e.status !== "aprovado" && <span className="e-caption" style={{ display: "block" }}>Falta: {r.missing.join(", ")}</span>}
                 </span>
-                {e.kind === "conteudo" && <Badge tone={ENTRY_STATUS[e.status].tone} dot>{e.status === "aprovado" ? "Aprovado · pronto para executar" : ENTRY_STATUS[e.status].label}</Badge>}
+                {e.kind === "conteudo" && e.pauta && e.pauta.status !== "nao_enviada" && e.status !== "aprovado" && stageOf(e) !== "pauta_cliente" && <Badge tone={PAUTA_STATUS[e.pauta.status].tone}>{PAUTA_STATUS[e.pauta.status].label}</Badge>}
+                {e.kind === "conteudo" && <Badge tone={stageMeta(stageOf(e)).tone} dot>{e.status === "aprovado" ? "Aprovado · pronto para publicar" : stageMeta(stageOf(e)).label}</Badge>}
               </button>
             );
           })}
         </section>
       ))}
       <p className="e-caption" style={{ margin: 0 }}>{d.brand.name} · {entries.length} item(ns) no mês</p>
+    </div>
+  );
+}
+
+// ----- Status (como no Trello) e quadro de cards ----------------------------------------
+function BoardCard({ e, onOpen, selecting, picked, big }: { e: CalEntry; onOpen: (e: CalEntry) => void; selecting: ReviewStage | null; picked: boolean; big?: boolean }) {
+  const art = e.files.find((f) => f.type === "image")?.url ?? e.files.find((f) => f.poster)?.poster;
+  const why = selecting ? blockersFor(selecting)(e) : [];
+  const st = stageMeta(stageOf(e));
+  const fmt = FORMATS.find((f) => f.value === e.format)?.label;
+  return (
+    <button type="button" className={`plan-card${big ? " big" : ""}${selecting ? (why.length ? " pick-off" : " pickable") : ""}${picked ? " picked" : ""}`} onClick={() => onOpen(e)}
+      draggable={!e.likeItemId && !selecting} onDragStart={(ev) => ev.dataTransfer.setData("text/x-cal", e.id)} aria-pressed={selecting ? picked : undefined}
+      title={why.length ? `${e.title} (${why[0]})` : e.title}>
+      {big && (art ? <img className="plan-card-art" src={art} alt="" loading="lazy" draggable={false} />
+        : <span className="plan-card-brief">{e.objective || e.briefing ? <>{e.objective && <b>{e.objective}</b>}{e.briefing && <span>{e.briefing}</span>}</> : <i>Sem briefing ainda</i>}</span>)}
+      <span className="plan-card-body">
+        <span className="plan-card-top">
+          {selecting && !why.length && <span className="plan-pick-box" aria-hidden="true">{picked && <Icon name="check" size="sm" />}</span>}
+          {!big && art && <img className="plan-card-thumb" src={art} alt="" draggable={false} />}
+          <b className="plan-card-title">{e.title}</b>
+        </span>
+        <span className="e-caption tnum">{[ddmm(e.start) + (e.time ? ` · ${e.time}` : ""), fmt, e.owner].filter(Boolean).join(" · ")}</span>
+        <span className="e-row wrap" style={{ gap: 4 }}>
+          {big && <Badge tone={st.tone} dot>{e.status === "aprovado" ? "Aprovado · pronto para publicar" : st.label}</Badge>}
+          {e.pauta && e.pauta.status !== "nao_enviada" && e.status !== "aprovado" && stageOf(e) !== "pauta_cliente" && <Badge tone={PAUTA_STATUS[e.pauta.status].tone}>{PAUTA_STATUS[e.pauta.status].label}</Badge>}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function StageBoard({ entries, onOpen, onMove, selecting, picked }: { entries: CalEntry[]; onOpen: (e: CalEntry) => void; onMove: (id: string, st: (typeof POST_STAGES)[number]) => void; selecting: ReviewStage | null; picked: string[] }) {
+  const [over, setOver] = useState<string | null>(null);
+  const sorted = [...entries].sort((a, b) => (a.start + (a.time ?? "")).localeCompare(b.start + (b.time ?? "")));
+  if (!entries.length) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="kanban" title="Nenhum conteúdo neste mês" text="Use “Novo” ou “Preencher o mês” para começar." /></div>;
+  return (
+    <div className="lp-board plan-board" aria-label="Conteúdos por status">
+      {POST_STAGES.map((s) => {
+        const list = sorted.filter((e) => stageOf(e) === s.value);
+        return (
+          <section key={s.value} className={`lp-col e-glass t-${s.tone}${over === s.value ? " over" : ""}`} aria-label={s.label}
+            onDragOver={(ev) => { if (!s.status) return; ev.preventDefault(); setOver(s.value); }} onDragLeave={() => setOver((o) => (o === s.value ? null : o))}
+            onDrop={(ev) => { setOver(null); const id = ev.dataTransfer.getData("text/x-cal"); if (id) onMove(id, s); }}>
+            <header><span className="e-row" style={{ gap: 6, alignItems: "center" }}><Icon name={s.icon} size="sm" /><b>{s.label}</b></span><span className="e-caption tnum">{list.length}</span></header>
+            <p className="e-caption" style={{ margin: 0 }}>{s.hint}</p>
+            {list.map((e) => <BoardCard key={e.id} e={e} onOpen={onOpen} selecting={selecting} picked={picked.includes(e.id)} />)}
+            {!list.length && <span className="e-caption cw-empty">{s.status ? "Arraste um post para cá" : "Nada aqui"}</span>}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function CardBoard({ entries, onOpen, selecting, picked }: { entries: CalEntry[]; onOpen: (e: CalEntry) => void; selecting: ReviewStage | null; picked: string[] }) {
+  if (!entries.length) return <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="grid" title="Nenhum conteúdo neste mês" text="Use “Novo” ou “Preencher o mês” para começar." /></div>;
+  // Agrupa por semana (a partir da segunda-feira), na ordem de publicação.
+  const weekOf = (iso: string) => { const x = new Date(`${iso}T12:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return isoOf(x); };
+  const sorted = [...entries].sort((a, b) => (a.start + (a.time ?? "")).localeCompare(b.start + (b.time ?? "")));
+  const weeks = [...new Set(sorted.map((e) => weekOf(e.start)))];
+  return (
+    <div className="stack">
+      {weeks.map((w) => {
+        const list = sorted.filter((e) => weekOf(e.start) === w);
+        const end = new Date(`${w}T12:00`); end.setDate(end.getDate() + 6);
+        return (
+          <section key={w} className="plan-week">
+            <h3 className="e-label" style={{ margin: 0 }}>Semana de {ddmm(w)} a {ddmm(isoOf(end))} <span className="tnum">· {list.length}</span></h3>
+            <div className="plan-cards">{list.map((e) => <BoardCard key={e.id} big e={e} onOpen={onOpen} selecting={selecting} picked={picked.includes(e.id)} />)}</div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -283,6 +397,7 @@ function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; en
   const driveIsFolder = !!drive && !!driveFolder(drive);
   const refLinks = [...new Set((e.references ?? "").match(URL_RE) ?? [])];
   const openAdjusts = review.notes.filter((n) => n.kind === "ajuste" && !n.done).length;
+  const pauta = isContent ? (entry as CalEntry | null)?.pauta ?? null : null;
 
   const save = async (status?: EntryStatus) => {
     if (!driveValid) { toast.error("O link do Drive precisa começar com https://"); return; }
@@ -332,7 +447,7 @@ function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; en
       <Drawer open={!!entry} size={isContent ? "wide" : undefined} onClose={() => !busy && onClose()} eyebrow={`${data.brand.name} · ${k.label}${isContent && e.format ? ` · ${FORMATS.find((f) => f.value === e.format)?.label ?? ""}` : ""}`} title={e.id ? e.title || k.label : `Novo · ${k.label}`}
         footer={<>
           {e.id && !sent && <Button variant="ghost" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>Apagar</Button>}
-          {e.id && <Button variant="ghost" icon="copy" disabled={busy} onClick={() => setE({ ...e, id: undefined, title: `${e.title} (cópia)`, status: "rascunho", files: e.files, review: blankReview() })}>Duplicar</Button>}
+          {e.id && <Button variant="ghost" icon="copy" disabled={busy} onClick={() => setE({ ...e, id: undefined, title: `${e.title} (cópia)`, status: "rascunho", files: e.files, review: blankReview(), pauta: undefined })}>Duplicar</Button>}
           <span style={{ flex: 1 }} />
           <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
           {isContent && !sent && e.status !== "pronto" && <Button variant="secondary" icon="checkCircle" disabled={busy} onClick={() => save("pronto")}>Salvar como pronto</Button>}
@@ -344,6 +459,15 @@ function EntryDrawer({ data, entry, onClose, onSaved }: { data: CalendarData; en
               {sent && (e.status === "aprovado"
                 ? <div className="plan-sent ok"><Icon name="checkCircle" /> Aprovado pelo cliente. Pronto para a equipe executar e publicar.</div>
                 : <div className="plan-sent"><Icon name="send" /> Este conteúdo já foi enviado para aprovação. Ajustes no material são feitos no Like, com nova versão.</div>)}
+              {!sent && pauta && pauta.status !== "nao_enviada" && (
+                <div className={`plan-sent${pauta.status === "aprovada" ? " ok" : ""}`}>
+                  <Icon name={pauta.status === "aprovada" ? "checkCircle" : pauta.status === "ajustes" ? "refresh" : "clock"} />
+                  <span className="e-grow">{pauta.status === "aprovada" ? "Pauta aprovada pelo cliente. Pode produzir a arte e a legenda; depois envie o post final para aprovação."
+                    : pauta.status === "ajustes" ? "O cliente pediu ajustes na pauta. Veja os comentários, ajuste aqui e envie a pauta de novo."
+                    : "Pauta com o cliente. Se mudar a ideia antes da resposta, envie a pauta de novo."}</span>
+                  {pauta.itemId && <Link to={`/like/${data.brand.slug}/m/${pauta.itemId}` as never} className="e-btn ghost sm">Ver no Like</Link>}
+                </div>
+              )}
               {kindChips}
               {titleInput}
 
@@ -619,24 +743,25 @@ function ReviewDrawer({ open, data, cursor, readyCount, onClose, onOpen, onDone 
 
 
 // ----- Envio da seleção para avaliação, com link compartilhável ---------------------------
-function SendReview({ open, data, entries, label, onClose, onDone }: { open: boolean; data: CalendarData; entries: CalEntry[]; label: string; onClose: () => void; onDone: () => void }) {
+function SendReview({ open, stage, data, entries, label, onClose, onDone }: { open: boolean; stage: ReviewStage; data: CalendarData; entries: CalEntry[]; label: string; onClose: () => void; onDone: () => void }) {
+  const isPauta = stage === "pauta";
   const likeOff = useLikeSuspended();
   const [title, setTitle] = useState("");
   const [days, setDays] = useState("7");
   const [canDecide, setCanDecide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ReviewSend | null>(null);
-  useEffect(() => { if (open) { setTitle(`Avaliação · ${label}`); setResult(null); } }, [open, label]);
+  useEffect(() => { if (open) { setTitle(`${isPauta ? "Pauta" : "Posts"} · ${label}`); setResult(null); } }, [open, label, isPauta]);
   const close = () => { if (busy) return; if (result) onDone(); onClose(); };
   const send = async () => {
     setBusy(true);
-    try { const r = await sendForReview(data, entries, { title, days: Number(days), canDecide }); setResult(r); toast.success(`${r.sent} conteúdo(s) enviados para avaliação`); }
+    try { const r = await sendForReview(data, entries, { stage, title, days: Number(days), canDecide }); setResult(r); toast.success(isPauta ? `${r.sent} pauta(s) enviadas ao cliente` : `${r.sent} post(s) enviados para avaliação`); }
     catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível enviar."); } finally { setBusy(false); }
   };
   const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); toast.success("Link copiado"); } catch { toast.error("Não deu para copiar. Selecione o link e copie."); } };
   const sorted = [...entries].sort((a, b) => a.start.localeCompare(b.start));
   return (
-    <Modal open={open} onClose={close} icon={result ? "checkCircle" : "send"} title={result ? "Enviado para avaliação" : "Enviar para avaliação"} sub={result ? `${result.sent} conteúdo(s) · ${data.brand.name}` : `${entries.length} conteúdo(s) de ${data.brand.name}`}
+    <Modal open={open} onClose={close} icon={result ? "checkCircle" : "send"} title={result ? (isPauta ? "Pauta enviada" : "Posts enviados") : isPauta ? "Enviar a pauta para o cliente" : "Enviar os posts finais"} sub={result ? `${result.sent} conteúdo(s) · ${data.brand.name}` : `${entries.length} conteúdo(s) de ${data.brand.name}`}
       footer={result ? <>
         <Link to={`/like/${data.brand.slug}/rodada/${result.roundId}` as never} className="e-btn ghost"><Icon name="inbox" size="sm" /> Ver no Like</Link>
         <span style={{ flex: 1 }} />
@@ -644,26 +769,27 @@ function SendReview({ open, data, entries, label, onClose, onDone }: { open: boo
         {result.url ? <Button icon="copy" onClick={() => copy(result.url!)}>Copiar link</Button> : <Button onClick={close}>Fechar</Button>}
       </> : <>
         <Button variant="secondary" disabled={busy} onClick={close}>Cancelar</Button>
-        <Button icon="send" loading={busy} disabled={likeOff || !entries.length} onClick={send}>Enviar e gerar link</Button>
+        <Button icon="send" loading={busy} disabled={likeOff || !entries.length} onClick={send}>{isPauta ? "Enviar pauta e gerar link" : "Enviar posts e gerar link"}</Button>
       </>}>
       {result ? (
         <div className="stack">
           {result.url ? <>
-            <p className="e-small" style={{ margin: 0 }}>Mande este link para quem vai avaliar. Ele abre só estes conteúdos, em grade e em calendário, sem precisar de conta.</p>
+            <p className="e-small" style={{ margin: 0 }}>{isPauta ? "Mande este link para o cliente aprovar as ideias antes da produção. Ele abre só estas pautas, em grade, calendário, quadro e lista, sem precisar de conta." : "Mande este link para quem vai avaliar. Ele abre só estes posts, em grade, calendário, quadro e lista, sem precisar de conta."}</p>
             <div className="plan-link"><input readOnly value={result.url} onFocus={(ev) => ev.currentTarget.select()} aria-label="Link de avaliação" /></div>
-            <p className="e-caption" style={{ margin: 0 }}>Válido por {days} dia(s). Quando aprovados, os conteúdos aparecem no calendário com a marca de aprovado, prontos para a equipe executar.</p>
+            <p className="e-caption" style={{ margin: 0 }}>Válido por {days} dia(s). {isPauta ? "Pauta aprovada aparece no calendário com a marca de pauta aprovada e o post vai para Em produção." : "Post aprovado aparece no calendário com a marca de aprovado, pronto para publicar."}</p>
           </> : <div className="plan-sent"><Icon name="lock" /> Os conteúdos foram para o Like, mas o link não foi gerado: {result.linkError} Gere o link em Like › Configurações.</div>}
         </div>
       ) : (
         <div className="stack">
           {likeOff && <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes. O envio volta quando ele for reativado.</div>}
+          <div className={`plan-stage-note st-${stage}`}><Icon name={isPauta ? "edit" : "image"} /><span><b>{isPauta ? "Etapa 1 · pauta" : "Etapa 2 · post final"}</b>{isPauta ? "O cliente lê o formato, a data, o objetivo, o roteiro e as referências de cada post e aprova a ideia. A arte não vai agora." : "O cliente vê a arte e a legenda prontas e aprova para publicar."}</span></div>
           <Field label="Nome da avaliação" value={title} onChange={(ev) => setTitle(ev.target.value)} help="Aparece para quem abrir o link." />
           <div className="e-row wrap" style={{ gap: 10, alignItems: "flex-end" }}>
             <div style={{ width: 180 }}><Select label="Link válido por" value={days} onChange={setDays} options={[{ value: "3", label: "3 dias" }, { value: "7", label: "7 dias" }, { value: "15", label: "15 dias" }, { value: "30", label: "30 dias" }]} /></div>
             <Switch label="Quem abrir pode aprovar e pedir ajustes" checked={canDecide} onChange={setCanDecide} />
           </div>
           <ul className="plan-pick-list">
-            {sorted.map((e) => <li key={e.id}><span className="tnum">{ddmm(e.start)}{e.time ? ` · ${e.time}` : ""}</span><b className="e-ellipsis">{e.title}</b><Badge tone={ENTRY_STATUS[e.status].tone} dot>{ENTRY_STATUS[e.status].label}</Badge></li>)}
+            {sorted.map((e) => <li key={e.id}><span className="tnum">{ddmm(e.start)}{e.time ? ` · ${e.time}` : ""}</span><b className="e-ellipsis">{e.title}</b><Badge tone={stageMeta(stageOf(e)).tone} dot>{stageMeta(stageOf(e)).label}</Badge></li>)}
           </ul>
         </div>
       )}

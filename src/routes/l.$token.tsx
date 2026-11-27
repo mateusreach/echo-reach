@@ -9,7 +9,7 @@ import { Icon } from "@/components/echo/icon";
 import { EchoLogo } from "@/components/echo/logo";
 import { MaterialFrame, ScriptView } from "@/components/echo/like-preview";
 import { KIND_ICON, LIKE_STATUS_TONE } from "@/components/echo/like-cards";
-import { KIND_LABEL, PENDING, STATUS_LABEL, guestComment, guestDecide, openLink, requestLinkCode, type Guest, type GuestView } from "@/lib/like-data";
+import { KIND_LABEL, PENDING, STATUS_LABEL, isPautaVersion, guestComment, guestDecide, openLink, requestLinkCode, type Guest, type GuestView } from "@/lib/like-data";
 import { ModuleSuspended } from "@/components/echo/module-gate";
 import { useModuleState } from "@/lib/modules";
 
@@ -22,8 +22,17 @@ export const Route = createFileRoute("/l/$token")({
 });
 
 type GItem = NonNullable<GuestView["items"]>[number];
-type View = "grade" | "calendario" | "lista";
+type View = "grade" | "calendario" | "quadro" | "lista";
 const PHRASES = ["Ajustar texto", "Ajustar informação", "Ajustar CTA", "Trocar imagem", "Rever formato"];
+const PAUTA_PHRASES = ["Mudar a ideia", "Ajustar o roteiro", "Trocar o formato", "Mudar a data", "Falta informação"];
+const isPauta = (it: { version: { changesNote?: string | null } | null }) => isPautaVersion(it.version);
+const kindLabel = (it: GItem) => (isPauta(it) ? "Pauta" : KIND_LABEL[it.kind]);
+const OK = ["aprovado", "agendado", "publicado"];
+const BOARD = [
+  { key: "pendente", label: "Para avaliar", tone: "review", has: (it: GItem) => PENDING.includes(it.status) },
+  { key: "ajustes", label: "Ajustes pedidos", tone: "adjust", has: (it: GItem) => ["ajustes", "reprovado"].includes(it.status) },
+  { key: "ok", label: "Aprovados", tone: "approved", has: (it: GItem) => OK.includes(it.status) },
+] as const;
 const WEEK = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const GONE: Record<string, { title: string; text: string }> = {
   expirado: { title: "Este link expirou", text: "Peça um novo à Reach." },
@@ -83,6 +92,9 @@ function GuestLinkOpen() {
   const run = async (f: () => Promise<unknown>, ok: string) => { setBusy(true); try { await f(); toast.success(ok); await refresh(); return true; } catch (e) { toast.error((e as Error).message); return false; } finally { setBusy(false); } };
   const identify = () => { try { localStorage.setItem("echo-guest", JSON.stringify({ name: g.name.trim(), email: g.email.trim() })); } catch { /* ok */ } setIdentified(true); };
   const done = all.length - pending.length;
+  // Link de pauta: o cliente aprova a ideia de cada post antes da produção.
+  const pautaLink = all.length > 0 && all.every(isPauta);
+  const noun = (n: number) => (pautaLink ? (n === 1 ? "pauta" : "pautas") : n === 1 ? "post" : "posts");
 
   // Depois de decidir, segue para o próximo pendente (na ordem de publicação).
   const nextPending = (id: string) => { const rest = pending.filter((x) => x.id !== id); const i = pending.findIndex((x) => x.id === id); return (rest[i] ?? rest[0])?.id ?? null; };
@@ -111,13 +123,15 @@ function GuestLinkOpen() {
   const body = (it: GItem, big?: boolean) => {
     const ver = it.version;
     const isPending = PENDING.includes(it.status);
+    const pauta = isPauta(it);
     return (
       <>
+        {pauta && <div className="gl-pauta-note"><Icon name="edit" size="sm" /><span><b>Pauta</b> Avalie a ideia deste post: formato, data, objetivo e roteiro. A arte final vem depois, para uma nova aprovação.</span></div>}
         {ver && !["roteiro", "texto"].includes(it.kind) && <div className={big ? "gl-focus-art" : undefined}><MaterialFrame assets={ver.assets} kind={it.kind} dimension={it.presetDimension} watermark={isPending} /></div>}
         {ver?.caption && <p className="lk-caption">{ver.caption}{ver.hashtags ? <span className="lk-tags"> {ver.hashtags}</span> : null}</p>}
         {ver?.script && ver.script.length > 0 && <ScriptView script={ver.script} />}
         {ver?.textBody && <div className="lk-textbody">{ver.textBody}</div>}
-        {ver && ver.number > 1 && ver.changesNote && <div className="rv-changed"><Icon name="sparkle" size="sm" /><span><b>O que mudou na v{ver.number}</b>{ver.changesNote}</span></div>}
+        {ver && ver.number > 1 && ver.changesNote && !pauta && <div className="rv-changed"><Icon name="sparkle" size="sm" /><span><b>O que mudou na v{ver.number}</b>{ver.changesNote}</span></div>}
         {it.comments.length > 0 && <ul className="gl-comments">{it.comments.map((c, i) => <li key={i}><b>{c.authorName}</b> {c.body}</li>)}</ul>}
         {identified && v.canComment && (
           <div className="e-row" style={{ gap: 8, alignItems: "flex-end" }}>
@@ -127,8 +141,8 @@ function GuestLinkOpen() {
         )}
         {v.canDecide && isPending && (identified ? (
           <div className="gl-actions">
-            <Button variant="secondary" icon="refresh" disabled={busy} onClick={() => setAdjust({ id: it.id, phrases: [], note: "" })}>Pedir ajustes</Button>
-            <Button icon="check" loading={busy} onClick={() => approve(it.id)}>Aprovar</Button>
+            <Button variant="secondary" icon="refresh" disabled={busy} onClick={() => setAdjust({ id: it.id, phrases: [], note: "" })}>{pauta ? "Pedir ajustes na pauta" : "Pedir ajustes"}</Button>
+            <Button icon="check" loading={busy} onClick={() => approve(it.id)}>{pauta ? "Aprovar pauta" : "Aprovar"}</Button>
           </div>
         ) : <p className="e-caption" style={{ margin: 0 }}>Para aprovar ou pedir ajustes, informe seu nome e e-mail no topo da página.</p>)}
       </>
@@ -139,7 +153,9 @@ function GuestLinkOpen() {
     const art = artOf(it);
     return (
       <button key={it.id} type="button" className={`fg-tile st-${it.status}`} onClick={() => setFocus(it.id)} aria-label={`${it.title}, ${STATUS_LABEL[it.status]}${it.publishAt ? `, ${ddmm(it.publishAt)}` : ""}`}>
-        {art ? <img src={art} alt="" draggable={false} /> : <span className="fg-text" style={{ background: "linear-gradient(160deg, var(--env-like), #2b2540)" }}><Icon name={KIND_ICON[it.kind]} /><small>{it.title}</small></span>}
+        {art ? <img src={art} alt="" draggable={false} /> : isPauta(it) ? (
+          <span className="fg-text gl-pauta-tile"><small className="gl-pauta-fmt">{it.version?.script?.[0]?.texto.split(" · ")[0] ?? "Pauta"}</small><b>{it.title}</b>{it.version?.script?.find((x) => x.nome === "Objetivo") && <small>{it.version.script.find((x) => x.nome === "Objetivo")!.texto}</small>}</span>
+        ) : <span className="fg-text" style={{ background: "linear-gradient(160deg, var(--env-like), #2b2540)" }}><Icon name={KIND_ICON[it.kind]} /><small>{it.title}</small></span>}
         {it.version && it.version.assets.length > 1 && <span className="fg-multi" aria-hidden="true"><Icon name="carousel" size="sm" /></span>}
         {it.kind === "video" && <span className="fg-multi" aria-hidden="true"><Icon name="play" size="sm" /></span>}
         <span className="fg-badge"><Badge tone={LIKE_STATUS_TONE[it.status]} dot>{STATUS_LABEL[it.status]}</Badge></span>
@@ -191,6 +207,23 @@ function GuestLinkOpen() {
     );
   };
 
+  const board = () => (
+    <div className="gl-board">
+      {BOARD.map((c) => { const items = all.filter(c.has); return (
+        <section key={c.key} className={`gl-board-col e-glass t-${c.tone}`} aria-label={c.label}>
+          <header><b>{c.label}</b><span className="e-caption tnum">{items.length}</span></header>
+          {items.map((it) => { const art = artOf(it); return (
+            <button key={it.id} type="button" className="gl-qcard" onClick={() => setFocus(it.id)}>
+              {art ? <img src={art} alt="" /> : <span className="gl-cal-ic"><Icon name={isPauta(it) ? "edit" : KIND_ICON[it.kind]} size="sm" /></span>}
+              <span style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{it.title}</b><span className="e-caption tnum">{kindLabel(it)}{it.publishAt ? ` · ${ddmm(it.publishAt)} às ${hhmm(it.publishAt)}` : ""}</span></span>
+            </button>
+          ); })}
+          {!items.length && <span className="e-caption" style={{ textAlign: "center", padding: 8 }}>Nada aqui</span>}
+        </section>
+      ); })}
+    </div>
+  );
+
   const fi = focus ? list.findIndex((x) => x.id === focus) : -1;
   const fItem = focus ? all.find((x) => x.id === focus) ?? null : null;
   const fList = fi >= 0 ? list : all;
@@ -201,8 +234,9 @@ function GuestLinkOpen() {
       <header className="gl-head"><EchoLogo size={24} /><b>{v.brand}</b><span className="e-caption">Link válido até {new Date(v.expiresAt!).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span></header>
 
       <section className="gl-summary e-glass">
-        <div><h1 className="e-h2" style={{ margin: 0 }}>{pending.length ? `${pending.length} ${pending.length === 1 ? "post para avaliar" : "posts para avaliar"}` : "Tudo avaliado"}</h1>
-          <p className="e-caption" style={{ margin: 0 }}>{done} de {all.length} já avaliados. Toque num post para ver em tamanho grande, aprovar ou pedir ajustes.</p></div>
+        <div>{pautaLink && <span className="gl-eyebrow">Etapa 1 · aprovação da pauta</span>}
+          <h1 className="e-h2" style={{ margin: 0 }}>{pending.length ? `${pending.length} ${noun(pending.length)} para avaliar` : "Tudo avaliado"}</h1>
+          <p className="e-caption" style={{ margin: 0 }}>{done} de {all.length} já avaliados. {pautaLink ? "Aprove a ideia de cada post antes da produção: assim a equipe só produz o que você aprovou. A arte final vem depois." : "Toque num post para ver em tamanho grande, aprovar ou pedir ajustes."}</p></div>
         <div className="gl-progress" aria-hidden="true"><span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%` }} /></div>
       </section>
 
@@ -214,17 +248,17 @@ function GuestLinkOpen() {
           <Chip pressed={scope === "pendentes"} count={pending.length} onClick={() => setScope("pendentes")}>Para avaliar</Chip>
           <Chip pressed={scope === "todos"} count={all.length} onClick={() => setScope("todos")}>Todos</Chip>
         </div>
-        <Segmented value={mode} onChange={setMode} label="Visualização" items={[{ value: "grade", label: "Grade", icon: "grid" }, { value: "calendario", label: "Calendário", icon: "calendar" }, { value: "lista", label: "Lista", icon: "list" }]} />
+        <Segmented value={mode} onChange={setMode} label="Visualização" items={[{ value: "grade", label: "Grade", icon: "grid" }, { value: "calendario", label: "Calendário", icon: "calendar" }, { value: "quadro", label: "Quadro", icon: "kanban" }, { value: "lista", label: "Lista", icon: "list" }]} />
       </div>
 
-      {list.length === 0 ? (
+      {mode === "quadro" ? board() : list.length === 0 ? (
         <div className="gl-state e-glass"><Icon name="checkCircle" size="lg" /><b>Nada para avaliar agora</b>{all.length > 0 && <Button variant="secondary" onClick={() => setScope("todos")}>Ver todos ({all.length})</Button>}</div>
       ) : mode === "grade" ? (
         <div className="fg-grid gl-grid">{list.map(tile)}</div>
       ) : mode === "calendario" ? calendar() : (
         list.map((it) => (
           <article key={it.id} className="gl-item e-glass">
-            <div className="e-row between wrap"><span><span className="e-caption">{KIND_LABEL[it.kind]}{it.publishAt ? ` · publicação ${ddmm(it.publishAt)} às ${hhmm(it.publishAt)}` : ""}</span><h2 className="e-h3" style={{ margin: 0 }}>{it.title}</h2></span><Badge tone={LIKE_STATUS_TONE[it.status]} dot>{STATUS_LABEL[it.status]}</Badge></div>
+            <div className="e-row between wrap"><span><span className="e-caption">{kindLabel(it)}{it.publishAt ? ` · publicação ${ddmm(it.publishAt)} às ${hhmm(it.publishAt)}` : ""}</span><h2 className="e-h3" style={{ margin: 0 }}>{it.title}</h2></span><Badge tone={LIKE_STATUS_TONE[it.status]} dot>{STATUS_LABEL[it.status]}</Badge></div>
             {body(it)}
           </article>
         ))
@@ -236,7 +270,7 @@ function GuestLinkOpen() {
             <header className="gl-focus-head">
               <Button size="sm" variant="ghost" icon="chevLeft" iconOnly aria-label="Anterior" disabled={fIdx <= 0} onClick={() => setFocus(fList[fIdx - 1].id)} />
               <span className="e-grow" style={{ minWidth: 0 }}>
-                <span className="e-caption">{KIND_LABEL[fItem.kind]}{fItem.publishAt ? ` · ${ddmm(fItem.publishAt)} às ${hhmm(fItem.publishAt)}` : ""} · {fIdx + 1} de {fList.length}</span>
+                <span className="e-caption">{kindLabel(fItem)}{fItem.publishAt ? ` · ${ddmm(fItem.publishAt)} às ${hhmm(fItem.publishAt)}` : ""} · {fIdx + 1} de {fList.length}</span>
                 <b className="e-ellipsis" style={{ display: "block" }}>{fItem.title}</b>
               </span>
               <Badge tone={LIKE_STATUS_TONE[fItem.status]} dot>{STATUS_LABEL[fItem.status]}</Badge>
@@ -248,10 +282,10 @@ function GuestLinkOpen() {
         </div>
       )}
 
-      <Modal open={!!adjust} onClose={() => setAdjust(null)} title="Pedir ajustes" icon="refresh"
+      <Modal open={!!adjust} onClose={() => setAdjust(null)} title={adjust && all.some((x) => x.id === adjust.id && isPauta(x)) ? "Pedir ajustes na pauta" : "Pedir ajustes"} icon="refresh"
         footer={<><Button variant="ghost" onClick={() => setAdjust(null)}>Cancelar</Button><Button loading={busy} disabled={!adjust?.note.trim() && !adjust?.phrases.length} onClick={sendAdjust}>Enviar pedido</Button></>}>
         {adjust && <div className="stack">
-          <div className="e-row wrap" style={{ gap: 6 }}>{PHRASES.map((p) => <Chip key={p} pressed={adjust.phrases.includes(p)} onClick={() => setAdjust({ ...adjust, phrases: adjust.phrases.includes(p) ? adjust.phrases.filter((x) => x !== p) : [...adjust.phrases, p] })}>{p}</Chip>)}</div>
+          <div className="e-row wrap" style={{ gap: 6 }}>{(adjust && all.find((x) => x.id === adjust.id) && isPauta(all.find((x) => x.id === adjust.id)!) ? PAUTA_PHRASES : PHRASES).map((p) => <Chip key={p} pressed={adjust.phrases.includes(p)} onClick={() => setAdjust({ ...adjust, phrases: adjust.phrases.includes(p) ? adjust.phrases.filter((x) => x !== p) : [...adjust.phrases, p] })}>{p}</Chip>)}</div>
           <TextArea label="O que precisa mudar?" rows={3} value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} />
         </div>}
       </Modal>

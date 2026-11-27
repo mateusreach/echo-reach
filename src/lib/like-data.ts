@@ -37,6 +37,12 @@ export const KIND_LABEL: Record<ItemKind, string> = { post: "Post", carrossel: "
 export const STATUS_LABEL: Record<ItemStatus, string> = { rascunho: "Rascunho interno", aguardando: "Aguardando aprovação", em_revisao: "Em revisão", aprovado: "Aprovado", ajustes: "Ajustes solicitados", nova_versao: "Nova versão", reprovado: "Reprovado", agendado: "Agendado", publicado: "Publicado", cancelado: "Cancelado" };
 /** Estados em que o cliente ainda precisa decidir. */
 export const PENDING: ItemStatus[] = ["aguardando", "em_revisao", "nova_versao"];
+/**
+ * Pauta: a ideia do post (formato, objetivo, roteiro, referências) vai ao cliente antes da produção,
+ * como material sem arte. A marca fica na nota da versão, que também chega pelo link externo.
+ */
+export const PAUTA_MARK = "Pauta do conteúdo";
+export const isPautaVersion = (v: { changesNote?: string | null } | null | undefined) => !!v?.changesNote?.startsWith(PAUTA_MARK);
 export const LIKE_PHRASES = ["Amei!", "Aprovado como está", "Ajustar texto", "Trocar imagem", "Ajustar cores", "Rever CTA", "Mudar a data", "Falta informação"];
 
 export type Asset = { drive?: DriveMetadata; url: string; /** Caminho no bucket like-assets: permite renovar a URL assinada. */ path?: string; type: "image" | "video" | "pdf" | "link"; width?: number; height?: number; duration?: number; poster?: string; slide?: number; name?: string };

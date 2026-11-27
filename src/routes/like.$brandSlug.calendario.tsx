@@ -15,7 +15,7 @@ import { PeriodNavigator } from "@/components/echo/operations";
 import { useAccess } from "@/components/echo/session";
 import { isViewingAsClient } from "@/lib/view-as";
 import { loadSpace } from "@/lib/space-data";
-import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, listRounds, movePublish, type ItemFull } from "@/lib/like-data";
+import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, listRounds, movePublish, type ItemFull, isPautaVersion } from "@/lib/like-data";
 
 export const Route = createFileRoute("/like/$brandSlug/calendario")({
   head: () => ({ meta: [{ title: "Calendário · Like · Echo" }] }),
@@ -64,7 +64,7 @@ function PublishCalendar() {
 
   const campaigns = space.data?.campaigns ?? [];
   const campaignName = (id: string) => campaigns.find((c) => c.id === id)?.title ?? "Campanha";
-  const base = (items.data ?? []).filter((i) => i.status !== "cancelado" && (team || i.status !== "rascunho"));
+  const base = (items.data ?? []).filter((i) => i.status !== "cancelado" && (team || i.status !== "rascunho") && !isPautaVersion(i.current));
   const channels = [...new Set(base.map((i) => i.channelName).filter(Boolean))] as string[];
   const shown = base.filter((i) => (!channel || i.channelName === channel) && (!campaign || i.campaignId === campaign));
   const open = (id: string) => navigate({ to: `/like/${brandSlug}/m/${id}` as never });

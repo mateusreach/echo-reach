@@ -8,7 +8,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "@/lib/home-data";
 import { getBrandBySlug } from "@/lib/reach-data";
-import { createItem, createLink, createRound, demoArt, getSettings, saveSettings, sendItems, type Asset, type ItemKind } from "@/lib/like-data";
+import { PAUTA_MARK, cancelItem, createItem, createLink, createRound, demoArt, getItem, getSettings, saveSettings, sendItems, type Asset, type ItemKind, type ScriptSection } from "@/lib/like-data";
 import { DEFAULT_SETTINGS, datesBetween, suggestSegments, type CalDate, type CalendarSettings, type CustomDate, type DateKind, type DateSpan } from "@/lib/commercial-dates";
 import type { IconName } from "@/components/echo/icon";
 
@@ -57,6 +57,21 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: "draft" 
   ajustes: { label: "Ajustes pedidos", tone: "adjust" },
 };
 export const blankReview = (): EntryReview => ({ status: "pendente", notes: [] });
+/**
+ * Avaliação da pauta pelo cliente: a ideia (formato, objetivo, roteiro, referências) é aprovada
+ * antes da produção, para a equipe não produzir em cima de algo que o cliente não quer.
+ * Depois vem a avaliação do post final (arte e legenda), com o material pronto.
+ */
+export type PautaStatus = "nao_enviada" | "com_cliente" | "ajustes" | "aprovada";
+export type PautaState = { status: PautaStatus; itemId: string | null; sentAt: string | null };
+export const blankPauta = (): PautaState => ({ status: "nao_enviada", itemId: null, sentAt: null });
+export const PAUTA_STATUS: Record<PautaStatus, { label: string; tone: "draft" | "review" | "approved" | "adjust" }> = {
+  nao_enviada: { label: "Pauta não enviada", tone: "draft" },
+  com_cliente: { label: "Pauta com o cliente", tone: "review" },
+  ajustes: { label: "Ajustes na pauta", tone: "adjust" },
+  aprovada: { label: "Pauta aprovada", tone: "approved" },
+};
+const asPauta = (v: any): PautaState => (v && typeof v === "object" && ["nao_enviada", "com_cliente", "ajustes", "aprovada"].includes(v.status) ? { status: v.status, itemId: v.itemId ?? null, sentAt: v.sentAt ?? null } : blankPauta());
 const asReview = (v: any): EntryReview => (v && typeof v === "object" && !Array.isArray(v) ? { status: ["pendente", "aprovado", "ajustes"].includes(v.status) ? v.status : "pendente", notes: Array.isArray(v.notes) ? v.notes : [], by: v.by ?? null, at: v.at ?? null } : blankReview());
 export type CalEntry = {
   id: string; brandId: string; kind: EntryKind; title: string; start: string; end: string | null; time: string | null; color: string | null; notes: string | null;
@@ -69,6 +84,8 @@ export type CalEntry = {
   /** Referências visuais e de texto (links e observações). */
   references: string | null;
   review: EntryReview;
+  /** Avaliação da pauta pelo cliente (antes da produção). */
+  pauta?: PautaState;
 };
 export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "position"> & { id?: string };
 export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
@@ -119,12 +136,12 @@ const mapEntry = (r: any): CalEntry => ({
 // a primeira versão), num item oculto "__brief". Assim o salvamento nunca depende das colunas novas da
 // migração 20261126090000: com ou sem elas, nada do que a equipe escreve se perde.
 const BRIEF_ID = "__brief";
-type BriefMeta = { objective: string | null; driveUrl: string | null; references: string | null; review: EntryReview };
+type BriefMeta = { objective: string | null; driveUrl: string | null; references: string | null; review: EntryReview; pauta: PautaState };
 const stepsOf = (v: any): ChecklistItem[] => (Array.isArray(v) ? v.filter((c) => c && c.id !== BRIEF_ID) : []);
 function briefOf(r: any): BriefMeta {
   const meta = Array.isArray(r.checklist) ? r.checklist.find((c: any) => c && c.id === BRIEF_ID)?.brief : null;
-  if (meta && typeof meta === "object") return { objective: meta.objective ?? null, driveUrl: meta.driveUrl ?? null, references: meta.references ?? null, review: asReview(meta.review) };
-  return { objective: r.objective ?? null, driveUrl: r.drive_url ?? null, references: r.reference_links ?? null, review: asReview(r.review) };
+  if (meta && typeof meta === "object") return { objective: meta.objective ?? null, driveUrl: meta.driveUrl ?? null, references: meta.references ?? null, review: asReview(meta.review), pauta: asPauta(meta.pauta) };
+  return { objective: r.objective ?? null, driveUrl: r.drive_url ?? null, references: r.reference_links ?? null, review: asReview(r.review), pauta: blankPauta() };
 }
 
 /** Caminho do arquivo no bucket like-assets, a partir do caminho salvo ou de uma URL assinada antiga. */
@@ -153,16 +170,31 @@ async function refreshFileUrls(list: CalEntry[]) {
 const mapSettings = (r: any): CalendarSettings => r ? ({ showHolidays: r.show_holidays, showCommercial: r.show_commercial, segments: r.segments ?? [], disabledKeys: r.disabled_keys ?? [], birthday: r.birthday, birthdaySpan: r.birthday_span ?? "dia" }) : { ...DEFAULT_SETTINGS };
 const mapDate = (r: any): CustomDate => ({ id: r.id, title: r.title, kind: r.kind, month: r.month, day: r.day, year: r.year, span: r.span, scope: r.brand_id ? "cliente" : "agencia" });
 
-/** Conteúdos já enviados acompanham a decisão do cliente no Like. */
+/** Situação dos materiais no Like (no demo, lida da memória do Like). */
+async function likeStatuses(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  if (isDemoMode()) return new Map((await Promise.all(ids.map((id) => getItem(id).catch(() => null)))).filter(Boolean).map((i) => [i!.id, i!.status]));
+  const { data: items } = await db.from("like_items").select("id, status").in("id", ids);
+  return new Map<string, string>(((items ?? []) as any[]).map((i) => [i.id, i.status]));
+}
+const OK_STATUS = new Set(["aprovado", "agendado", "publicado"]);
+const ADJUST_STATUS = new Set(["ajustes", "reprovado"]);
+/** Pautas e posts enviados acompanham a decisão do cliente no Like. */
 async function syncLikeStatus(list: CalEntry[]) {
-  const sent = list.filter((e) => e.likeItemId);
-  if (!sent.length) return;
-  const { data: items } = await db.from("like_items").select("id, status").in("id", sent.map((e) => e.likeItemId));
-  const st = new Map<string, string>(((items ?? []) as any[]).map((i) => [i.id, i.status]));
-  for (const e of sent) {
-    const s = st.get(e.likeItemId!);
-    if (s === "aprovado" || s === "agendado" || s === "publicado") e.status = "aprovado";
-    else if (s === "ajustes" || s === "reprovado") e.status = "ajustes";
+  const ids = [...new Set(list.flatMap((e) => [e.likeItemId, e.pauta?.itemId]).filter(Boolean) as string[])];
+  const st = await likeStatuses(ids);
+  for (const e of list) {
+    if (e.pauta?.itemId) {
+      const s = st.get(e.pauta.itemId);
+      if (s && OK_STATUS.has(s)) e.pauta = { ...e.pauta, status: "aprovada" };
+      else if (s && ADJUST_STATUS.has(s)) e.pauta = { ...e.pauta, status: "ajustes" };
+      else if (s === "cancelado") e.pauta = blankPauta();
+      else if (s) e.pauta = { ...e.pauta, status: "com_cliente" };
+    }
+    if (!e.likeItemId) continue;
+    const s = st.get(e.likeItemId);
+    if (s && OK_STATUS.has(s)) e.status = "aprovado";
+    else if (s && ADJUST_STATUS.has(s)) e.status = "ajustes";
     else if (s) e.status = "enviado";
   }
 }
@@ -173,23 +205,27 @@ export const INACTIVE_CLIENT = new Set(["arquivado", "encerrado", "pausado"]);
 export const isActiveClient = (status: string | null | undefined) => !INACTIVE_CLIENT.has(status ?? "ativo");
 
 /** Etapa do post na esteira: do briefing até a aprovação do cliente. */
-export type PostStage = "briefing" | "producao" | "avaliacao" | "cliente" | "ajustes" | "aprovado";
-export const POST_STAGES: { value: PostStage; label: string; hint: string; tone: "draft" | "doing" | "review" | "approved" | "adjust" | "done"; icon: IconName }[] = [
-  { value: "briefing", label: "Em briefing", hint: "Ideia e briefing sendo definidos", tone: "draft", icon: "edit" },
-  { value: "producao", label: "Em produção", hint: "Arte, vídeo ou legenda em andamento", tone: "doing", icon: "sparkle" },
-  { value: "avaliacao", label: "Em avaliação", hint: "Pronto, aguardando a avaliação interna", tone: "review", icon: "checks" },
-  { value: "ajustes", label: "Ajustes", hint: "Ajustes pedidos pela equipe ou pelo cliente", tone: "adjust", icon: "refresh" },
-  { value: "cliente", label: "Com o cliente", hint: "Enviado para aprovação no Like", tone: "review", icon: "send" },
-  { value: "aprovado", label: "Aprovado", hint: "Aprovado e pronto para publicar", tone: "approved", icon: "check" },
+export type PostStage = "pauta" | "pauta_cliente" | "producao" | "avaliacao" | "cliente" | "ajustes" | "aprovado";
+export const POST_STAGES: { value: PostStage; label: string; hint: string; tone: "draft" | "doing" | "review" | "approved" | "adjust" | "done"; icon: IconName; /** Situação gravada ao arrastar o post para esta coluna (só etapas internas). */ status?: EntryStatus }[] = [
+  { value: "pauta", label: "Pauta", hint: "Ideia, objetivo e roteiro sendo definidos", tone: "draft", icon: "edit", status: "rascunho" },
+  { value: "pauta_cliente", label: "Pauta com o cliente", hint: "Cliente avaliando a ideia antes da produção", tone: "review", icon: "send" },
+  { value: "producao", label: "Em produção", hint: "Pauta aprovada: arte, vídeo e legenda", tone: "doing", icon: "sparkle", status: "em_producao" },
+  { value: "avaliacao", label: "Revisão interna", hint: "Post pronto, a equipe revisa antes de enviar", tone: "review", icon: "checks", status: "pronto" },
+  { value: "cliente", label: "Post com o cliente", hint: "Post final enviado para aprovação", tone: "review", icon: "send" },
+  { value: "ajustes", label: "Ajustes", hint: "Ajustes pedidos na pauta ou no post", tone: "adjust", icon: "refresh" },
+  { value: "aprovado", label: "Aprovado", hint: "Post aprovado, pronto para publicar", tone: "approved", icon: "check" },
 ];
+export const stageMeta = (s: PostStage) => POST_STAGES.find((x) => x.value === s)!;
 export function stageOf(e: CalEntry): PostStage {
   if (e.status === "aprovado") return "aprovado";
   if (e.status === "ajustes") return "ajustes";
   if (e.status === "enviado") return "cliente";
   if (e.review?.status === "ajustes" && e.review.notes.some((n) => n.kind === "ajuste" && !n.done)) return "ajustes";
+  if (e.pauta?.status === "ajustes" && e.status === "rascunho") return "ajustes";
   if (e.status === "pronto") return "avaliacao";
-  if (e.status === "em_producao") return "producao";
-  return "briefing";
+  if (e.status === "em_producao" || e.pauta?.status === "aprovada") return "producao";
+  if (e.pauta?.status === "com_cliente") return "pauta_cliente";
+  return "pauta";
 }
 
 export type AgencyBrand = { id: string; name: string; slug: string; logoUrl: string | null; primary: string | null };
@@ -202,6 +238,7 @@ export async function loadAgencyPosts(from: string, to: string): Promise<AgencyC
     const s = demo();
     const brand: AgencyBrand = { id: "b-fina-fragrancia", name: "Fina Fragrância", slug: "fina-fragrancia", logoUrl: null, primary: "#8C6A4B" };
     const entries = s.entries.filter((e) => e.kind === "conteudo" && e.start >= from && e.start <= to).map((e) => ({ ...structuredClone(e), brand }));
+    await syncLikeStatus(entries).catch(() => undefined);
     const custom = s.dates.filter((d) => !d.brandId).map(({ brandId: _b, ...d }) => d);
     return { brands: [brand], entries, dates: datesBetween(from, to, { agency: s.agency, custom }) };
   }
@@ -231,9 +268,11 @@ export async function loadCalendar(brandSlug: string, month: string): Promise<Ca
     const s = demo();
     const brand = { id: `b-${brandSlug}`, name: brandSlug === "fina-fragrancia" ? "Fina Fragrância" : brandSlug, slug: brandSlug, segment: brandSlug === "fina-fragrancia" ? "Perfumaria artesanal" : null };
     const key = `${brandSlug}:${from}`;
+    const demoEntries = structuredClone(s.entries.filter((e) => e.brandId === brand.id && e.start <= to && (e.end ?? e.start) >= from));
+    await syncLikeStatus(demoEntries).catch(() => undefined);
     return {
       brand, month: s.months.get(key) ?? { id: null, month: from, status: "rascunho", goal: null, notes: null, reviewedAt: null, sentAt: null },
-      entries: structuredClone(s.entries.filter((e) => e.brandId === brand.id && e.start <= to && (e.end ?? e.start) >= from)),
+      entries: demoEntries,
       agency: { ...s.agency }, client: { ...(s.clients.get(brandSlug) ?? { ...DEFAULT_SETTINGS, segments: suggestSegments(brand.segment) }) },
       custom: s.dates.filter((d) => !d.brandId || d.brandId === brand.id).map(({ brandId: _b, ...d }) => d),
     };
@@ -268,7 +307,7 @@ const toRow = (brandId: string, e: EntryInput) => ({
   briefing: e.briefing?.trim() || null, caption: e.caption?.trim() || null, cta: e.cta?.trim() || null, hashtags: e.hashtags?.trim() || null,
   owner_name: e.owner || null, files: e.files,
   objective: e.objective?.trim() || null, drive_url: e.driveUrl?.trim() || null, reference_links: e.references?.trim() || null, review: e.review ?? blankReview(),
-  checklist: [...stepsOf(e.checklist), { id: BRIEF_ID, text: "", done: true, brief: { objective: e.objective?.trim() || null, driveUrl: e.driveUrl?.trim() || null, references: e.references?.trim() || null, review: e.review ?? blankReview() } }],
+  checklist: [...stepsOf(e.checklist), { id: BRIEF_ID, text: "", done: true, brief: { objective: e.objective?.trim() || null, driveUrl: e.driveUrl?.trim() || null, references: e.references?.trim() || null, review: e.review ?? blankReview(), pauta: e.pauta ?? blankPauta() } }],
 });
 const NEW_COLUMNS = ["objective", "drive_url", "reference_links", "review"] as const;
 /** Banco ainda sem as colunas novas do briefing: grava sem elas (os dados seguem no item "__brief" do checklist). */
@@ -393,13 +432,37 @@ export async function sendMonth(data: CalendarData): Promise<{ sent: number; rou
   return { sent: ids.length, roundId: round.id };
 }
 
-/** O que impede um conteúdo de ir para avaliação (sem arquivo e sem texto não há o que avaliar). */
+export type ReviewStage = "pauta" | "post";
+/** O que impede o post final de ir para avaliação (sem arte e sem texto não há o que avaliar). */
 export function blockers(e: CalEntry): string[] {
   if (e.kind !== "conteudo") return ["não é conteúdo"];
-  if (e.likeItemId) return ["já enviado"];
+  if (e.likeItemId) return ["post já enviado"];
   const text = e.format === "texto" || e.format === "roteiro";
-  if (text ? !e.caption && !e.briefing : !e.files.length) return [text ? "falta o texto" : "falta a arte"];
+  if (text ? !e.caption && !e.briefing : !e.files.length) return [text ? "falta o texto" : "falta a arte (para avaliar só a ideia, envie a pauta)"];
   return [];
+}
+/** O que impede a pauta de ir ao cliente: precisa ter a ideia escrita; arte não é necessária. */
+export function pautaBlockers(e: CalEntry): string[] {
+  if (e.kind !== "conteudo") return ["não é conteúdo"];
+  if (e.likeItemId) return ["o post final já foi enviado"];
+  if (e.pauta?.status === "com_cliente") return ["a pauta já está com o cliente"];
+  if (e.pauta?.status === "aprovada") return ["a pauta já foi aprovada"];
+  if (!e.briefing?.trim() && !e.objective?.trim()) return ["falta escrever o objetivo ou o roteiro"];
+  return [];
+}
+export const blockersFor = (stage: ReviewStage) => (stage === "pauta" ? pautaBlockers : blockers);
+
+const formatLabel = (f: ItemKind | null) => FORMATS.find((x) => x.value === f)?.label ?? "Post";
+/** A pauta como o cliente lê: formato e data, objetivo, roteiro, referências e a legenda prevista. */
+function pautaScript(e: CalEntry): ScriptSection[] {
+  const when = new Date(`${e.start}T12:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+  const out: ScriptSection[] = [{ nome: "Formato e data", texto: [formatLabel(e.format), e.channel, `${when}${e.time ? ` às ${e.time}` : ""}`].filter(Boolean).join(" · ") }];
+  if (e.objective?.trim()) out.push({ nome: "Objetivo", texto: e.objective.trim() });
+  if (e.briefing?.trim()) out.push({ nome: e.format === "video" || e.format === "stories" ? "Roteiro" : e.format === "carrossel" ? "Roteiro dos cards" : "Ideia e texto da arte", texto: e.briefing.trim() });
+  if (e.references?.trim()) out.push({ nome: "Referências", texto: e.references.trim() });
+  if (e.caption?.trim()) out.push({ nome: "Legenda prevista", texto: e.caption.trim(), ...(e.cta?.trim() ? { cta: e.cta.trim() } : {}) });
+  else if (e.cta?.trim()) out.push({ nome: "Chamada (CTA)", texto: e.cta.trim() });
+  return out;
 }
 
 /** URLs assinadas do calendário duram 24 h; para o cliente, valem enquanto o link estiver ativo. */
@@ -418,13 +481,24 @@ export type ReviewSend = { sent: number; roundId: string; url: string | null; li
  * rodada própria, e sai um link compartilhável que abre só esses materiais. Links externos são
  * ligados para o cliente se ainda estiverem desligados (é a equipe pedindo o link).
  */
-export async function sendForReview(data: CalendarData, entries: CalEntry[], opts: { title: string; days: number; canDecide: boolean }): Promise<ReviewSend> {
-  const list = entries.filter((e) => !blockers(e).length).sort((a, b) => (a.start + (a.time ?? "")).localeCompare(b.start + (b.time ?? "")));
-  if (!list.length) throw new Error("Nenhum conteúdo selecionado pode ir para avaliação. Cada um precisa da arte (ou do texto).");
+export async function sendForReview(data: CalendarData, entries: CalEntry[], opts: { stage: ReviewStage; title: string; days: number; canDecide: boolean }): Promise<ReviewSend> {
+  const pauta = opts.stage === "pauta";
+  const list = entries.filter((e) => !blockersFor(opts.stage)(e).length).sort((a, b) => (a.start + (a.time ?? "")).localeCompare(b.start + (b.time ?? "")));
+  if (!list.length) throw new Error(pauta ? "Nenhuma pauta selecionada pode ir ao cliente. Cada uma precisa do objetivo ou do roteiro." : "Nenhum post selecionado pode ir para avaliação. Cada um precisa da arte (ou do texto).");
   const days = Math.max(1, Math.min(60, opts.days));
-  const round = await createRound({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: opts.title.trim() || "Avaliação de conteúdos", periodStart: list[0].start, periodEnd: list[list.length - 1].start, message: data.month.goal ?? null });
+  const round = await createRound({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: opts.title.trim() || (pauta ? "Avaliação da pauta" : "Avaliação dos posts"), periodStart: list[0].start, periodEnd: list[list.length - 1].start, message: data.month.goal ?? null });
   const ids: string[] = [];
-  for (const e of list) {
+  if (pauta) {
+    for (const e of list) {
+      // Pauta reenviada depois de ajustes: a anterior sai do Like para não ficar duplicada.
+      if (e.pauta?.itemId) await cancelItem(e.pauta.itemId).catch(() => undefined);
+      const publishAt = new Date(`${e.start}T${e.time ?? "11:00"}`).toISOString();
+      const item = await createItem({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: e.title, kind: "roteiro", roundId: round.id, channelName: e.channel, publishAt } as never,
+        { assets: [], script: pautaScript(e), changesNote: `${PAUTA_MARK}: aprove a ideia antes da produção. A arte final vem depois.` });
+      ids.push(item.id);
+      await saveEntry(data.brand.id, { ...e, pauta: { status: "com_cliente", itemId: item.id, sentAt: new Date().toISOString() } });
+    }
+  } else for (const e of list) {
     const publishAt = new Date(`${e.start}T${e.time ?? "11:00"}`).toISOString();
     const assets = await signForDays(e.files, days);
     const item = await createItem({ brandId: data.brand.id, brandSlug: data.brand.slug, brandName: data.brand.name, title: e.title, kind: e.format ?? "post", roundId: round.id, channelName: e.channel, publishAt } as never, { assets, caption: e.caption, hashtags: e.hashtags, cta: e.cta, textBody: e.format === "texto" || e.format === "roteiro" ? e.caption ?? e.briefing : null });
@@ -444,13 +518,14 @@ export async function sendForReview(data: CalendarData, entries: CalEntry[], opt
 
 /** Posts do calendário que ainda não viraram material do Like (para a grade mostrar o feed planejado). */
 export async function listPlannedPosts(brandSlug: string): Promise<CalEntry[]> {
-  if (isDemoMode()) return structuredClone(demo().entries.filter((e) => e.brandId === `b-${brandSlug}` && e.kind === "conteudo" && !e.likeItemId));
+  if (isDemoMode()) { const l = structuredClone(demo().entries.filter((e) => e.brandId === `b-${brandSlug}` && e.kind === "conteudo" && !e.likeItemId)); await syncLikeStatus(l).catch(() => undefined); return l; }
   const b = (await getBrandBySlug(brandSlug)) as any;
   if (!b) return [];
   const { data, error } = await db.from("calendar_entries").select("*").eq("brand_id", b.id).eq("kind", "conteudo").is("like_item_id", null).order("start_date");
   if (error) throw error;
   const list = ((data ?? []) as any[]).map(mapEntry);
   await refreshFileUrls(list).catch(() => undefined);
+  await syncLikeStatus(list).catch(() => undefined);
   return list;
 }
 

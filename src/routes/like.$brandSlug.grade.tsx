@@ -12,8 +12,8 @@ import { KIND_ICON, LIKE_STATUS_TONE, LikeBrandNav } from "@/components/echo/lik
 import { useAccess } from "@/components/echo/session";
 import { isViewingAsClient } from "@/lib/view-as";
 import { loadBrandInfo } from "@/lib/brand-settings-data";
-import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, movePublish, type ItemFull } from "@/lib/like-data";
-import { ENTRY_STATUS, listPlannedPosts, type CalEntry } from "@/lib/content-calendar-data";
+import { KIND_LABEL, STATUS_LABEL, coverCss, listItems, movePublish, type ItemFull, isPautaVersion } from "@/lib/like-data";
+import { listPlannedPosts, stageMeta, stageOf, type CalEntry } from "@/lib/content-calendar-data";
 
 export const Route = createFileRoute("/like/$brandSlug/grade")({
   head: () => ({ meta: [{ title: "Grade · Like · Echo" }] }),
@@ -51,7 +51,7 @@ function FeedGrid() {
   if (items.isError) return <EchoLayout env="like" client={brandSlug} wide nav={nav}><LoadFailed what="os materiais" onRetry={() => items.refetch()} /></EchoLayout>;
   const b = brand.data;
   const since = new Date(Date.now() - 30 * 86400e3).toISOString();
-  const all = (items.data ?? []).filter((i) => i.status !== "cancelado" && i.status !== "reprovado" && (team || i.status !== "rascunho"));
+  const all = (items.data ?? []).filter((i) => i.status !== "cancelado" && i.status !== "reprovado" && (team || i.status !== "rascunho") && !isPautaVersion(i.current));
   const inChannel = all.filter((i) => channelOf(i) === channel);
   const dated = inChannel.filter((i) => i.publishAt && (period === "tudo" || i.publishAt >= since)).sort((x, y) => y.publishAt!.localeCompare(x.publishAt!));
   const undated = inChannel.filter((i) => !i.publishAt);
@@ -100,10 +100,10 @@ function FeedGrid() {
                   const e = t.e; const art = e.files.find((f) => f.type === "image")?.url ?? e.files.find((f) => f.poster)?.poster;
                   return (
                     <button key={`p-${e.id}`} type="button" className="fg-tile fg-planned" onClick={() => navigate({ to: `/like/${brandSlug}/calendario` as never, search: { mes: e.start.slice(0, 7), post: e.id } as never })}
-                      aria-label={`${e.title}, no calendário: ${ENTRY_STATUS[e.status].label}, ${ddmm(t.at)}`}>
+                      aria-label={`${e.title}, no calendário: ${stageMeta(stageOf(e)).label}, ${ddmm(t.at)}`}>
                       {art ? <img src={art} alt="" draggable={false} /> : <span className="fg-text" style={{ background: "linear-gradient(160deg, #5b5670, #2b2540)" }}><Icon name={KIND_ICON[e.format ?? "post"]} /><small>{e.title}</small></span>}
                       {e.files.length > 1 && <span className="fg-multi" aria-hidden="true"><Icon name="carousel" size="sm" /></span>}
-                      <span className="fg-badge"><Badge tone={ENTRY_STATUS[e.status].tone} dot>{`Calendário · ${ENTRY_STATUS[e.status].label}`}</Badge></span>
+                      <span className="fg-badge"><Badge tone={stageMeta(stageOf(e)).tone} dot>{`Calendário · ${stageMeta(stageOf(e)).label}`}</Badge></span>
                       <span className="fg-date tnum">{ddmm(t.at)} · {hhmm(t.at)}</span>
                     </button>
                   );
