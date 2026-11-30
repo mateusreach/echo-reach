@@ -14,6 +14,7 @@ import { Checkbox, Chip, Field, Menu, Segmented, Select, Switch, TextArea } from
 import { Drawer, Modal } from "./overlays";
 import { Icon } from "./icon";
 import { PeriodNavigator } from "./operations";
+import { MonthPlanPanel } from "./month-plan";
 import { datesBetween, type CalDate } from "@/lib/commercial-dates";
 import { listPickable } from "@/lib/team-data";
 import { inspectFile, uploadAsset, type ItemKind } from "@/lib/like-data";
@@ -148,6 +149,7 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
           <Field label="Objetivo e foco do mês" optional value={goal ?? d.month.goal ?? ""} placeholder="Ex.: lançar a coleção de verão e reforçar a lista VIP no WhatsApp" onChange={(e) => setGoal(e.target.value)} />
           <Button variant="ghost" icon="check" disabled={goal === null} onClick={saveGoal}>Salvar rascunho</Button>
         </div>
+        <MonthPlanPanel data={d} cursor={cursor} onSaved={refresh} />
       </div>
 
       <div className="e-row between wrap" style={{ gap: 10 }}>
@@ -207,6 +209,8 @@ export function PlanningCalendar({ brandSlug, initialMonth, openEntryId }: { bra
                     {(e.start === iso || new Date(`${iso}T12:00`).getDay() === 1) ? e.title : " "}
                   </button>
                 ))}
+                {d.month.plan.shoots.filter((g) => g.date === iso).map((g) => <span key={g.id} className={`plan-shoot${g.done ? " done" : ""}`} title={`Gravação: ${g.title}${g.time ? ` · ${g.time}` : ""}${g.place ? ` · ${g.place}` : ""}`}><Icon name="video" size="sm" /> {g.time ? `${g.time} ` : ""}{g.title}</span>)}
+                {d.month.plan.tasks.filter((t) => t.due === iso && !t.done).map((t) => <span key={t.id} className={`plan-due${t.important ? " imp" : ""}`} title={`Prazo: ${t.text}${t.owner ? ` · ${t.owner}` : ""}`}><Icon name={t.important ? "flag" : "checks"} size="sm" /> {t.text}</span>)}
                 {dayDates.map((x) => <span key={x.key} className={`plan-date k-${x.kind}`} style={{ ["--c" as string]: DATE_TONE[x.kind] }} title={`${x.title}${x.span !== "dia" ? ` (${ddmm(x.start)}–${ddmm(x.end)})` : ""}`}>{x.title}</span>)}
                 {list.map((e) => <EntryChip key={e.id} e={e} onOpen={() => open(e)} selecting={selecting} picked={picked.includes(e.id)} />)}
               </div>

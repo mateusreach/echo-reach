@@ -89,7 +89,26 @@ export type CalEntry = {
 };
 export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "position"> & { id?: string };
 export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
-export type CalMonth = { id: string | null; month: string; status: MonthStatus; goal: string | null; notes: string | null; reviewedAt: string | null; sentAt: string | null };
+/** Organização interna do mês: checklist, gravações e links de documentos, roteiros e mídias. */
+export type PlanTask = { id: string; text: string; done: boolean; important: boolean; due: string | null; owner: string | null };
+export type PlanShoot = { id: string; date: string; time: string | null; title: string; place: string | null; notes: string | null; done: boolean };
+export type PlanLinkKind = "documento" | "roteiro" | "midia" | "drive" | "referencia" | "outro";
+export type PlanLink = { id: string; label: string; url: string; kind: PlanLinkKind };
+export type MonthPlan = { tasks: PlanTask[]; shoots: PlanShoot[]; links: PlanLink[] };
+export const PLAN_LINK_KINDS: { value: PlanLinkKind; label: string; icon: string }[] = [
+  { value: "documento", label: "Documento", icon: "fileText" }, { value: "roteiro", label: "Roteiro", icon: "edit" },
+  { value: "midia", label: "Mídias", icon: "image" }, { value: "drive", label: "Pasta do Drive", icon: "folder" },
+  { value: "referencia", label: "Referência", icon: "star" }, { value: "outro", label: "Outro", icon: "link" },
+];
+export const blankPlan = (): MonthPlan => ({ tasks: [], shoots: [], links: [] });
+const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+export const readPlan = (v: any): MonthPlan => ({
+  tasks: arr(v?.tasks).filter((t: any) => t && typeof t.text === "string").map((t: any) => ({ id: String(t.id ?? uid("pt")), text: t.text, done: !!t.done, important: !!t.important, due: t.due ?? null, owner: t.owner ?? null })),
+  shoots: arr(v?.shoots).filter((x: any) => x && typeof x.date === "string").map((x: any) => ({ id: String(x.id ?? uid("ps")), date: x.date, time: x.time ?? null, title: x.title ?? "", place: x.place ?? null, notes: x.notes ?? null, done: !!x.done })),
+  links: arr(v?.links).filter((l: any) => l && typeof l.url === "string").map((l: any) => ({ id: String(l.id ?? uid("pl")), label: l.label ?? "", url: l.url, kind: PLAN_LINK_KINDS.some((k) => k.value === l.kind) ? l.kind : "outro" })),
+});
+export const newPlanId = (p: "pt" | "ps" | "pl") => uid(p);
+export type CalMonth = { id: string | null; month: string; status: MonthStatus; goal: string | null; notes: string | null; plan: MonthPlan; reviewedAt: string | null; sentAt: string | null };
 export type CalendarData = {
   brand: { id: string; name: string; slug: string; segment: string | null };
   month: CalMonth; entries: CalEntry[]; agency: CalendarSettings; client: CalendarSettings; custom: CustomDate[];
@@ -271,7 +290,7 @@ export async function loadCalendar(brandSlug: string, month: string): Promise<Ca
     const demoEntries = structuredClone(s.entries.filter((e) => e.brandId === brand.id && e.start <= to && (e.end ?? e.start) >= from));
     await syncLikeStatus(demoEntries).catch(() => undefined);
     return {
-      brand, month: s.months.get(key) ?? { id: null, month: from, status: "rascunho", goal: null, notes: null, reviewedAt: null, sentAt: null },
+      brand, month: s.months.get(key) ?? { id: null, month: from, status: "rascunho", goal: null, notes: null, plan: blankPlan(), reviewedAt: null, sentAt: null },
       entries: demoEntries,
       agency: { ...s.agency }, client: { ...(s.clients.get(brandSlug) ?? { ...DEFAULT_SETTINGS, segments: suggestSegments(brand.segment) }) },
       custom: s.dates.filter((d) => !d.brandId || d.brandId === brand.id).map(({ brandId: _b, ...d }) => d),
@@ -293,7 +312,7 @@ export async function loadCalendar(brandSlug: string, month: string): Promise<Ca
   const row = m.data;
   return {
     brand: { id: b.id, name: b.name, slug: b.slug, segment: b.segment ?? null },
-    month: row ? { id: row.id, month: from, status: row.status, goal: row.goal, notes: row.notes, reviewedAt: row.reviewed_at, sentAt: row.sent_at } : { id: null, month: from, status: "rascunho", goal: null, notes: null, reviewedAt: null, sentAt: null },
+    month: row ? { id: row.id, month: from, status: row.status, goal: row.goal, notes: row.notes, plan: readPlan(row.plan), reviewedAt: row.reviewed_at, sentAt: row.sent_at } : { id: null, month: from, status: "rascunho", goal: null, notes: null, plan: blankPlan(), reviewedAt: null, sentAt: null },
     entries: list, agency: mapSettings(agency.data),
     client: client.data ? mapSettings(client.data) : { ...DEFAULT_SETTINGS, segments: suggestSegments(b.segment) },
     custom: ((dates.data ?? []) as any[]).map(mapDate),
@@ -364,19 +383,21 @@ export async function deleteEntry(id: string) {
   if (error) throw error;
 }
 
-export async function saveMonth(brandId: string, brandSlug: string, month: string, patch: Partial<Pick<CalMonth, "status" | "goal" | "notes">>) {
+export async function saveMonth(brandId: string, brandSlug: string, month: string, patch: Partial<Pick<CalMonth, "status" | "goal" | "notes" | "plan">>) {
   const from = monthStart(month);
   if (isDemoMode()) {
     const s = demo(); const key = `${brandSlug}:${from}`;
-    const cur = s.months.get(key) ?? { id: uid("cm"), month: from, status: "rascunho" as MonthStatus, goal: null, notes: null, reviewedAt: null, sentAt: null };
+    const cur = s.months.get(key) ?? { id: uid("cm"), month: from, status: "rascunho" as MonthStatus, goal: null, notes: null, plan: blankPlan(), reviewedAt: null, sentAt: null };
     s.months.set(key, { ...cur, ...patch, reviewedAt: patch.status === "em_revisao" ? new Date().toISOString() : cur.reviewedAt, sentAt: patch.status === "enviado" ? new Date().toISOString() : cur.sentAt });
     return;
   }
   const row: Record<string, unknown> = { brand_id: brandId, month: from };
   if ("goal" in patch) row.goal = patch.goal?.trim() || null;
   if ("notes" in patch) row.notes = patch.notes?.trim() || null;
+  if ("plan" in patch) row.plan = patch.plan ?? blankPlan();
   if (patch.status) { row.status = patch.status; if (patch.status === "em_revisao") row.reviewed_at = new Date().toISOString(); if (patch.status === "enviado") row.sent_at = new Date().toISOString(); }
   const { error } = await db.from("calendar_months").upsert(row, { onConflict: "brand_id,month" });
+  if (error && "plan" in row && /plan/.test(error.message ?? "")) throw new Error("A organização do mês ainda não está disponível no banco. Publique a atualização e tente de novo.");
   if (error) throw error;
 }
 

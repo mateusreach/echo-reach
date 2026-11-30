@@ -1414,6 +1414,63 @@ a.mp-block:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2
 .plan-check-x:hover { color: var(--danger); background: var(--hover); }
 .plan-swatch { width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
 .plan-swatch.on { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--ink); }
+/* Organização do mês: checklist, gravações, links e anotações */
+.mplan { display: grid; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.mplan-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding-top: 8px; }
+.mplan-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; padding: 4px 6px 4px 0; border-radius: 8px; }
+.mplan-toggle:hover { color: var(--e-accent); }
+.mplan-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.mplan-sum > span { display: inline-flex; align-items: center; gap: 4px; }
+.mplan-sum .warn { color: var(--warn); } .mplan-sum .danger { color: var(--danger); }
+.mplan-save { color: var(--ink-4); }
+.mplan-body { display: grid; gap: 12px; }
+.mplan-pane { display: grid; gap: 10px; }
+.mplan-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mplan-add .e-field { flex: 1 1 200px; min-width: 0; }
+.mplan-kind { width: 180px; flex: none; }
+.mplan-sugg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mplan-empty { margin: 4px 0; }
+.mplan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mplan-task, .mplan-shoot { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-md); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.mplan-task.imp { box-shadow: inset 3px 0 0 var(--warn), inset 0 0 0 1px var(--line); }
+.mplan-task.done, .mplan-shoot.done { opacity: .6; }
+.mplan-task.done .mplan-inline { text-decoration: line-through; }
+.mplan-shoot { align-items: flex-start; }
+.mplan-shoot.late { box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1px var(--line); }
+.mplan-inline { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); padding: 5px 6px; border-radius: 8px; }
+.mplan-inline:hover { background: var(--hover); }
+.mplan-inline:focus { outline: 2px solid var(--e-accent); outline-offset: 0; background: var(--solid); }
+.mplan-inline.strong { font-weight: 600; }
+.mplan-date { font: inherit; font-size: 13px; color: var(--ink-2); background: var(--solid); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; padding: 6px 8px; height: 36px; }
+.mplan-date.late { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.mplan-star { border: 0; background: transparent; color: var(--ink-4); width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.mplan-star:hover { background: var(--hover); color: var(--ink); }
+.mplan-star.on { color: var(--warn); background: color-mix(in oklab, var(--warn) 14%, transparent); }
+.mplan-owner { width: 170px; flex: none; }
+.mplan-when { display: grid; width: 52px; flex: none; padding-top: 4px; }
+.mplan-when b { font-size: 15px; } .mplan-when small { color: var(--ink-3); font-size: 11.5px; }
+.mplan-shoot-fields { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.mplan-shoot-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mplan-shoot-meta .mplan-inline { flex: 1 1 160px; font-size: 13px; }
+.mplan-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.mplan-link-group { display: grid; gap: 4px; align-content: start; }
+.mplan-link-group .e-label { display: inline-flex; align-items: center; gap: 6px; }
+.mplan-link { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: var(--r-md); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.mplan-link a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.mplan-link a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mplan-link a:hover { color: var(--e-accent); }
+.plan-shoot, .plan-due { display: flex; align-items: center; gap: 3px; font-size: 10.5px; line-height: 1.25; font-weight: 600; border-radius: 6px; padding: 2px 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.plan-shoot { color: var(--env-workspace); background: color-mix(in oklab, var(--env-workspace) 14%, transparent); }
+.plan-shoot.done { opacity: .55; text-decoration: line-through; }
+.plan-due { color: var(--ink-3); background: color-mix(in oklab, var(--ink-3) 10%, transparent); }
+.plan-due.imp { color: var(--warn); background: color-mix(in oklab, var(--warn) 12%, transparent); }
+.plan-shoot .e-ic, .plan-due .e-ic { flex: none; width: 12px; height: 12px; }
+@media (max-width: 640px) {
+  .mplan-task { flex-wrap: wrap; }
+  .mplan-task .mplan-inline { flex-basis: calc(100% - 40px); }
+  .mplan-owner { flex: 1; width: auto; }
+  .mplan-kind { width: 100%; }
+}
 @media (max-width: 900px) {
   .plan-grid { grid-template-columns: repeat(7, minmax(44px, 1fr)); overflow-x: auto; }
   .plan-day { min-height: 92px; }
