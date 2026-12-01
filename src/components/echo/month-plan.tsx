@@ -12,7 +12,7 @@ import { Checkbox, Chip, Field, LineTabs, Select, TextArea } from "./controls";
 import { Icon } from "./icon";
 import { listPickable } from "@/lib/team-data";
 import {
-  PLAN_LINK_KINDS, monthEnd, newPlanId, saveMonth,
+  PLAN_LINK_KINDS, monthEnd, newPlanId, readPlan, saveMonth,
   type CalendarData, type MonthPlan, type PlanLinkKind, type PlanShoot, type PlanTask,
 } from "@/lib/content-calendar-data";
 
@@ -41,7 +41,18 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
   latest.current = { plan, notes };
 
   // Trocou de mês (ou de cliente): começa do que está salvo.
-  useEffect(() => { setPlan(data.month.plan); setNotes(data.month.notes ?? ""); setDirty(false); }, [data.brand.id, data.month.month]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Se havia alterações que não chegaram ao banco (falha, aba fechada), elas voltam e são salvas.
+  const draftKey = `echo:month-plan-draft:${data.brand.id}:${data.month.month}`;
+  useEffect(() => {
+    let draft: { plan: MonthPlan; notes: string } | null = null;
+    try { const raw = localStorage.getItem(draftKey); if (raw) draft = JSON.parse(raw); } catch { /* sem armazenamento */ }
+    if (draft?.plan) { setPlan(readPlan(draft.plan)); setNotes(draft.notes ?? ""); setDirty(true); }
+    else { setPlan(data.month.plan); setNotes(data.month.notes ?? ""); setDirty(false); }
+  }, [data.brand.id, data.month.month]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dirty) return;
+    try { localStorage.setItem(draftKey, JSON.stringify({ plan, notes })); } catch { /* sem armazenamento */ }
+  }, [dirty, plan, notes, draftKey]);
 
   // Salva sozinho, um instante depois da última mudança.
   useEffect(() => {
@@ -51,6 +62,7 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
       try {
         await saveMonth(data.brand.id, data.brand.slug, cursor, { plan: latest.current.plan, notes: latest.current.notes });
         setDirty(false); onSaved();
+        try { localStorage.removeItem(draftKey); } catch { /* sem armazenamento */ }
       } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível salvar a organização do mês."); }
       finally { setSaving(false); }
     }, 800);
