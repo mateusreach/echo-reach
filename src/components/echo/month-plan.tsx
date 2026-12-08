@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "./primitives";
-import { Checkbox, Chip, Field, LineTabs, Select, TextArea } from "./controls";
+import { Checkbox, Chip, Field, LineTabs, Select, TextArea, DateInput, InlineTime } from "./controls";
 import { Icon } from "./icon";
 import { listPickable } from "@/lib/team-data";
 import {
@@ -138,7 +138,7 @@ function Tasks({ plan, change, people, cursor }: { plan: MonthPlan; change: Chan
       <form className="mplan-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <Field aria-label="Nova tarefa" placeholder="O que precisa ser feito neste mês?" value={text} onChange={(e) => setText(e.target.value)} />
         <button type="button" className={`mplan-star${imp ? " on" : ""}`} aria-pressed={imp} title="Marcar como importante" onClick={() => setImp(!imp)}><Icon name="flag" size="sm" /></button>
-        <input type="date" className="mplan-date" aria-label="Prazo" value={due} min={cursor} max={monthEnd(cursor)} onChange={(e) => setDue(e.target.value)} />
+        <DateInput compact inputClassName="mplan-date" aria-label="Prazo" value={due} min={cursor} max={monthEnd(cursor)} clearable onChange={setDue} />
         <Button type="submit" icon="plus" disabled={!text.trim()}>Adicionar</Button>
       </form>
       {missing.length > 0 && (
@@ -151,7 +151,7 @@ function Tasks({ plan, change, people, cursor }: { plan: MonthPlan; change: Chan
               <Checkbox checked={t.done} onChange={(v) => upd(t.id, { done: v })} />
               <input className="mplan-inline" aria-label="Tarefa" value={t.text} onChange={(e) => upd(t.id, { text: e.target.value })} />
               <button type="button" className={`mplan-star${t.important ? " on" : ""}`} aria-pressed={t.important} title={t.important ? "Importante" : "Marcar como importante"} onClick={() => upd(t.id, { important: !t.important })}><Icon name="flag" size="sm" /></button>
-              <input type="date" className={`mplan-date${!t.done && t.due && t.due < today ? " late" : ""}`} aria-label="Prazo" value={t.due ?? ""} onChange={(e) => upd(t.id, { due: e.target.value || null })} />
+              <DateInput compact inputClassName={`mplan-date${!t.done && t.due && t.due < today ? " late" : ""}`} aria-label="Prazo" value={t.due ?? ""} clearable onChange={(v) => upd(t.id, { due: v || null })} />
               <div className="mplan-owner">
                 <Select aria-label="Responsável" placeholder="Responsável" value={t.owner ?? ""} onChange={(v) => upd(t.id, { owner: v || null })}
                   options={[{ value: "", label: "Sem responsável" }, ...people.map((n) => ({ value: n, label: n }))]} />
@@ -183,7 +183,7 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
   return (
     <div className="mplan-pane">
       <form className="mplan-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <input type="date" className="mplan-date" aria-label="Data da gravação" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+        <DateInput compact inputClassName="mplan-date" aria-label="Data da gravação" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
         <input type="time" className="mplan-date" aria-label="Horário" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
         <Field aria-label="O que será gravado" placeholder="O que será gravado (ex.: Reels do lançamento)" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         <Field aria-label="Local" icon="pin" placeholder="Local" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} />
@@ -198,8 +198,8 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
               <div className="mplan-shoot-fields">
                 <input className="mplan-inline strong" aria-label="O que será gravado" value={s.title} onChange={(e) => upd(s.id, { title: e.target.value })} />
                 <div className="mplan-shoot-meta">
-                  <input type="date" className="mplan-date" aria-label="Data" value={s.date} onChange={(e) => e.target.value && upd(s.id, { date: e.target.value })} />
-                  <input type="time" className="mplan-date" aria-label="Horário" value={s.time ?? ""} onChange={(e) => upd(s.id, { time: e.target.value || null })} />
+                  <DateInput compact inputClassName="mplan-date" aria-label="Data" value={s.date} onChange={(v) => v && upd(s.id, { date: v })} />
+                  <InlineTime className="mplan-date" aria-label="Horário" value={s.time ?? ""} onCommit={(v) => upd(s.id, { time: v })} />
                   <input className="mplan-inline" aria-label="Local" placeholder="Local" value={s.place ?? ""} onChange={(e) => upd(s.id, { place: e.target.value || null })} />
                   <input className="mplan-inline" aria-label="Observações" placeholder="Observações (roupa, equipamento, quem vai…)" value={s.notes ?? ""} onChange={(e) => upd(s.id, { notes: e.target.value || null })} />
                 </div>

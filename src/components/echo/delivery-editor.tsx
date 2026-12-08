@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, EmptyState, Skeleton } from "./primitives";
-import { Field, Select } from "./controls";
+import { Field, Select, DateInput } from "./controls";
 import { Drawer, Modal } from "./overlays";
 import { WORK_ORDER_KINDS } from "@/lib/work-orders";
 import { patchTask } from "@/lib/ops-data";
@@ -128,7 +128,7 @@ export function DeliveryEditor({ d, order, onClose, onDone }: { d: ClientOps | n
                       <option value="">Sem responsável</option>
                       {owners.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
-                    <input className="e-input sm tnum" type="date" value={x.due} aria-label={`Prazo da etapa ${i + 1}`} onChange={(e) => set(x.key, { due: e.target.value })} />
+                    <DateInput compact value={x.due} aria-label={`Prazo da etapa ${i + 1}`} clearable onChange={(v) => set(x.key, { due: v })} />
                     {!x.id && <Badge tone="glass">Nova</Badge>}
                     {x.status === "Concluído" && <Badge tone="done">Concluída</Badge>}
                   </div>

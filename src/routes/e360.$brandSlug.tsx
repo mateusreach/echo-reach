@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SpaceShell } from "@/components/reach/space-shell";
 import { Avatar, Badge, Button, EmptyState, ProgressRing, Skeleton, type Tone } from "@/components/echo/primitives";
-import { Chip, Field, Menu, Select, Switch, TextArea } from "@/components/echo/controls";
+import { Chip, Field, Menu, Select, Switch, TextArea, DateInput } from "@/components/echo/controls";
 import { Drawer, Modal } from "@/components/echo/overlays";
 import { Icon, type IconName } from "@/components/echo/icon";
 import { Panel, StatTile } from "@/components/echo/blocks";
@@ -434,7 +434,7 @@ function Meetings({ s, onChanged }: { s: Space; onChanged: () => void }) {
               {s.canEdit && <form className="e-row wrap" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!nt.description.trim()) return; await addMeetingTask(s.brand.slug, s.brand.id, m.id, { description: nt.description.trim(), assignee: nt.assignee || null, due_date: nt.due || null }); setTask({ ...task, [m.id]: { description: "", assignee: "", due: "" } }); onChanged(); }}>
                 <input className="e-input sm e-grow" placeholder="Nova tarefa da reunião" value={nt.description} aria-label="Nova tarefa da reunião" onChange={(e) => setTask({ ...task, [m.id]: { ...nt, description: e.target.value } })} />
                 <input className="e-input sm" style={{ width: 150 }} placeholder="Responsável" value={nt.assignee} aria-label="Responsável" onChange={(e) => setTask({ ...task, [m.id]: { ...nt, assignee: e.target.value } })} />
-                <input className="e-input sm" type="date" style={{ width: 150 }} value={nt.due} aria-label="Prazo" onChange={(e) => setTask({ ...task, [m.id]: { ...nt, due: e.target.value } })} />
+                <div style={{ width: 170 }}><DateInput compact value={nt.due} aria-label="Prazo" clearable onChange={(v) => setTask({ ...task, [m.id]: { ...nt, due: v } })} /></div>
                 <Button size="sm" variant="secondary" icon="plus" type="submit" disabled={!nt.description.trim()}>Adicionar</Button>
               </form>}
             </div>

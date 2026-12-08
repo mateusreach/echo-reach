@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "@/components/echo/primitives";
-import { Checkbox, Chip, Field, LineTabs, Segmented, Select } from "@/components/echo/controls";
+import { Checkbox, Chip, Field, LineTabs, Segmented, Select, DateInput } from "@/components/echo/controls";
 import { Modal } from "@/components/echo/overlays";
 import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
@@ -207,7 +207,7 @@ function EditDeliverable({ d, onSave, onCancel }: { d: Deliverable; onSave: (tit
   return (
     <div className="ld-editrow">
       <input className="e-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Nome da entrega" autoFocus onKeyDown={(e) => { if (e.key === "Enter" && title.trim()) onSave(title.trim(), due || null); if (e.key === "Escape") onCancel(); }} />
-      <input className="e-input" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Dia da entrega" />
+      <DateInput compact value={due} clearable onChange={setDue} aria-label="Dia da entrega" />
       <span className="e-row" style={{ gap: 4 }}>
         <Button size="sm" icon="check" disabled={!title.trim()} onClick={() => onSave(title.trim(), due || null)}>Salvar</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
@@ -225,7 +225,7 @@ function AddDeliverable({ onAdd }: { onAdd: (title: string, due: string | null, 
     <div className="ld-add">
       <Select aria-label="Tipo da entrega" value={kind} onChange={(v) => setKind(v as DeliveryKind | "")} options={[{ value: "", label: "Tipo (auto)" }, ...DELIVERY_KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
       <div className="e-input"><Icon name="plus" size="sm" /><input placeholder="Nova entrega (ex.: Relatório mensal)" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} aria-label="Nova entrega" /></div>
-      <div className="e-input ld-date"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Prazo da entrega" /></div>
+      <DateInput compact inputClassName="ld-date" value={due} clearable onChange={setDue} aria-label="Prazo da entrega" />
       <Button size="sm" variant="secondary" disabled={!title.trim()} onClick={submit}>Adicionar</Button>
     </div>
   );

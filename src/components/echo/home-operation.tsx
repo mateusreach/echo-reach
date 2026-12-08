@@ -10,7 +10,7 @@ import { addDays, today, toISO } from "@/lib/workspace-data";
 import { useAgendaExtras } from "@/lib/agenda-data";
 import { useAccess } from "./session";
 import { GoalCard } from "./goal-card";
-import { Segmented } from "./controls";
+import { Segmented, DateInput } from "./controls";
 import { StatusMenu } from "./task-drawer";
 import type { OpsTask } from "@/lib/ops-data";
 
@@ -97,7 +97,7 @@ function TeamNow({ open }: { open: OpsTask[] }) {
   return <Panel title="Onde a equipe está trabalhando" icon="users" action={<Link to="/workspace/rotinas" className="e-link">Ver mais <Icon name="arrowRight" size="sm" /></Link>}>
     <div className="team-scope">
       <Segmented label="Mostrar" value={scope} onChange={setScope} items={[{ value: "dia", label: "Do dia" }, { value: "tudo", label: "Tudo" }]} />
-      {scope === "dia" && <input type="date" className="e-input" aria-label="Escolher data" value={date} onChange={(e) => setDate(e.target.value || todayISO)} style={{ width: "auto", padding: "6px 10px", borderRadius: 999 }} />}
+      {scope === "dia" && <div style={{ width: 170 }}><DateInput compact aria-label="Escolher data" value={date} onChange={(v) => setDate(v || todayISO)} /></div>}
     </div>
     {owners.slice(0, scope === "tudo" ? 20 : 8).map((o) => {
       const isOpen = expanded === o.name;

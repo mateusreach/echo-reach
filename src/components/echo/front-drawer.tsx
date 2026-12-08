@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Drawer } from "./overlays";
 import { Badge, Button, ClientLogo, EmptyState } from "./primitives";
-import { Field, Select } from "./controls";
+import { Field, Select, DateInput } from "./controls";
 import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { DONE, ensureCycle, isLateTask, listOpsFronts, listOpsTasks, patchFront, patchTask, teamProgress, CLIENT_STATUS_LABEL, type ClientStatus } from "@/lib/ops-data";
@@ -155,7 +155,7 @@ export function FrontDrawer({ frontId, onClose }: { frontId: string | null; onCl
             <div key={t.id} className="ops-row front-task" role="button" tabIndex={0} onClick={() => setOpenTask(t.id)} onKeyDown={(e) => e.key === "Enter" && setOpenTask(t.id)}>
               <ClientLogo name={t.brand.name} size="sm" />
               <span className="e-grow" style={{ minWidth: 0 }}><b className="e-ellipsis" style={{ display: "block" }}>{t.title}</b><span className={`e-caption${isLateTask(t) ? " t-late" : ""}`}>{t.owner ?? "Sem responsável"}{isLateTask(t) ? " · atrasada" : ""}</span></span>
-              <input className="front-task-date" type="date" aria-label={`Prazo de ${t.title}`} value={t.due ?? ""} onClick={(e) => e.stopPropagation()} onChange={(e) => moveTask(t.id, e.target.value)} />
+              <span className="front-task-date" onClick={(e) => e.stopPropagation()}><DateInput compact aria-label={`Prazo de ${t.title}`} value={t.due ?? ""} clearable onChange={(v) => moveTask(t.id, v)} /></span>
               <span onClick={(e) => e.stopPropagation()}><StatusMenu task={t} onChanged={refresh} /></span>
             </div>
           ))}

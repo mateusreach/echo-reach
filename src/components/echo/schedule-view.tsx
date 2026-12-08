@@ -69,7 +69,7 @@ export function ScheduleView({ mode, tasks, mine, onOpen, onCreate, onChanged }:
   const isCurrent = mode === "mes" ? cursor.getMonth() === now.getMonth() && cursor.getFullYear() === now.getFullYear() : days.some((d) => toISO(d) === todayISO);
 
   const chip = (e: Entry, compact = true) => e.kind === "extra" ? (
-    <span key={e.ev.id} className={`cal-chip ${e.ev.kind}`} title={`${e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação interna" : e.ev.kind === "entrega" ? "Entrega ao cliente" : "Rotina da equipe"} · ${e.ev.time ? `${e.ev.time}${e.ev.endTime ? `–${e.ev.endTime}` : ""} · ` : ""}${e.ev.title}${e.ev.detail ? ` · ${e.ev.detail}` : ""}`}>
+    <span key={e.ev.id} className={`cal-chip ${e.ev.kind}${e.ev.state ? ` is-${e.ev.state}` : ""}`} title={`${e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? "Avaliação interna" : e.ev.kind === "entrega" ? "Entrega ao cliente" : "Rotina da equipe"} · ${e.ev.time ? `${e.ev.time}${e.ev.endTime ? `–${e.ev.endTime}` : ""} · ` : ""}${e.ev.title}${e.ev.detail ? ` · ${e.ev.detail}` : ""}`}>
       <Icon name={e.ev.kind === "google" ? "calendar" : e.ev.kind === "avaliacao" ? "eye" : e.ev.kind === "entrega" ? "target" : "refresh"} size="sm" />{compact ? <>{e.ev.time && <em className="tnum">{e.ev.time}</em>}{e.ev.title}</> : <><b>{e.ev.time && <em className="tnum">{e.ev.time} </em>}{e.ev.title}</b><small>{e.ev.kind === "google" ? "Google Agenda" : e.ev.kind === "avaliacao" ? e.ev.detail ?? "avaliação interna" : e.ev.kind === "entrega" ? e.ev.detail ?? "entrega ao cliente" : "rotina da equipe"}</small></>}
     </span>
   ) : e.kind === "tarefa" ? (

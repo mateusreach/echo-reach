@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Avatar, Badge, Button, ClientLogo, EmptyState, Skeleton } from "./primitives";
-import { Checkbox, Field, Menu, Segmented, Select, type MenuItem } from "./controls";
+import { Checkbox, Field, InlineTime, Menu, Segmented, Select, type MenuItem } from "./controls";
 import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { DeliveryDrawer, deliveryRow } from "./delivery-drawer";
@@ -162,7 +162,7 @@ export function DayBoard() {
             <span className={`db-due${late ? " late" : ""}`}>{done ? `concluída ${ddmm(t.completedAt)}` : dueLabel(t.due, today)}</span>
             {t.offline && <Badge tone="review">offline</Badge>}
             {t.urgency === "urgente" && <Badge tone="late">urgente</Badge>}
-            <label className="db-when"><input className="db-time" type="time" aria-label={`Horário de ${t.title}`} value={t.time?.slice(0, 5) ?? ""} onChange={(ev) => run(() => patchTask(t.id, { time: ev.target.value || null }))} /></label>
+            <label className="db-when"><InlineTime className="db-time" aria-label={`Horário de ${t.title}`} value={t.time?.slice(0, 5) ?? ""} onCommit={(v) => run(() => patchTask(t.id, { time: v }))} /></label>
             <span className="db-status" onClick={(e) => e.stopPropagation()}><StatusMenu task={t} onChanged={refresh} /></span>
           </span>
         </span>

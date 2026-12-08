@@ -48,6 +48,38 @@ export function monthDays(month: string): { date: string; weekday: number }[] {
   return out;
 }
 
+/** Dias entre duas datas (inclusive), com o dia da semana. */
+export function rangeDays(from: string, to: string): { date: string; weekday: number }[] {
+  const out: { date: string; weekday: number }[] = [];
+  const d = new Date(`${from}T12:00:00`);
+  for (let i = 0; i < 400 && isoOf(d) <= to; i++) { out.push({ date: isoOf(d), weekday: d.getDay() }); d.setDate(d.getDate() + 1); }
+  return out;
+}
+
+export type PeriodMode = "dia" | "semana" | "mes" | "periodo";
+/** Maior período personalizado que a grade carrega de uma vez (mantém a tela rápida). */
+export const MAX_RANGE_DAYS = 92;
+const addDaysISO = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoOf(d); };
+/** Início e fim do período que contém `anchor`. Semana começa na segunda. Personalizado usa `from`/`to`. */
+export function periodRange(mode: PeriodMode, anchor: string, custom?: { from?: string; to?: string }): { from: string; to: string } {
+  if (mode === "dia") return { from: anchor, to: anchor };
+  if (mode === "semana") { const wd = new Date(`${anchor}T12:00:00`).getDay(); const from = addDaysISO(anchor, -((wd + 6) % 7)); return { from, to: addDaysISO(from, 6) }; }
+  if (mode === "mes") { const from = monthOf(anchor); return { from, to: monthDays(from).at(-1)!.date }; }
+  const from = custom?.from || anchor;
+  let to = custom?.to && custom.to >= from ? custom.to : from;
+  if (rangeDays(from, to).length > MAX_RANGE_DAYS) to = addDaysISO(from, MAX_RANGE_DAYS - 1);
+  return { from, to };
+}
+/** Próximo/anterior período: dia a dia, semana a semana, mês a mês; personalizado anda pelo próprio tamanho. */
+export function shiftPeriod(mode: PeriodMode, anchor: string, n: number, custom?: { from?: string; to?: string }): { anchor: string; from?: string; to?: string } {
+  if (mode === "dia") return { anchor: addDaysISO(anchor, n) };
+  if (mode === "semana") return { anchor: addDaysISO(anchor, 7 * n) };
+  if (mode === "mes") return { anchor: shiftMonth(monthOf(anchor), n) };
+  const r = periodRange("periodo", anchor, custom);
+  const len = rangeDays(r.from, r.to).length;
+  return { anchor: addDaysISO(r.from, len * n), from: addDaysISO(r.from, len * n), to: addDaysISO(r.to, len * n) };
+}
+
 /** Situação que vale na grade: se o conteúdo está ligado a uma demanda em avaliação, a demanda manda. */
 export function effectiveStatus(item: Pick<ScheduleItem, "status">, taskStatus?: string | null): ContentStatus {
   if (item.status === "agendado") return "agendado";
@@ -74,8 +106,8 @@ export function repeatPattern(items: Pick<ScheduleItem, "brandId" | "line" | "da
 }
 
 /** Planilha (CSV com ;) no formato da grade: uma linha por cliente/linha, uma coluna por dia. */
-export function toCSV(month: string, rows: { label: string; brandId: string; line: string }[], items: ScheduleItem[]) {
-  const days = monthDays(month);
+export function toCSV(period: string | { date: string; weekday: number }[], rows: { label: string; brandId: string; line: string }[], items: ScheduleItem[]) {
+  const days = typeof period === "string" ? monthDays(period) : period;
   const wd = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   const esc = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const head = ["Cliente", ...days.map((d) => `${d.date.slice(8, 10)}/${d.date.slice(5, 7)} ${wd[d.weekday]}`)];
@@ -88,7 +120,8 @@ export function toCSV(month: string, rows: { label: string; brandId: string; lin
 let demo: { items: ScheduleItem[]; lines: ScheduleLine[]; order?: Record<string, number> } | null = null;
 function demoStore(month: string, brandIds: string[]) {
   if (demo) return demo;
-  const days = monthDays(month);
+  // Demo: mês anterior, atual e seguinte, para testar a virada de mês/ano.
+  const days = [shiftMonth(month, -1), month, shiftMonth(month, 1)].flatMap((m) => monthDays(m));
   const items: ScheduleItem[] = [];
   const kinds: ContentKind[] = ["estatico", "reels", "carrossel", "reels", "estatico"];
   const st: ContentStatus[] = ["agendado", "agendado", "pendente_interna", "pendente_externa", "em_branco", "a_definir"];
@@ -104,11 +137,12 @@ function demoStore(month: string, brandIds: string[]) {
   return (demo = { items, lines });
 }
 
-export async function loadSchedule(month: string, brandIds: string[]): Promise<{ items: ScheduleItem[]; lines: ScheduleLine[]; order: Record<string, number> }> {
-  const end = monthDays(month).at(-1)!.date;
-  if (isDemoMode()) { const s = demoStore(month, brandIds); return structuredClone({ items: s.items.filter((i) => i.day >= month && i.day <= end), lines: s.lines, order: s.order ?? {} }); }
+export async function loadSchedule(month: string, brandIds: string[]) { return loadScheduleRange(month, monthDays(month).at(-1)!.date, brandIds); }
+/** Conteúdos de um intervalo de dias (só o intervalo pedido; a permissão de cada cliente vem do banco). */
+export async function loadScheduleRange(from: string, end: string, brandIds: string[]): Promise<{ items: ScheduleItem[]; lines: ScheduleLine[]; order: Record<string, number> }> {
+  if (isDemoMode()) { const s = demoStore(monthOf(from), brandIds); return structuredClone({ items: s.items.filter((i) => i.day >= from && i.day <= end), lines: s.lines, order: s.order ?? {} }); }
   const [items, lines, order] = await Promise.all([
-    db.from("content_schedule").select("*").gte("day", month).lte("day", end).order("day").order("position"),
+    db.from("content_schedule").select("*").gte("day", from).lte("day", end).order("day").order("position"),
     db.from("content_schedule_lines").select("*").order("position").order("name"),
     // A ordem é opcional: se a tabela ainda não existir, a grade segue em ordem alfabética.
     db.from("content_schedule_order").select("brand_id, position").then((r: any) => (r.error ? { data: [] } : r)),

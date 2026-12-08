@@ -1,6 +1,7 @@
 import { RequestInbox } from "@/components/echo/request-inbox";
 import { MyPanel } from "@/components/echo/my-panel";
 import { DayBoard } from "@/components/echo/day-board";
+import { RoutineToday } from "@/components/echo/routine-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +79,8 @@ function Overview() {
         { tone: "warn", icon: "alert" as const, n: unassigned.length, label: "sem responsável", hint: "atribua para não se perderem", to: "/workspace/demandas" },
         { tone: "danger", icon: "flag", n: attention.length, label: attention.length === 1 ? "frente sem cobertura" : "frentes sem cobertura", hint: attention.slice(0, 2).map((f) => f.brand.name).join(", ") || "todas cobertas", to: "/workspace/controle" },
       ]} posts={(posts.data ?? []).filter((p) => !p.mine).slice(0, 3)} />
+
+      <RoutineToday />
 
       <DayBoard />
 

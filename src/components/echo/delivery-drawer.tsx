@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Avatar, Button, EmptyState } from "./primitives";
-import { Select } from "./controls";
+import { Select, DateInput } from "./controls";
 import { Icon } from "./icon";
 import { Drawer } from "./overlays";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
@@ -47,7 +47,7 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
         <div className="grid-2" style={{ gap: 10 }}>
           {leader ? <div className="e-field ds-day">
               <span className="e-field-label">Dia combinado com a liderança</span>
-              <div className="e-input"><Icon name="calendar" size="sm" /><input type="date" value={draftDay ?? d.due ?? d.cardDue ?? ""} onChange={(e) => e.target.value && onDay(d.id, e.target.value)} aria-label="Dia da entrega" /></div>
+              <DateInput compact value={draftDay ?? d.due ?? d.cardDue ?? ""} onChange={(v) => v && onDay(d.id, v)} aria-label="Dia combinado com a liderança" />
               <div className="ds-quick" role="group" aria-label="Atalhos de dia">
                 {[{ label: "Hoje", date: todayISO() }, { label: "Amanhã", date: shiftDays(todayISO(), 1) }, ...days.filter((x) => !x.off && x.date > shiftDays(todayISO(), 1)).map((x) => ({ label: new Date(`${x.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", ""), date: x.date }))].map((o) => (
                   <button key={o.label + o.date} type="button" className={`ds-chip${(draftDay ?? d.due ?? d.cardDue) === o.date ? " on" : ""}`} onClick={() => onDay(d.id, o.date)}>{o.label}</button>

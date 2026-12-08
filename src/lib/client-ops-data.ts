@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { brandModules, createChannel, getBrandBySlug, updateChannel, type BrandModules } from "@/lib/reach-data";
 import { addDays, createFront, frontPeriod, frontRisk, localDate, saveClientTaskOwner, toISO, today, updateFront, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
 import { applyTemplateToWorkOrder, ensureFrontWorkOrder, externalStatus, isExternalReview, workOrderKindLabel } from "@/lib/work-orders";
-import { demoOps, resolveOwnerId, DONE, listOpsTasksForBrand, patchTask, type OpsTask } from "@/lib/ops-data";
+import { demoFailure, demoOps, resolveOwnerId, DONE, listOpsTasksForBrand, patchTask, type OpsTask } from "@/lib/ops-data";
 import { listOwnerDefaults, mergeOwners, type OwnerDefault } from "@/lib/task-owners-data";
 import { listExecTemplates, type ExecItem, type ExecTemplate } from "@/lib/settings-data";
 import { isDemoMode } from "@/lib/home-data";
@@ -40,7 +40,9 @@ const progressOf = (tasks: OpsTask[]) => { const done = tasks.filter((t) => t.st
 
 type DemoClient = { orders: Omit<Order, "tasks" | "progress" | "external">[]; owners: Owner[]; channels: Channel[] };
 const store = new Map<string, DemoClient>();
+const demoBrandOf = new Map<string, string>();
 function demoClient(slug: string, brandId: string, name: string): DemoClient {
+  demoBrandOf.set(slug, brandId);
   if (store.has(slug)) return store.get(slug)!;
   const ops = demoOps();
   const fronts = ops.fronts.filter((f) => f.brand.slug === slug);
@@ -159,10 +161,32 @@ export async function applyExecTemplate(d: ClientOps, order: Order, template: Ex
   return applyTemplateToWorkOrder(template as never, { brandId: d.brand.id, workOrderId: order.id, frontId: order.frontId, dueDate: order.due });
 }
 
+/**
+ * Criação em lote: já existe um registro igual (mesmo cliente, título e prazo) criado nas últimas 36 horas?
+ * Evita duplicar quando a pessoa clica de novo, recarrega a página ou repete depois de um sucesso parcial.
+ */
+export async function findRecentTwin(brandId: string, kind: "order" | "task", title: string, due: string | null): Promise<string | null> {
+  const t = title.trim();
+  if (isDemoMode()) {
+    if (kind === "task") return demoOps().tasks.find((x) => x.brand.id === brandId && x.title === t && (x.due ?? null) === due && !x.workOrderId)?.id ?? null;
+    for (const [slug, c] of store) if (demoBrandOf.get(slug) === brandId) return c.orders.find((x) => x.title === t && (x.due ?? null) === due && !x.frontId && !x.source && !x.id.endsWith("-avulso"))?.id ?? null;
+    return null;
+  }
+  const since = new Date(Date.now() - 36 * 3600_000).toISOString();
+  let q = kind === "order"
+    ? db.from("workspace_work_orders").select("id").eq("brand_id", brandId).eq("title", t).gte("created_at", since)
+    : db.from("workspace_tasks").select("id").eq("brand_id", brandId).eq("title", t).is("work_order_id", null).gte("created_at", since);
+  const col = kind === "order" ? "internal_due_date" : "due_date";
+  q = due ? q.eq(col, due) : q.is(col, null);
+  const { data, error } = await q.limit(1);
+  if (error) throw error;
+  return data?.[0]?.id ?? null;
+}
+
 export async function createOrder(d: ClientOps, input: { title: string; due: string | null; kind: string }): Promise<Order> {
   const id = uid("wo");
   const base = { id, title: input.title, kind: input.kind, kindLabel: workOrderKindLabel(input.kind), frontId: null, periodStart: null, periodEnd: null, due: input.due, source: null };
-  if (isDemoMode()) demoClient(d.brand.slug, d.brand.id, d.brand.name).orders.unshift(base);
+  if (isDemoMode()) { demoFailure(d.brand.slug); demoClient(d.brand.slug, d.brand.id, d.brand.name).orders.unshift(base); }
   else {
     const { data, error } = await db.from("workspace_work_orders").insert({ brand_id: d.brand.id, title: input.title, kind: input.kind, internal_due_date: input.due, status: "Aberta" }).select("id").single();
     if (error) throw error;

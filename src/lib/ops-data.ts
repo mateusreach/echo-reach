@@ -275,6 +275,12 @@ export function demoApprove(frontId: string, until: string) {
 
 // ----- Demandas: criar, ações em massa (com desfazer) --------------------------------
 
+/** Só no modo demonstração: simula falha de conexão para um cliente (teste de lote parcial). */
+export function demoFailure(slug: string) {
+  const fail = (globalThis as { __echoDemoFail?: string[] }).__echoDemoFail;
+  if (isDemoMode() && fail?.includes(slug)) throw new Error("Falha de conexão simulada (modo demonstração).");
+}
+
 export async function resolveOwnerId(name: string | null): Promise<string | null> {
   if (!name) return null;
   const [profiles, roles] = await Promise.all([
@@ -291,6 +297,7 @@ export async function resolveOwnerId(name: string | null): Promise<string | null
 
 export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null; offline?: boolean; requiresReview?: boolean; urgency?: string | null; order?: number | null }) {
   if (isDemoMode()) {
+    demoFailure(input.brand.slug);
     demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: !!input.requiresReview, since: nowISO(), remindedAt: null, likeMaterial: null, offline: !!input.offline, urgency: input.urgency ?? null, order: input.order ?? null });
     return;
   }

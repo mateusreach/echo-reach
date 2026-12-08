@@ -127,33 +127,82 @@ export function parseICS(text: string, from: string, to: string): AgendaEvent[] 
 
 // ----- Rotinas fixas da equipe ------------------------------------------------------------
 
-export type RoutineRule = { frequency: "semanal" | "quinzenal" | "mensal"; weekday: number | null; month_day: number | null; start_date: string };
+export type RoutineFrequency = "diaria" | "dias_uteis" | "dias_semana" | "semanal" | "quinzenal" | "mensal";
+export type OffDayPolicy = "manter" | "pular" | "adiar";
+export type RoutineRule = {
+  frequency: RoutineFrequency; weekday: number | null; month_day: number | null; start_date: string;
+  weekdays?: number[] | null; end_date?: string | null; off_days?: OffDayPolicy | null;
+};
 
-/** Datas da rotina entre `from` e `to`. Quinzenal conta a partir da semana de início. */
-export function routineDates(r: RoutineRule, from: string, to: string): string[] {
+const dowOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const plusDays = (iso: string, n: number) => isoDate(addDaysUTC(new Date(`${iso}T00:00:00Z`), n));
+
+/** Datas que a regra prevê, sem tratar fim de semana/feriado (limitado a `from..to`, início e fim da série). */
+function ruleDates(r: RoutineRule, from: string, to: string): string[] {
   const out: string[] = [];
-  const start = new Date(`${r.start_date}T00:00:00Z`);
-  const end = new Date(`${to}T00:00:00Z`);
-  let d = new Date(`${from > r.start_date ? from : r.start_date}T00:00:00Z`);
+  const lo = from > r.start_date ? from : r.start_date;
+  const hi = r.end_date && r.end_date < to ? r.end_date : to;
+  if (lo > hi) return out;
+  const end = new Date(`${hi}T00:00:00Z`);
+  let d = new Date(`${lo}T00:00:00Z`);
   if (r.frequency === "mensal") {
     for (let m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); m <= end; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))) {
       const last = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 0)).getUTCDate();
-      const day = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), Math.min(r.month_day ?? 1, last)));
-      const s = isoDate(day);
-      if (s >= from && s <= to && s >= r.start_date) out.push(s);
+      const s = isoDate(new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), Math.min(r.month_day ?? 1, last))));
+      if (s >= lo && s <= hi) out.push(s);
     }
+    return out;
+  }
+  if (r.frequency === "diaria" || r.frequency === "dias_uteis" || r.frequency === "dias_semana") {
+    const days = r.frequency === "dias_semana" ? new Set(r.weekdays?.length ? r.weekdays : [r.weekday ?? 1]) : r.frequency === "dias_uteis" ? new Set([1, 2, 3, 4, 5]) : null;
+    for (; d <= end; d = addDaysUTC(d, 1)) if (!days || days.has(d.getUTCDay())) out.push(isoDate(d));
     return out;
   }
   const wd = r.weekday ?? 1;
   while (d.getUTCDay() !== wd) d = addDaysUTC(d, 1);
   // Semana de referência: a primeira ocorrência a partir do início.
-  let first = new Date(start); while (first.getUTCDay() !== wd) first = addDaysUTC(first, 1);
+  let first = new Date(`${r.start_date}T00:00:00Z`); while (first.getUTCDay() !== wd) first = addDaysUTC(first, 1);
   for (; d <= end; d = addDaysUTC(d, 7)) {
     const weeks = Math.round((d.getTime() - first.getTime()) / (7 * 86400000));
     if (r.frequency === "quinzenal" && weeks % 2 !== 0) continue;
     out.push(isoDate(d));
   }
   return out;
+}
+
+export type RoutineDate = { date: string; ruleDate: string };
+
+/**
+ * Ocorrências da rotina entre `from` e `to`, já com a regra de dia sem expediente:
+ * "dias úteis" sempre pula sábado, domingo e feriado/folga; nas demais, `off_days` decide
+ * se a ocorrência que cai em feriado/folga se mantém, é pulada ou vai para o próximo dia útil.
+ * `ruleDate` é o dia previsto pela regra (a identidade da ocorrência; muda só quando é adiada).
+ * Uma rotina diária "todo dia" inclui fins de semana; feriados seguem `off_days`.
+ */
+export function routineOccurrences(r: RoutineRule, from: string, to: string, offDays?: ReadonlySet<string> | null): RoutineDate[] {
+  const off = offDays ?? new Set<string>();
+  const policy: OffDayPolicy = r.frequency === "dias_uteis" ? "pular" : r.off_days ?? "manter";
+  // Para "adiar", uma ocorrência um pouco antes de `from` pode cair dentro do intervalo.
+  const raw = ruleDates(r, policy === "adiar" ? plusDays(from, -10) : from, to);
+  const isOff = (iso: string) => off.has(iso) || (r.frequency === "dias_uteis" && (dowOf(iso) === 0 || dowOf(iso) === 6));
+  const out: RoutineDate[] = [];
+  const seen = new Set<string>();
+  for (const ruleDate of raw) {
+    let date = ruleDate;
+    if (off.has(ruleDate) || (r.frequency === "dias_uteis" && isOff(ruleDate))) {
+      if (policy === "pular") continue;
+      if (policy === "adiar") { let n = 0; do { date = plusDays(date, 1); n++; } while ((off.has(date) || dowOf(date) === 0 || dowOf(date) === 6) && n < 15); }
+    }
+    if (date < from || date > to || seen.has(date)) continue;
+    seen.add(date);
+    out.push({ date, ruleDate });
+  }
+  return out;
+}
+
+/** Datas da rotina entre `from` e `to` (compatível com o uso antigo). */
+export function routineDates(r: RoutineRule, from: string, to: string, offDays?: ReadonlySet<string> | null): string[] {
+  return routineOccurrences(r, from, to, offDays).map((o) => o.date);
 }
 
 // ----- Geração (Echo → Google) ------------------------------------------------------------

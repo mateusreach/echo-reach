@@ -568,6 +568,13 @@ button { cursor: pointer; }
 /* Menus e seleções flutuantes: camada acima de painéis e janelas, posicionada pela tela. */
 .e-pop.e-pop-float { z-index: 400; top: auto; left: auto; overscroll-behavior: contain; }
 .e-pop.e-pop-float .e-menu-item .e-grow { white-space: normal; }
+/* Lista com busca: a busca fica fixa no topo e só a lista rola (dentro do espaço da tela). */
+.e-pop.e-pop-searchable { padding: 6px; gap: 4px; }
+.e-pop-search { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--field, var(--hover)); box-shadow: var(--field-sunk, none); flex: none; color: var(--ink-3); }
+.e-pop-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); padding: 4px 0; }
+.e-pop-search input::-webkit-search-cancel-button { cursor: pointer; }
+.e-pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.e-pop-list:focus-within { scroll-padding: 6px; }
 
 /* Avatar sempre circular, mesmo com foto de proporção qualquer. */
 .e-av { aspect-ratio: 1 / 1; min-width: var(--sz); min-height: var(--sz); }
@@ -587,3 +594,22 @@ button { cursor: pointer; }
 .framed-backdrop { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(18px) saturate(1.1); opacity: .55; pointer-events: none; }
 .img-pick-prev:not(.round) img { object-fit: contain; }
 .img-pick-prev.wide img { object-fit: contain; }
+
+/* Campo de data do Echo (dd/mm/aaaa + calendário). */
+.e-date input { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.e-date .e-inline-btn { color: var(--ink-3); }
+.e-date-compact { display: grid; gap: 4px; min-width: 0; }
+.e-date-compact .e-input { min-height: 34px; padding-left: 10px; }
+.e-cal-pop { padding: 10px; min-width: 264px; }
+.e-cal { display: grid; gap: 8px; }
+.e-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.e-cal-head b { font-size: 14px; }
+.e-cal-grid { display: grid; grid-template-columns: repeat(7, 34px); gap: 2px; justify-content: center; }
+.e-cal-wd { text-align: center; font-size: 11px; color: var(--ink-4); padding: 2px 0; }
+.e-cal-day { height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.e-cal-day:hover { background: var(--hover); }
+.e-cal-day:focus-visible { outline: 2px solid var(--e-accent); outline-offset: -2px; }
+.e-cal-day.today { box-shadow: inset 0 0 0 1px var(--e-accent); }
+.e-cal-day.on { background: var(--e-accent); color: #fff; font-weight: 650; }
+.e-cal-day:disabled { opacity: .35; cursor: not-allowed; }
+.e-cal-foot { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px 0; font-size: 13px; }

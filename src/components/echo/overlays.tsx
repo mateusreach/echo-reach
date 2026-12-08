@@ -29,7 +29,8 @@ function useLayer(open: boolean, onClose: () => void, exitMs: number) {
     if (!mounted || closing) return;
     const t = window.setTimeout(() => (panel.current?.querySelector<HTMLElement>("[autofocus], input, textarea, select, button:not([data-x])") ?? panel.current)?.focus(), 30);
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); }
+      // Esc dentro de um campo que desfez a própria edição (ex.: data) não fecha a janela.
+      if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeRef.current(); }
       if (e.key !== "Tab" || !panel.current) return;
       const f = [...panel.current.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])")].filter((x) => !(x as HTMLButtonElement).disabled && x.offsetParent);
       if (!f.length) return;
