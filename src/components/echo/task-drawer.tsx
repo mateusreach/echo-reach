@@ -18,6 +18,7 @@ import { WORK_TONE } from "./blocks";
 import { WORK_STATUSES, type WorkStatus } from "@/lib/workspace-data";
 import { daysSince, isLateTask, listTaskReviews, patchTask, setTaskStatus, type OpsTask, type TaskPatch, taskContext } from "@/lib/ops-data";
 import { listPickable } from "@/lib/team-data";
+import { BookingNote, TaskReviewAgenda, useActiveBooking } from "./review-agenda";
 
 export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; onChanged: () => void; size?: "sm" | "md" }) {
   const likeOff = useLikeSuspended();
@@ -30,6 +31,7 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
   const checks = ["Conferi o material", "A equipe está de acordo", "As observações explicam claramente o que deve ser avaliado"];
   const workflow = useQuery({ queryKey: ["client-workflow", task.brand.id], queryFn: () => loadClientWorkflow(task.brand.id), enabled: confirmReview });
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: confirmReview, staleTime: 60_000 });
+  const booked = !!useActiveBooking(task.id);
   const reviewer = people.data?.find((p) => p.id === (task.reviewOwnerId ?? workflow.data?.reviewer_id))?.name;
   return (
     <><Menu align="right" trigger={({ toggle }) => (
@@ -61,7 +63,8 @@ export function StatusMenu({ task, onChanged, size = "sm" }: { task: OpsTask; on
         <p className="e-small" style={{ margin: 0 }}>Antes de enviar, confirme:</p>
         <div className="stack" style={{ gap: 8 }}>{checks.map((label) => <Checkbox key={label} label={label} checked={confirmed.includes(label)} onChange={(v) => setConfirmed((current) => v ? [...current, label] : current.filter((x) => x !== label))} />)}</div>
         <Select label="Prioridade na fila" value={priority} onChange={setPriority} options={[{ value: "0", label: "Normal" }, { value: "1", label: "Alta" }, { value: "2", label: "Urgente" }]} />
-        <span className="e-caption">{workflow.isLoading ? "Verificando o avaliador…" : reviewer ? <>Vai para <b>{reviewer}</b>, avaliador(a) configurado(a) para {task.brand.name}.</> : "Sem avaliador definido para este cliente: a tarefa entra na fila de Avaliações e a liderança distribui."}</span>
+        <BookingNote task={task} />
+        {!booked && <span className="e-caption">{workflow.isLoading ? "Verificando o avaliador…" : reviewer ? <>Vai para <b>{reviewer}</b>, avaliador(a) configurado(a) para {task.brand.name}.</> : "Sem avaliador definido para este cliente: a tarefa entra na fila de Avaliações e a liderança distribui."}</span>}
       </div>
     </Modal></>
   );
@@ -103,6 +106,7 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: OpsTask | null;
         {t.likeMaterial && <Badge tone="glass" icon="heart">Vai para o Like · {t.likeMaterial}</Badge>}
       </div>
       <PinnedClientNotes brandId={t.brand.id} brandSlug={t.brand.slug} />
+      <TaskReviewAgenda task={t} onChanged={onChanged} />
       <ol className="flow-steps" aria-label="Etapas">
         {WORK_STATUSES.map((s, i) => <li key={s} className={i < idx ? "done" : i === idx ? "now" : ""} title={s}><i />{i === idx && <span>{s}</span>}</li>)}
       </ol>

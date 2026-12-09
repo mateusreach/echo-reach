@@ -9,6 +9,7 @@ import { Icon } from "@/components/echo/icon";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { Drawer } from "@/components/echo/overlays";
 import { DeliveryDrawer, type DeliveryRow } from "@/components/echo/delivery-drawer";
+import { ReviewBookingInline, UnbookedTag } from "@/components/echo/review-agenda";
 import { listPickable } from "@/lib/team-data";
 import { WORK_STATUSES } from "@/lib/workspace-data";
 import { useAccess } from "@/components/echo/session";
@@ -361,6 +362,7 @@ function DeliverySchedule({ leader }: { leader: boolean }) {
         </button>
         <div className="ds-foot">
           <span className="ds-owner"><Icon name="user" size="sm" />{nameOf(r.d.ownerId) ?? <em>sem responsável</em>}</span>
+          {!r.d.doneAt && <UnbookedTag tasks={r.tasks.filter((t) => t.status !== DONE)} onClick={() => setOpen(r.d.id)} />}
           {leader && fromCard(r) && !r.d.doneAt && <button type="button" className="e-link" onClick={() => save(() => updateDeliverable(r.d.id, { due: r.d.cardDue!, agree: true }), `Acordada para ${ddmm(r.d.cardDue!)}`)}>Confirmar {ddmm(r.d.cardDue!)}</button>}
           {leader && cardMoved(r) && <button type="button" className="e-link" onClick={() => save(() => updateDeliverable(r.d.id, { due: r.d.cardDue!, agree: true }), `Acordada para ${ddmm(r.d.cardDue!)}`)}>Usar {ddmm(r.d.cardDue!)}</button>}
           {leader && !r.d.doneAt && !fromCard(r) && !cardMoved(r) && <button type="button" className="e-link" onClick={() => save(() => setDeliverableDone(r.d.id, true), `${r.d.title} entregue`)}>Marcar entregue</button>}
@@ -498,6 +500,7 @@ function WeekAgreements({ leader }: { leader: boolean }) {
           {p && p.date !== t.due && <Badge tone={p.reason === "depois-do-prazo" ? "late" : "review"}>{p.reason === "antecipada" ? "antecipada" : p.reason === "depois-do-prazo" ? "passa do prazo" : p.reason === "atrasada" ? "estava atrasada" : "remarcada"}</Badge>}
           {!p && t.deliveryAgreedAt && date && <Badge tone="done" icon="check">acordada</Badge>}
         </div>
+        <ReviewBookingInline planning task={t} onChanged={refresh} />
         {leader && <Select aria-label="Dia de entrega" value={date ?? ""} onChange={(v) => v && move(t, v)} options={[{ value: "", label: "Escolher dia" }, ...days.filter((d) => !d.off).map((d) => ({ value: d.date, label: new Date(`${d.date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) }))]} />}
       </article>
     );

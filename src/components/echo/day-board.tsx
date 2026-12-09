@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
 import { DeliveryDrawer, deliveryRow } from "./delivery-drawer";
 import { WorkComposer } from "./work-composer";
+import { ReviewBookingInline } from "./review-agenda";
 import { usePointerDrag } from "./pointer-drag";
 import { useAccess } from "./session";
 import { listPickable } from "@/lib/team-data";
@@ -165,6 +166,7 @@ export function DayBoard() {
             <label className="db-when"><InlineTime className="db-time" aria-label={`Horário de ${t.title}`} value={t.time?.slice(0, 5) ?? ""} onCommit={(v) => run(() => patchTask(t.id, { time: v }))} /></label>
             <span className="db-status" onClick={(e) => e.stopPropagation()}><StatusMenu task={t} onChanged={refresh} /></span>
           </span>
+          {!done && <ReviewBookingInline task={t} onChanged={refresh} />}
         </span>
         <Menu align="right" trigger={({ toggle: tg }) => <button type="button" className="db-more" aria-label={`Ações de ${t.title}`} onClick={tg}><Icon name="more" size="sm" /></button>} items={menu} />
       </li>

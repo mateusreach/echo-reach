@@ -9,6 +9,7 @@ import { Select, DateInput } from "./controls";
 import { Icon } from "./icon";
 import { Drawer } from "./overlays";
 import { StatusMenu, TaskDrawer } from "./task-drawer";
+import { ReviewBookingInline, useUnbookedCount } from "./review-agenda";
 import { WORK_STATUSES } from "@/lib/workspace-data";
 import { DONE, type OpsTask } from "@/lib/ops-data";
 import type { Deliverable } from "@/lib/leadership-data";
@@ -63,6 +64,7 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
         {d.workOrderId && <span className="e-caption">O dia combinado aqui vira o prazo final do card no Workspace (mesma data na página do cliente e na agenda).</span>}
         {(() => { const day = draftDay ?? d.due ?? d.cardDue ?? null; const n = day ? tasks.filter((t) => t.status !== DONE && t.due && t.due > day).length : 0; return n > 0 && !d.doneAt ? <span className="e-caption" style={{ color: "var(--warn, #b45309)", fontWeight: 600 }}>{n} demanda{n > 1 ? "s têm" : " tem"} prazo depois do dia da entrega ({ddmm(day)}): antecipe ou mude o dia.</span> : null; })()}
         {d.agreedAt && <span className="e-caption">Acordada em {new Date(d.agreedAt).toLocaleDateString("pt-BR")}{d.doneAt ? ` · entregue em ${new Date(d.doneAt).toLocaleDateString("pt-BR")}` : ""}</span>}
+        <UnbookedHint tasks={tasks} />
         {tasks.length === 0 ? <EmptyState compact icon="list" title="Sem demandas ligadas" text="Esta entrega não vem de um card do Workspace (ex.: relatório, reunião)." /> : <>
           <div className="ds-sum"><span className="ld-progress"><i style={{ width: `${(row.done / tasks.length) * 100}%` }} /></span><span className="e-small"><b>{row.done}</b> de <b>{tasks.length}</b> demandas concluídas{row.late ? ` · ${row.late} atrasadas` : ""}</span></div>
           {byStatus.map((g) => (
@@ -71,6 +73,7 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
               {g.list.map((t) => (
                 <div key={t.id} className={`ds-task${t.status !== DONE && t.due && t.due < today ? " late" : ""}`}>
                   <button type="button" className="ds-task-main" onClick={() => setTask(t.id)}><b className="e-ellipsis">{t.title}</b><small>{t.owner ?? "sem responsável"}{t.due ? ` · prazo ${ddmm(t.due)}` : ""}</small></button>
+                  {t.status !== DONE && <ReviewBookingInline planning task={t} onChanged={onChanged} />}
                   {t.owner && <Avatar name={t.owner} size="xs" />}
                   <StatusMenu task={t} onChanged={onChanged} />
                 </div>
@@ -84,3 +87,10 @@ export function DeliveryDrawer({ row, leader, days, team, draftDay, onClose, onC
   );
 }
 
+
+/** Planejamento das avaliações: quantos materiais desta entrega ainda não têm reserva. */
+function UnbookedHint({ tasks }: { tasks: OpsTask[] }) {
+  const n = useUnbookedCount(tasks);
+  if (!n) return null;
+  return <span className="e-caption ra-hint"><Icon name="calendar" size="sm" /> {n} {n === 1 ? "material precisa" : "materiais precisam"} de avaliação e ainda não {n === 1 ? "tem" : "têm"} reserva. Agende em cada um, sem esperar ficar pronto.</span>;
+}

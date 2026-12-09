@@ -11,6 +11,7 @@ import { ROSTER } from "@/lib/clients-data";
 import { addDays, frontPeriod, frontRisk, listFrontsWithRisk, toISO, today, updateFront, updateTask, WORK_STATUSES, type Front, type FrontWithRisk, type WorkStatus } from "@/lib/workspace-data";
 import { ensureFrontWorkOrder } from "@/lib/work-orders";
 import { isDemoMode } from "@/lib/home-data";
+import { demoCloseBooking, demoSyncStatus } from "@/lib/review-agenda-data";
 
 const db = supabase as any;
 const iso = (n: number) => toISO(addDays(today(), n));
@@ -30,6 +31,8 @@ export type OpsTask = {
   orderPeriod?: { start: string | null; end: string | null } | null;
   /** Dia de entrega combinado pela liderança (o prazo passa a ser esse dia). */
   deliveryAgreedAt?: string | null;
+  /** Prazo de entrega do card (entrega) a que a tarefa pertence. */
+  orderDue?: string | null;
   status: WorkStatus;
   owner: string | null;
   due: string | null;
@@ -153,7 +156,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
   const data: any[] = [];
   for (let offset = 0; ; offset += 500) {
     let query = db.from("workspace_tasks")
-      .select("*, brands!inner(id, name, slug, status), workspace_fronts(name), workspace_work_orders(title, period_start, period_end)")
+      .select("*, brands!inner(id, name, slug, status), workspace_fronts(name), workspace_work_orders(title, period_start, period_end, internal_due_date, requested_due_date)")
       .or("status.is.null,status.neq.arquivado", { referencedTable: "brands" })
       .order("due_date", { ascending: true, nullsFirst: false }).order("id")
       .range(offset, offset + 499);
@@ -165,7 +168,7 @@ async function fetchOpsTasks(brandId?: string): Promise<OpsTask[]> {
   }
   return ((data ?? []) as any[]).filter((t) => !t.archived_internal_step).map((t) => ({
     clientVisible: !!t.client_visible, reviewOwnerId: t.review_owner_id, reviewPriority: t.review_priority ?? 0, reviewPosition: t.review_position ?? 0, reviewAt: t.review_at,
-    id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
+    id: t.id, title: t.title, order: t.priority ?? null, brand: t.brands, frontId: t.front_id, frontName: t.workspace_fronts?.name ?? null, workOrderId: t.work_order_id, orderTitle: t.workspace_work_orders?.title ?? null, orderDue: t.workspace_work_orders ? t.workspace_work_orders.internal_due_date ?? t.workspace_work_orders.requested_due_date ?? t.workspace_work_orders.period_end ?? null : null, orderPeriod: t.workspace_work_orders ? { start: t.workspace_work_orders.period_start, end: t.workspace_work_orders.period_end } : null,
     status: t.status, owner: t.owner_name, due: t.due_date, sector: t.sector, note: t.note, requiresReview: !!t.requires_review,
     since: t.updated_at ?? t.started_at ?? nowISO(), remindedAt: null, likeMaterial: t.like_approval ? t.material_type ?? "post" : null,
     time: t.event_time, location: t.location, urgency: t.urgency, highlighted: !!t.highlighted, pinned: !!t.pinned, reviewChecklist: t.review_checklist, reviewText: t.review_text, attachments: Array.isArray(t.attachments) ? t.attachments : [], completedAt: t.completed_at, ownerId: t.owner_id, deliveryAgreedAt: t.delivery_agreed_at ?? null, dayPosition: t.day_position ?? null, offline: !!t.offline, coOwnerIds: Array.isArray(t.co_owner_ids) ? t.co_owner_ids : [],
@@ -188,7 +191,7 @@ export const EXTERNAL: WorkStatus = "Avaliação externa";
 export async function setTaskStatus(id: string, status: WorkStatus, opts: { from?: WorkStatus; override?: boolean } = {}) {
   if (isDemoMode()) {
     const t = demo().tasks.find((x) => x.id === id);
-    if (t) { t.status = status; t.since = nowISO(); t.completedAt = status === DONE ? toISO(today()) : null; }
+    if (t) { const from = t.status; t.status = status; t.since = nowISO(); t.completedAt = status === DONE ? toISO(today()) : null; demoSyncStatus(id, from, status); }
     return;
   }
   await updateTask(id, { status, completed_at: status === DONE ? nowISO() : null, ...(status === "Iniciada" ? { started_at: nowISO() } : {}) } as never);
@@ -391,20 +394,20 @@ export async function submitInternalReview(task: OpsTask, input: { decision: "ap
   if (!isDemoMode()) {
     const { data, error } = await db.rpc("echo_decide_internal_review", { p_task: task.id, p_decision: input.decision, p_phrases: input.phrases, p_comment: input.comment, p_checklist: input.checklist });
     if (error) throw error;
-    // Qualquer pessoa da equipe pode avaliar: quem avaliou sem estar escalado passa a constar como avaliador
-    // (assim a peça segue no quadro em "Em ajuste"/"Aprovadas").
+    // O banco confere a permissão de decidir, registra quem avaliou e conclui a rodada agendada.
+    // Antes da migração da agenda, quem avaliou sem estar escalado ainda é registrado aqui.
     if (!task.reviewOwnerId) {
-      // Melhor esforço: a decisão já foi gravada; o registro do avaliador não pode desfazê-la.
       try {
         const { data: auth } = await supabase.auth.getUser();
-        if (auth.user) await db.from("workspace_tasks").update({ review_owner_id: auth.user.id }).eq("id", task.id);
-      } catch { /* segue sem registrar o avaliador */ }
+        if (auth.user) await db.from("workspace_tasks").update({ review_owner_id: auth.user.id }).eq("id", task.id).is("review_owner_id", null);
+      } catch { /* a decisão já foi gravada */ }
     }
     return data as WorkStatus;
   }
   const current = demo().tasks.find((t) => t.id === task.id);
   if (!current || current.status !== "Avaliação interna") throw new Error("A tarefa já saiu da avaliação interna. Atualize a fila.");
   if (!current.reviewOwnerId) current.reviewOwnerId = "u-helena";
+  demoCloseBooking(task.id, input.decision);
   await writeReview(task, { scope: "interna", decision: input.decision, phrases: input.phrases, comment: input.comment.trim() || null, checklist: input.checklist });
   // A aprovação interna conclui a tarefa; enviar ao cliente é uma ação manual independente.
   const next: WorkStatus = input.decision === "ajuste" ? "Ajuste" : DONE;

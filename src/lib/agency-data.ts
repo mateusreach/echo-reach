@@ -563,6 +563,9 @@ export const PERMISSION_MODULES: { key: string; label: string; actions: Permissi
   { key: "like", label: "Like (aprovação)", actions: ["visualizar", "criar", "editar", "excluir", "administrar", "comentar", "aprovar"] },
   // Liderança: entregas do mês por cliente e acordos de entrega da semana (Workspace → Liderança).
   { key: "lideranca", label: "Liderança (entregas e acordos)", actions: ["visualizar", "administrar"] },
+  // Avaliações internas: administrar = direção (configura a agenda e decide); aprovar = avaliador autorizado.
+  // Organizar a agenda não exige nenhuma delas.
+  { key: "avaliacoes", label: "Avaliações internas", actions: ["administrar", "aprovar"] },
 ];
 
 export function modulePermissionKey(moduleKey: string, action: PermissionAction): string {
