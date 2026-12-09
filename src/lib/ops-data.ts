@@ -394,6 +394,8 @@ export async function submitInternalReview(task: OpsTask, input: { decision: "ap
   if (!isDemoMode()) {
     const { data, error } = await db.rpc("echo_decide_internal_review", { p_task: task.id, p_decision: input.decision, p_phrases: input.phrases, p_comment: input.comment, p_checklist: input.checklist });
     if (error) throw error;
+    // Fecha a rodada também quando a reserva está guardada na própria tarefa (modo compatível da agenda).
+    try { await db.from("workspace_tasks").update({ review_at: null, review_position: 0 }).eq("id", task.id); } catch { /* a decisão já foi gravada */ }
     // O banco confere a permissão de decidir, registra quem avaliou e conclui a rodada agendada.
     // Antes da migração da agenda, quem avaliou sem estar escalado ainda é registrado aqui.
     if (!task.reviewOwnerId) {

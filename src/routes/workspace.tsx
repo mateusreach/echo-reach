@@ -13,12 +13,13 @@ export const Route = createFileRoute("/workspace")({ component: WorkspaceLayout 
 
 /**
  * Navegação principal do Workspace: os processos do dia a dia, em ordem de uso.
- * Hoje (quadro do dia) → Demandas → Avaliações → Agenda → Agendamentos → Clientes → Controle.
+ * Hoje (quadro do dia) → Demandas → Avaliações → Direção (pedir conversa) → Agenda → Agendamentos → Clientes → Controle.
  */
 const PRIMARY = [
   { to: "/workspace", label: "Hoje", exact: true, icon: "home" },
   { to: "/workspace/demandas", label: "Demandas", icon: "kanban" },
   { to: "/workspace/avaliacoes", label: "Avaliações", icon: "eye" },
+  { to: "/workspace/direcao", label: "Direção", icon: "compass" },
   { to: "/workspace/agenda", label: "Agenda", icon: "calendar" },
   { to: "/workspace/agendamentos", label: "Agendamentos", icon: "grid" },
   { to: "/workspace/clientes", label: "Clientes", icon: "briefcase" },

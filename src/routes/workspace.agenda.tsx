@@ -1,6 +1,7 @@
 import { useEchoSession } from "@/components/echo/session";
 import { WorkComposer } from "@/components/echo/work-composer";
 import { GoogleCalendarPanel } from "@/components/echo/google-calendar-panel";
+import { ReviewAgendaCard } from "@/components/echo/review-planner";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -76,6 +77,7 @@ function MyAgenda() {
         <Button variant={googleOpen ? "secondary" : "ghost"} icon="calendar" aria-expanded={googleOpen} onClick={() => setGoogleOpen(!googleOpen)}>Google Agenda</Button>
       </div>
       {googleOpen && <GoogleCalendarPanel />}
+      {session?.role === "team" && <ReviewAgendaCard tasks={q.data ?? []} me={me.data ?? null} myId={session.userId ?? null} onChanged={refresh} />}
       {view !== "lista" ? (
         <ScheduleView mode={view} tasks={q.data ?? []} mine={onlyMine ? isMine : null} onOpen={setOpen} onChanged={refresh} onCreate={(d) => { setCreateDate(d); setCreating(true); }} />
       ) : mine.length === 0 ? <div className="e-glass" style={{ borderRadius: "var(--r-2xl)" }}><EmptyState icon="checkCircle" title="Nada com você agora" text="Quando alguém atribuir uma tarefa a você, ela aparece aqui." /></div> : (

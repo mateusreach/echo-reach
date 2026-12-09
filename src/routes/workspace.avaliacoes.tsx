@@ -10,11 +10,12 @@ import { WORK_TONE } from "@/components/echo/blocks";
 import { StatusMenu, TaskDrawer } from "@/components/echo/task-drawer";
 import { ReviewContentView } from "@/components/echo/review-content";
 import { useAccess } from "@/components/echo/session";
+import { ReviewPlanner } from "@/components/echo/review-planner";
 import { BookReviewModal, CONDITION_TONE, activeBookingOf, useAgenda, useAgendaNow, useAgendaRefresh, useReviewRights, useReviewers } from "@/components/echo/review-agenda";
 import { REVIEW_PHRASES } from "@/lib/workspace-data";
-import { daysSince, listTaskReviews, listOpsTasks, registerOutsideApproval, remindClient, submitInternalReview, taskContext, DONE, type OpsTask } from "@/lib/ops-data";
+import { daysSince, listTaskReviews, listOpsTasks, myName, registerOutsideApproval, remindClient, submitInternalReview, taskContext, DONE, type OpsTask } from "@/lib/ops-data";
 import { loadIdentity } from "@/lib/brand-settings-data";
-import { AGENDA_MISSING, moveBooking, saveAgendaSettings, saveWindows } from "@/lib/review-agenda-data";
+import { moveBooking, saveAgendaSettings, saveWindows } from "@/lib/review-agenda-data";
 import {
   addDaysISO, bookingCondition, CONDITION_LABEL, dayName, dayShort, ddmm, isPending, isWorkday, loadOf, mondayOfISO, nextReady, openSlots, orderedWindows, queueOf, readyAfterWindow,
   slotText, stageLabel, WINDOW_KEYS, windowHours, type Booking, type ReviewWindow, type WindowKey, type ZonedNow,
@@ -23,19 +24,23 @@ import type { Agenda } from "@/lib/review-agenda-data";
 
 export const Route = createFileRoute("/workspace/avaliacoes")({
   head: () => ({ meta: [{ title: "Avaliações · Workspace · Echo" }, { name: "description", content: "Agenda das avaliações internas e materiais com o cliente." }] }),
-  validateSearch: (s: Record<string, unknown>): { avaliar?: string } => ({ avaliar: typeof s.avaliar === "string" ? s.avaliar : undefined }),
+  validateSearch: (s: Record<string, unknown>): { avaliar?: string; aba?: Tab } => ({
+    avaliar: typeof s.avaliar === "string" ? s.avaliar : undefined,
+    aba: ["agendar", "hoje", "semana", "historico", "cliente", "configurar"].includes(String(s.aba)) ? (s.aba as Tab) : undefined,
+  }),
   component: Reviews,
 });
 
 /**
  * Avaliações internas como agenda:
+ * - Agendar: cada pessoa encaixa o que precisa de avaliação nos dias (manhã/tarde) da semana.
  * - Hoje: as quatro janelas do dia, cada uma com a fila na ordem de avaliação (previstos e prontos juntos).
  * - Semana: distribuição e ocupação por dia e janela.
  * - Pendências e "Prontos sem agendamento" sempre visíveis: nada some por falta de reserva.
  * - Histórico (ajustes e aprovados) e "Com o cliente" (avaliação externa) seguem como antes.
  * - Configurar (direção): horários, dias, capacidade e avaliador padrão.
  */
-type Tab = "hoje" | "semana" | "historico" | "cliente" | "configurar";
+type Tab = "agendar" | "hoje" | "semana" | "historico" | "cliente" | "configurar";
 const ADJUST = ["Ajustar texto", "Ajustar informação", "Ajustar estratégia", "Ajustar CTA", "Rever briefing", "Rever formato", "Falta informação", "Precisa complementar"];
 const FORMAT_OF: Record<string, string> = { carrossel: "carrossel", post: "estatico", peca: "estatico", stories: "stories", video: "stories" };
 const ord = (n: number) => `${n}º`;
@@ -45,13 +50,14 @@ function Reviews() {
   const { session } = useAccess();
   const rights = useReviewRights();
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>("hoje");
-  const [open, setOpen] = useState<string | null>(null);
   const search = Route.useSearch();
+  const [tab, setTab] = useState<Tab>(search.aba ?? "hoje");
+  const [open, setOpen] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(search.avaliar ?? null);
   const [outside, setOutside] = useState<OpsTask | null>(null);
   useEffect(() => setReady(true), []);
   const q = useQuery({ queryKey: ["ops-tasks"], queryFn: listOpsTasks, enabled: ready });
+  const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: ready, staleTime: Infinity });
   const agenda = useAgenda();
   const refreshAll = useAgendaRefresh();
   const now = useAgendaNow(agenda.data?.settings.timezone ?? "America/Sao_Paulo");
@@ -82,6 +88,7 @@ function Reviews() {
   return (
     <div className="stack-lg">
       <LineTabs<Tab> value={tab} onChange={setTab} items={[
+        ...(rights.canOrganize ? [{ value: "agendar" as const, label: "Agendar", icon: "plus" as const }] : []),
         { value: "hoje", label: "Hoje", icon: "clock", count: active.filter((b) => b.date === now.date).length },
         { value: "semana", label: "Semana", icon: "calendar" },
         { value: "historico", label: "Ajustes e aprovados", icon: "history" },
@@ -89,7 +96,7 @@ function Reviews() {
         ...(rights.isDirector ? [{ value: "configurar" as const, label: "Configurar", icon: "sliders" as const }] : []),
       ]} />
 
-      {!a.available && (tab === "hoje" || tab === "semana" || tab === "configurar") && <div className="ra-full" role="alert"><Icon name="alert" size="sm" /><span>{AGENDA_MISSING} Enquanto isso, os materiais prontos seguem listados abaixo.</span></div>}
+      {tab === "configurar" && a.mode === "compat" && <div className="ra-full" role="status"><Icon name="info" size="sm" /><span>A agenda já está funcionando: segunda a sexta, quatro janelas por dia (início e final da manhã, início e final da tarde), sem limite de capacidade. Para mudar horários, dias e capacidade, o banco precisa da atualização 20261209090000.</span></div>}
 
       {(tab === "hoje" || tab === "semana") && <>
         <div className="ra-summary">
@@ -106,6 +113,7 @@ function Reviews() {
           : <WeekView agenda={a} tasks={all} now={now} canOrganize={rights.canOrganize} onOpen={setOpen} onChanged={refresh} />)}
       </>}
 
+      {tab === "agendar" && <ReviewPlanner tasks={all} me={me.data ?? null} myId={session?.userId ?? null} onOpen={setOpen} onChanged={refresh} />}
       {tab === "historico" && <History all={all} onOpen={setOpen} onChanged={refresh} />}
       {tab === "cliente" && (
         <div className="stack">
@@ -123,7 +131,7 @@ function Reviews() {
           ))}
         </div>
       )}
-      {tab === "configurar" && rights.isDirector && a.available && <AgendaSettingsPanel agenda={a} onSaved={refresh} />}
+      {tab === "configurar" && rights.isDirector && a.mode !== "compat" && <AgendaSettingsPanel agenda={a} onSaved={refresh} />}
 
       <ReviewDrawer task={reviewTask} canDecide={rights.canDecide} booking={reviewTask ? activeBookingOf(a, reviewTask.id) : null} agenda={a} now={now}
         onClose={() => setReviewing(null)} onDone={(id) => { refresh(); goNext(id); }} onOpen={() => reviewTask && setOpen(reviewTask.id)} />

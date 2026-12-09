@@ -202,10 +202,10 @@ export function BookReviewModal({ task, booking, open, onClose, onDone, preset }
           <Select label="Avaliador" value={reviewer} onChange={setReviewer} icon="eye"
             options={[...(reviewer && !reviewers.some((p) => p.id === reviewer) ? [{ value: reviewer, label: nameOf(reviewer) ?? "Avaliador" }] : []), ...reviewers.map((p) => ({ value: p.id, label: `${p.name}${p.id === def.data ? " · padrão" : ""}` })), ...(reviewers.length ? [] : [{ value: "", label: "Direção (padrão)" }])]}
             placeholder="Direção (padrão)" />
-          <Select label="Etapa" value={stage} disabled={!!booking} onChange={(v) => setStage(v as Stage)} options={STAGES.map((s) => ({ value: s.value, label: s.label }))} />
+          <Select label="Etapa" value={stage} disabled={!!booking || a?.mode === "compat"} onChange={(v) => setStage(v as Stage)} options={STAGES.map((s) => ({ value: s.value, label: s.label }))} />
         </div>
         {queue.length > 0 && <Checkbox checked={top} onChange={setTop} label={<span>Urgência: colocar no topo da fila <span className="e-caption">· hoje há {queue.length} {queue.length === 1 ? "material" : "materiais"} nesta janela</span></span>} />}
-        <TextArea label="Observação" optional rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        {a?.mode !== "compat" && <TextArea label="Observação" optional rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
         <span className="e-caption ra-hint"><Icon name="info" size="sm" /><span>Agendar não muda o status: o material aparece como <b>Previsto</b> e vira <b>Pronto para avaliar</b> quando for para “Avaliação interna”.</span></span>
       </div>
     </Modal>

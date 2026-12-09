@@ -72,6 +72,26 @@ export const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay
 export const mondayOfISO = (iso: string) => addDaysISO(iso, -((weekdayOf(iso) + 6) % 7));
 const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null);
 
+// ----- Modo compatível (banco sem as tabelas da agenda) ---------------------------------------
+// A reserva fica na própria tarefa: review_at guarda dia + janela (um horário de referência no
+// fuso da agenda), review_owner_id o avaliador e review_position a ordem na fila.
+const SLOT_TIME: Record<WindowKey, string> = { manha_inicio: "08:00", manha_fim: "10:30", tarde_inicio: "13:30", tarde_fim: "16:00" };
+/** Deslocamento do fuso (ex.: "-03:00") numa data, para gravar o horário de referência. */
+function offsetOf(timezone: string, iso: string) {
+  try {
+    const name = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "longOffset" }).formatToParts(new Date(`${iso}T15:00:00Z`)).find((p) => p.type === "timeZoneName")?.value ?? "GMT-03:00";
+    const m = name.match(/GMT([+-]\d{2}):?(\d{2})?/);
+    return m ? `${m[1]}:${m[2] ?? "00"}` : "+00:00";
+  } catch { return "-03:00"; }
+}
+export const encodeSlot = (date: string, window: WindowKey, timezone = DEFAULT_TIMEZONE) => `${date}T${SLOT_TIME[window]}:00${offsetOf(timezone, date)}`;
+/** Lê dia e janela de um review_at (vale também para horários exatos antigos da fila). */
+export function decodeSlot(at: string, timezone = DEFAULT_TIMEZONE): { date: string; window: WindowKey } {
+  const z = zonedNow(timezone, new Date(at));
+  const window: WindowKey = z.time < "10:00" ? "manha_inicio" : z.time < "12:00" ? "manha_fim" : z.time < "15:00" ? "tarde_inicio" : "tarde_fim";
+  return { date: z.date, window };
+}
+
 /** A janela já terminou? Sem horário configurado, termina no fim do dia. */
 export function windowEnded(date: string, w: Pick<ReviewWindow, "end"> | undefined, now: ZonedNow) {
   if (date < now.date) return true;
@@ -166,6 +186,30 @@ export function suggestSlots(task: AgendaTask, settings: AgendaSettings, windows
       const reason = ready ? "Já está pronto" : task.due && s.date === task.due ? "No dia previsto para concluir" : task.due && s.date > task.due ? "Depois da previsão de conclusão" : "Próxima janela com vaga";
       return { ...s, late, reason: late ? `${reason} · passa do prazo de entrega` : reason };
     });
+}
+
+/** Ordem natural das etapas de uma demanda (briefing antes da arte, arte antes do vídeo…). */
+export const STAGE_ORDER: Stage[] = ["briefing", "roteiro", "pauta", "arte", "video", "legenda", "outro"];
+export type Proposal = { taskId: string; date: string; window: WindowKey };
+/**
+ * Encaixa várias etapas em sequência: cada uma na próxima janela com vaga depois da anterior
+ * (e não antes da sua própria previsão de conclusão). Só propõe — nada é reservado sem confirmar.
+ */
+export function planSequence(tasks: AgendaTask[], settings: AgendaSettings, windows: ReviewWindow[], list: Booking[], now: ZonedNow, from?: Proposal | null): Proposal[] {
+  const ordered = [...tasks].sort((a, b) => STAGE_ORDER.indexOf(stageOf(a.title, a.likeMaterial)) - STAGE_ORDER.indexOf(stageOf(b.title, b.likeMaterial)) || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  const taken: Booking[] = [...list];
+  const out: Proposal[] = [];
+  let after: { date: string; window: WindowKey } | null = from ?? null;
+  for (const t of ordered) {
+    const start = t.status === READY_STATUS ? now.date : t.due && t.due > now.date ? t.due : now.date;
+    const slots = openSlots(settings, windows, taken, now, { from: after && after.date > start ? after.date : start, days: 28 });
+    const slot = slots.find((s) => !s.load.full && (!after || s.date > after.date || (s.date === after.date && WINDOW_KEYS.indexOf(s.window) > WINDOW_KEYS.indexOf(after.window))));
+    if (!slot) continue;
+    out.push({ taskId: t.id, date: slot.date, window: slot.window });
+    taken.push({ id: `p-${t.id}`, taskId: t.id, brandId: "", stage: "outro", round: 1, date: slot.date, window: slot.window, position: 999, reviewerId: null, note: null, state: "ativo", outcome: null, readyAt: null, createdAt: "", createdBy: null, closedAt: null, cancelReason: null });
+    after = slot;
+  }
+  return out;
 }
 
 /** Outras janelas com vaga quando a escolhida está cheia (para avisar sem remanejar ninguém). */

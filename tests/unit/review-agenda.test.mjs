@@ -82,4 +82,24 @@ assert.equal(L.suggestBooking({ id: "1", title: "Artes", status: "Parada", due: 
 assert.equal(L.suggestBooking({ id: "1", title: "Artes", status: "Parada", due: "2026-12-11" }, "2026-12-09"), false, "parado não gera aviso");
 assert.equal(L.suggestBooking({ id: "1", title: "Artes", status: "Iniciada" }, "2026-12-09"), true);
 
+
+// Sequência: briefing → arte → vídeo, cada um numa janela depois da anterior.
+{
+  const now = { date: "2026-12-09", time: "09:00" };
+  const seq = L.planSequence([
+    { id: "v", title: "Vídeos · Feed", status: "Iniciada" },
+    { id: "b", title: "Briefing · Feed", status: "Iniciada" },
+    { id: "a", title: "Artes · Feed", status: "Parada", due: "2026-12-10" },
+  ], L.DEFAULT_SETTINGS, L.defaultWindows(), [], now);
+  assert.equal(JSON.stringify(seq.map((p) => p.taskId)), JSON.stringify(["b", "a", "v"]));
+  assert.equal(JSON.stringify([seq[0].date, seq[0].window]), JSON.stringify(["2026-12-09", "manha_inicio"]));
+  assert.equal(JSON.stringify([seq[1].date, seq[1].window]), JSON.stringify(["2026-12-10", "manha_inicio"]), "arte respeita a própria previsão");
+  assert.equal(JSON.stringify([seq[2].date, seq[2].window]), JSON.stringify(["2026-12-10", "manha_fim"]), "vídeo vem depois da arte");
+}
+// Modo compatível: dia + janela guardados num horário de referência e lidos de volta.
+for (const k of L.WINDOW_KEYS) {
+  const at = L.encodeSlot("2026-12-10", k);
+  assert.equal(JSON.stringify(L.decodeSlot(at)), JSON.stringify({ date: "2026-12-10", window: k }));
+}
+assert.equal(JSON.stringify(L.decodeSlot("2026-12-10T17:40:00-03:00")), JSON.stringify({ date: "2026-12-10", window: "tarde_fim" }), "horário exato antigo vira janela");
 console.log("review-agenda: ok");
