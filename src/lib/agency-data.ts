@@ -254,8 +254,8 @@ export const EVENT_STATUSES = [
 ] as const;
 
 export async function listAgencyEvents(): Promise<AgencyEvent[]> {
-  // Pedidos de "Direção estratégica" usam a mesma tabela (category "direcao.*") e ficam fora dos eventos.
-  const { data, error } = await db.from("agency_events").select("*").not("category", "like", "direcao.%").order("event_date");
+  // Pedidos de "Direção estratégica" (category "direcao.*") e ocorrências de rotina ("rotina.*") usam a mesma tabela e ficam fora dos eventos.
+  const { data, error } = await db.from("agency_events").select("*").not("category", "like", "direcao.%").not("category", "like", "rotina.%").order("event_date");
   if (error) throw error;
   return (data ?? []) as AgencyEvent[];
 }

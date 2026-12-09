@@ -99,7 +99,7 @@ assert.ok(inv.from <= inv.to, 'fim antes do início é corrigido');
 
 // ----- Digitação de datas ------------------------------------------------------------------
 const controls = load('components/echo/controls.tsx', {}, true);
-const { maskDate, parseDate } = controls;
+const { maskDate, parseDate, typeInSegment, maskTime, parseTime } = controls;
 // Digitando devagar, caractere a caractere: "1" não vira data; "13" fica 13.
 let t = '';
 for (const ch of '13122026') t = maskDate(t + ch, false);
@@ -121,4 +121,24 @@ assert.equal(parseDate('31/02/2026').kind, 'invalid');
 assert.equal(parseDate('').kind, 'empty');
 // Sem fuso: o dia digitado é o dia salvo.
 assert.equal(parseDate('01/01/2027').iso, '2027-01-01');
+// Trocar só o dia de uma data completa: 09/12/2026 → digita 1 e 0 → 10/12/2026, e o cursor vai para o mês.
+{
+  let r = typeInSegment('09/12/2026', 0, '', '1');
+  assert.equal(r.text, '01/12/2026'); assert.equal(r.next, 0, '1 ainda espera o próximo número');
+  r = typeInSegment(r.text, 0, r.buf, '0');
+  assert.equal(r.text, '10/12/2026'); assert.equal(r.next, 1, 'completa e passa para o mês');
+  assert.equal(typeInSegment('09/12/2026', 0, '', '5').text, '05/12/2026', '5 já completa o dia');
+  assert.equal(typeInSegment('09/12/2026', 0, '3', '9').text, '09/12/2026', '39 não existe: fica 09');
+  const m = typeInSegment('09/12/2026', 1, '', '3'); assert.equal(m.text, '09/03/2026'); assert.equal(m.next, 2);
+  assert.equal(typeInSegment('09/12/2026', 2, '', '2').text, '09/12/2', 'ano novo começa a ser digitado');
+}
+// Sem precisar digitar o ano: usa o ano (e o mês) da data atual do campo.
+assert.equal(parseDate('10/12', '2026-12-09').iso, '2026-12-10');
+assert.equal(parseDate('10', '2026-12-09').iso, '2026-12-10');
+assert.equal(parseDate('10/', '2026-12-09').iso, '2026-12-10');
+assert.equal(parseDate('13/1').kind, 'incomplete', 'sem base continua pedindo a data completa');
+// Horário digitado (campo do Echo, sem o seletor nativo): 9, 930, 0930 e 09:30.
+assert.equal(parseTime('9'), '09:00'); assert.equal(parseTime('930'), '09:30'); assert.equal(parseTime('0930'), '09:30');
+assert.equal(parseTime('09:30'), '09:30'); assert.equal(parseTime(''), ''); assert.equal(parseTime('25:00'), null); assert.equal(parseTime('10:75'), null);
+assert.equal(maskTime('09'), '09:'); assert.equal(maskTime('9'), '09:'); assert.equal(maskTime('930'), '09:30'); assert.equal(maskTime('1'), '1'); assert.equal(maskTime('0930'), '09:30'); assert.equal(maskTime('09:3'), '09:3');
 console.log('operação (rotinas, períodos, datas): ok');

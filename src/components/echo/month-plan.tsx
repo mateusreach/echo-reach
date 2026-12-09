@@ -184,7 +184,7 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
     <div className="mplan-pane">
       <form className="mplan-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <DateInput compact inputClassName="mplan-date" aria-label="Data da gravação" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
-        <input type="time" className="mplan-date" aria-label="Horário" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+        <InlineTime className="mplan-date" aria-label="Horário" value={f.time} onCommit={(v) => setF({ ...f, time: v ?? "" })} />
         <Field aria-label="O que será gravado" placeholder="O que será gravado (ex.: Reels do lançamento)" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         <Field aria-label="Local" icon="pin" placeholder="Local" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} />
         <Button type="submit" icon="plus">Adicionar</Button>

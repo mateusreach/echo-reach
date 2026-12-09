@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-import { buildICS, routineOccurrences, type FeedItem } from "@/lib/ical";
+import { buildICS, expandRoutineRow, occFromEvent, ROUTINE_OCC_CATEGORY, routineOccurrences, type FeedItem } from "@/lib/ical";
 import { datesBetween, DEFAULT_SETTINGS } from "@/lib/commercial-dates";
 
 /**
@@ -37,8 +37,14 @@ export const Route = createFileRoute("/agenda-echo/$token")({
         ]);
         // Mesmas regras de Hoje e da Agenda: feriados nacionais + folgas da equipe; canceladas saem; adiadas vão para o novo dia.
         const off = new Set<string>([...datesBetween(from, to, { agency: DEFAULT_SETTINGS }).filter((h) => h.kind === "feriado").map((h) => h.start), ...((daysOff.data ?? []) as any[]).map((d) => d.day)]);
-        const occ = new Map<string, any>(((occRows.error ? [] : occRows.data) ?? []).map((o: any) => [`${o.routine_id}|${o.occurrence_date}`, o]));
-        const routineItems = ((routines.data ?? []) as any[]).filter((r) => !r.people?.length || r.people.includes(uid) || r.owner_id === uid).flatMap((r) => {
+        // Sem a tabela de ocorrências, elas ficam em agency_events (mesmo formato depois de convertidas).
+        let occList: any[] = occRows.error ? [] : (occRows.data ?? []);
+        if (occRows.error && org) {
+          const ev = await admin.from("agency_events").select("title, event_date, status, description, updated_at").eq("organization_id", org).eq("category", ROUTINE_OCC_CATEGORY).gte("event_date", new Date(now.getTime() - 90 * 86400000).toISOString().slice(0, 10)).lte("event_date", to);
+          occList = (ev.data ?? []).map(occFromEvent);
+        }
+        const occ = new Map<string, any>(occList.map((o: any) => [`${o.routine_id}|${o.occurrence_date}`, o]));
+        const routineItems = ((routines.data ?? []) as any[]).map(expandRoutineRow).filter((r) => !r.people?.length || r.people.includes(uid) || r.owner_id === uid).flatMap((r) => {
           const time = r.start_time ? String(r.start_time).slice(0, 5) : null;
           const desc = `${r.kind === "tarefa" ? "Tarefa recorrente" : "Rotina da equipe"} · Echo${r.description ? `\n${r.description}` : ""}`;
           const normal = routineOccurrences(r, from, to, off).filter((o) => { const row = occ.get(`${r.id}|${o.ruleDate}`); return !row?.moved_to && row?.status !== "cancelada"; })

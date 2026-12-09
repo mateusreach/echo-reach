@@ -235,3 +235,28 @@ export function buildICS(name: string, items: FeedItem[], now = new Date()): str
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";
 }
+
+// ----- Rotinas sem a atualização do banco "rotinas recorrentes" ------------------------------
+// O banco antigo só aceita semanal/quinzenal/mensal e não tem as colunas novas. Enquanto isso, a regra
+// completa (todo dia, dias úteis, dias da semana, tipo, fim, responsável…) vai num marcador no fim da
+// descrição, e as ocorrências (concluir, adiar, cancelar) vão em agency_events (category "rotina.ocorrencia").
+export const ROUTINE_MARK = /\n*\[\[echo-rotina:(\{[\s\S]*\})\]\]\s*$/;
+export const ROUTINE_OCC_CATEGORY = "rotina.ocorrencia";
+/** Aplica a regra guardada no marcador (se houver) e devolve a descrição limpa. */
+export function expandRoutineRow<T extends { description?: string | null }>(r: T): T {
+  const m = String(r.description ?? "").match(ROUTINE_MARK);
+  if (!m) return r;
+  try {
+    const extra = JSON.parse(m[1]);
+    return { ...r, ...extra, description: String(r.description).replace(ROUTINE_MARK, "").trim() || null };
+  } catch { return r; }
+}
+/** Ocorrência registrada em agency_events → mesmo formato de team_routine_occurrences. */
+export function occFromEvent(e: { title: string; event_date: string; status: string; event_time?: string | null; description?: string | null; updated_at?: string | null }) {
+  let x: Record<string, any> = {};
+  try { x = JSON.parse(e.description ?? "{}") ?? {}; } catch { /* vazio */ }
+  return {
+    routine_id: e.title, occurrence_date: String(e.event_date).slice(0, 10), status: e.status, moved_to: x.moved_to ?? null, moved_time: x.moved_time ?? null,
+    note: x.note ?? null, reason: x.reason ?? null, done_by: x.done_by ?? [], done_at: x.done_at ?? null, started_at: x.started_at ?? null, updated_at: e.updated_at ?? null,
+  };
+}

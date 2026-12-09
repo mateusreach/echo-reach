@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isDemoMode } from "./home-data";
 import { myOrganizationId } from "./agency-data";
-import { routineOccurrences, type AgendaEvent, type OffDayPolicy, type RoutineFrequency } from "./ical";
+import { expandRoutineRow, occFromEvent, ROUTINE_MARK, ROUTINE_OCC_CATEGORY, routineOccurrences, type AgendaEvent, type OffDayPolicy, type RoutineFrequency } from "./ical";
 import { addDays, toISO, today } from "./workspace-data";
 import { listOpsTasks } from "./ops-data";
 
@@ -102,7 +102,6 @@ export const OFF_DAY_POLICIES: { value: OffDayPolicy; label: string; hint: strin
   { value: "pular", label: "Pula", hint: "Não acontece nesse dia." },
   { value: "adiar", label: "Vai para o próximo dia útil", hint: "Passa para o dia útil seguinte." },
 ];
-const MIGRATION_MSG = "Esta opção precisa da atualização do banco “rotinas recorrentes”, que ainda não foi aplicada. Rotinas semanais, quinzenais e mensais de compromisso já funcionam.";
 
 const base = { weekdays: [], end_date: null, kind: "compromisso" as const, completion: "equipe" as const, owner_id: null, brand_ids: [], off_days: "manter" as const, parent_id: null, created_at: "2026-01-01T00:00:00Z" };
 let demoRoutines: Routine[] | null = null;
@@ -113,12 +112,12 @@ const demoR = () => (demoRoutines ??= [
   { ...base, id: "r4", title: "Checar posts e agendamentos", description: "Conferir se os posts do dia saíram e se a grade de amanhã está agendada.", frequency: "dias_uteis", weekday: null, month_day: null, start_date: "2026-11-30", start_time: "10:00", duration_min: 30, people: [], active: true, kind: "tarefa", completion: "equipe", owner_id: "u-helena", created_at: "2026-11-30T09:00:00Z" },
 ]);
 
-const rowOf = (r: any): Routine => ({
+const rowOf = (raw: any): Routine => { const r = expandRoutineRow(raw); return {
   id: r.id, title: r.title, description: r.description, frequency: r.frequency, weekday: r.weekday, month_day: r.month_day, start_date: r.start_date,
   start_time: r.start_time ? String(r.start_time).slice(0, 5) : null, duration_min: r.duration_min, people: r.people ?? [], active: r.active,
   weekdays: r.weekdays ?? [], end_date: r.end_date ?? null, kind: r.kind ?? "compromisso", completion: r.completion ?? "equipe", owner_id: r.owner_id ?? null,
   brand_ids: r.brand_ids ?? [], off_days: r.off_days ?? "manter", parent_id: r.parent_id ?? null, created_at: r.created_at ?? null,
-});
+}; };
 
 export async function listRoutines(): Promise<Routine[]> {
   if (isDemoMode()) return structuredClone(demoR());
@@ -149,6 +148,21 @@ export function normalizeRoutine(input: RoutineInput) {
 }
 const LEGACY = ["title", "description", "frequency", "weekday", "month_day", "start_date", "start_time", "duration_min", "people", "active"] as const;
 const needsNewSchema = (r: ReturnType<typeof normalizeRoutine>) => !["semanal", "quinzenal", "mensal"].includes(r.frequency) || r.kind !== "compromisso" || !!r.end_date || !!r.owner_id || r.brand_ids.length > 0 || r.off_days !== "manter";
+/** Banco sem as colunas novas: grava a regra antiga + a regra completa num marcador no fim da descrição. */
+const EXTRA = ["frequency", "weekday", "weekdays", "end_date", "kind", "completion", "owner_id", "brand_ids", "off_days", "parent_id"] as const;
+function legacyPayload(row: ReturnType<typeof normalizeRoutine>) {
+  const out: Record<string, unknown> = Object.fromEntries(LEGACY.map((k) => [k, (row as any)[k]]));
+  const desc = (row.description ?? "").replace(ROUTINE_MARK, "").trim();
+  out.description = desc || null;
+  if (!needsNewSchema(row)) return out;
+  if (!["semanal", "quinzenal", "mensal"].includes(row.frequency)) {
+    out.frequency = "semanal";
+    out.weekday = row.weekday ?? row.weekdays?.[0] ?? 1;
+  }
+  const extra = Object.fromEntries(EXTRA.map((k) => [k, (row as any)[k] ?? null]));
+  out.description = `${desc ? `${desc}\n\n` : ""}[[echo-rotina:${JSON.stringify(extra)}]]`;
+  return out;
+}
 const missingColumn = (e: any) => /column|schema cache|does not exist|42703|PGRST204/i.test(`${e?.code ?? ""} ${e?.message ?? ""}`);
 
 /** Grava a rotina. Se o banco ainda não tem as colunas novas, grava só o que ele entende (ou explica o que falta). */
@@ -167,10 +181,7 @@ export async function saveRoutine(id: string | null, input: RoutineInput): Promi
     return { error, id: data?.id as string };
   };
   let res = await write(row);
-  if (res.error && missingColumn(res.error)) {
-    if (needsNewSchema(row)) throw new Error(MIGRATION_MSG);
-    res = await write(Object.fromEntries(LEGACY.map((k) => [k, (row as any)[k]])));
-  }
+  if (res.error && missingColumn(res.error)) res = await write(legacyPayload(row));
   if (res.error) throw res.error;
   return res.id;
 }
@@ -223,7 +234,7 @@ const missingTable = (e: any) => /42P01|PGRST205|does not exist|schema cache|Cou
 export async function listOccurrenceRows(from: string, to: string): Promise<{ rows: OccRow[]; missing: boolean }> {
   if (isDemoMode()) return { rows: structuredClone(demoOcc.filter((o) => (o.occurrence_date >= from && o.occurrence_date <= to) || (o.moved_to && o.moved_to >= from && o.moved_to <= to))), missing: false };
   const { data, error } = await db.from("team_routine_occurrences").select("*").or(`and(occurrence_date.gte.${from},occurrence_date.lte.${to}),and(moved_to.gte.${from},moved_to.lte.${to})`);
-  if (error) { if (missingTable(error)) return { rows: [], missing: true }; throw error; }
+  if (error) { if (missingTable(error)) return { rows: await compatOccRows(from, to), missing: false }; throw error; }
   return { rows: (data ?? []).map(occOf), missing: false };
 }
 
@@ -239,7 +250,7 @@ export async function saveOccurrence(routineId: string, ruleDate: string, patch:
   }
   const organization_id = await myOrganizationId();
   const { error } = await db.from("team_routine_occurrences").upsert({ organization_id, routine_id: routineId, occurrence_date: ruleDate, ...patch }, { onConflict: "routine_id,occurrence_date" });
-  if (error) { if (missingTable(error)) throw new Error("Concluir, adiar e cancelar rotinas precisa da atualização do banco “rotinas recorrentes”, que ainda não foi aplicada."); throw error; }
+  if (error) { if (missingTable(error)) return compatSaveOcc(organization_id, routineId, ruleDate, patch); throw error; }
 }
 
 export type Occurrence = {
@@ -324,4 +335,26 @@ export function useAgendaExtras(from: string, to: string, userId?: string | null
     })),
   ];
   return { events, google: google.data, googleError: google.data?.error ?? null, loading: google.isLoading || occ.loading };
+}
+
+// ----- Ocorrências sem a tabela nova: guardadas em agency_events (category "rotina.ocorrencia") ------
+async function compatOccRows(from: string, to: string): Promise<OccRow[]> {
+  // Adiadas podem vir de dias anteriores: busca uma margem e filtra pelo dia previsto ou pelo novo dia.
+  const back = toISO(addDays(new Date(`${from}T12:00:00`), -60));
+  const { data, error } = await db.from("agency_events").select("title, event_date, status, description, updated_at").eq("category", ROUTINE_OCC_CATEGORY).gte("event_date", back).lte("event_date", to);
+  if (error) throw error;
+  return (data ?? []).map((e: any) => occFromEvent(e) as OccRow)
+    .filter((o: OccRow) => (o.occurrence_date >= from && o.occurrence_date <= to) || (!!o.moved_to && o.moved_to >= from && o.moved_to <= to));
+}
+async function compatSaveOcc(organizationId: string | null, routineId: string, ruleDate: string, patch: OccPatch) {
+  const found = await db.from("agency_events").select("id, title, event_date, status, description, updated_at").eq("category", ROUTINE_OCC_CATEGORY).eq("title", routineId).eq("event_date", ruleDate).order("created_at").limit(1);
+  if (found.error) throw found.error;
+  const cur = found.data?.[0] ? (occFromEvent(found.data[0]) as OccRow) : null;
+  const next = { ...(cur ?? { status: "pendente", moved_to: null, moved_time: null, note: null, reason: null, done_by: [], done_at: null, started_at: null }), ...patch };
+  const { status, ...rest } = next as OccRow;
+  const description = JSON.stringify({ moved_to: rest.moved_to, moved_time: rest.moved_time, note: rest.note, reason: rest.reason, done_by: rest.done_by ?? [], done_at: rest.done_at, started_at: rest.started_at });
+  const res = found.data?.[0]
+    ? await db.from("agency_events").update({ status, description }).eq("id", found.data[0].id)
+    : await db.from("agency_events").insert({ category: ROUTINE_OCC_CATEGORY, title: routineId, event_date: ruleDate, status, description, organization_id: organizationId });
+  if (res.error) throw new Error(res.error.message);
 }

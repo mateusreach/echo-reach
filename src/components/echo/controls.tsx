@@ -14,6 +14,11 @@ export function Field({ label, help, error, optional, icon, suffix, pill, loadin
   // Datas usam o campo próprio do Echo: guarda o que está sendo digitado e só entrega a data
   // completa e válida (ao sair do campo, Enter ou escolha no calendário). Quem usa Field
   // continua recebendo e.target.value no formato AAAA-MM-DD ("" quando apagada).
+  if (type === "time") {
+    const { value, onChange, disabled, autoFocus } = rest;
+    return <TimeInput label={label} help={help} error={error} optional={optional} className={className} value={typeof value === "string" ? value.slice(0, 5) : ""} disabled={disabled} autoFocus={autoFocus} aria-label={rest["aria-label"]}
+      onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as React.ChangeEvent<HTMLInputElement>)} />;
+  }
   if (type === "date") {
     const { value, onChange, min, max, disabled, autoFocus, required } = rest;
     return <DateInput label={label} help={help} error={error} optional={optional} className={className} value={typeof value === "string" ? value : ""} min={typeof min === "string" ? min : undefined} max={typeof max === "string" ? max : undefined} disabled={disabled} autoFocus={autoFocus} clearable={optional || !required} aria-label={rest["aria-label"]}
@@ -101,11 +106,43 @@ export function maskDate(raw: string, deleting = false): string {
   return out;
 }
 
+/** Partes da data dd/mm/aaaa: dia [0,2), mês [3,5), ano [6,10). */
+export const DATE_SEGS: [number, number][] = [[0, 2], [3, 5], [6, 10]];
+export const segAt = (pos: number): 0 | 1 | 2 => (pos <= 2 ? 0 : pos <= 5 ? 1 : 2);
+/**
+ * Digitar numa parte de uma data completa (como os campos de data nativos): troca só aquela parte.
+ * Dia: "1" fica 01 esperando o próximo número; "10" completa e passa para o mês ("4"…"9" completam na hora).
+ * Mês: igual, com "2"…"9" completando na hora. Ano: o primeiro número começa um ano novo, digitado até o fim.
+ */
+export function typeInSegment(text: string, seg: 0 | 1 | 2, buf: string, digit: string): { text: string; buf: string; next: 0 | 1 | 2 | null } {
+  const [a, b] = DATE_SEGS[seg];
+  if (seg === 2) return { text: `${text.slice(0, 6)}${digit}`, buf: "", next: null };
+  const typed = (buf + digit).slice(-2);
+  const limit = seg === 0 ? 3 : 1;
+  if (typed.length === 1) {
+    const val = `0${typed}`;
+    const done = +typed > limit;
+    return { text: text.slice(0, a) + val + text.slice(b), buf: done ? "" : typed, next: done ? ((seg + 1) as 1 | 2) : seg };
+  }
+  const max = seg === 0 ? 31 : 12;
+  const val = +typed >= 1 && +typed <= max ? typed : `0${typed[1]}`;
+  return { text: text.slice(0, a) + val + text.slice(b), buf: "", next: (seg + 1) as 1 | 2 };
+}
+
 export type DateParse = { kind: "empty" } | { kind: "ok"; iso: string } | { kind: "incomplete"; message: string } | { kind: "invalid"; message: string };
-/** Lê 13/11/2026, 13/11/26, 3/11/2026, 13.11.2026 ou 2026-11-13. Nunca troca uma data inválida por outra. */
-export function parseDate(text: string): DateParse {
-  const t = text.trim();
+/**
+ * Lê 13/11/2026, 13/11/26, 3/11/2026, 13.11.2026 ou 2026-11-13. Nunca troca uma data inválida por outra.
+ * Com `base` (a data atual do campo ou hoje), aceita também sem o ano ("10/12") ou só o dia ("10").
+ */
+export function parseDate(text: string, base?: string): DateParse {
+  let t = text.trim();
   if (!t) return { kind: "empty" };
+  if (base && /^\d{4}-\d{2}-\d{2}$/.test(base)) {
+    const dm = t.match(/^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s]?$/);
+    const d = t.match(/^(\d{1,2})[/.\-\s]?$/);
+    if (dm) t = `${dm[1]}/${dm[2]}/${base.slice(0, 4)}`;
+    else if (d) t = `${d[1]}/${base.slice(5, 7)}/${base.slice(0, 4)}`;
+  }
   const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   const br = t.match(/^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s](\d{2}|\d{4})$/);
   const digits = t.match(/^(\d{2})(\d{2})(\d{4})$/);
@@ -132,13 +169,17 @@ export function DateInput({ value, onChange, label, help, error, optional, clear
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const segBuf = useRef<{ seg: number; s: string } | null>(null);
   const cal = usePopover();
+  const full = (t: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(t);
+  /** Seleciona a parte (dia, mês ou ano) para a próxima digitação trocar só ela. */
+  const selectSeg = (seg: number) => requestAnimationFrame(() => { const el = input.current; if (el && document.activeElement === el) el.setSelectionRange(DATE_SEGS[seg][0], DATE_SEGS[seg][1]); });
   // Enquanto a pessoa edita, atualizações vindas de fora (recarga, outra tela) não apagam o que ela digitou.
   useEffect(() => { if (!editing) { setText(isoToBR(value)); setProblem(""); } }, [value, editing]);
   const check = (iso: string) => (min && iso < min ? `A data não pode ser antes de ${isoToBR(min)}.` : max && iso > max ? `A data não pode ser depois de ${isoToBR(max)}.` : "");
   /** Confirma o rascunho. Devolve false quando ele não pode ser salvo (o texto fica para a pessoa corrigir). */
   const commit = (raw = text): boolean => {
-    const r = parseDate(raw);
+    const r = parseDate(raw, value || localToday());
     if (r.kind === "empty") {
       if (!clearable) { setProblem("Informe uma data."); return false; }
       setProblem(""); if (value) onChange(""); return true;
@@ -151,19 +192,45 @@ export function DateInput({ value, onChange, label, help, error, optional, clear
     return true;
   };
   // Calendário fechado sem escolher (clique fora): confirma o que estava digitado, como ao sair do campo.
-  useEffect(() => { if (!cal.open && editing && document.activeElement !== input.current) { commit(); setEditing(false); } }, [cal.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!cal.open && editing && document.activeElement !== input.current) { if (commit()) setEditing(false); } }, [cal.open]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (iso: string) => { setEditing(false); setText(isoToBR(iso)); setProblem(""); if (iso !== value) onChange(iso); cal.close(); input.current?.focus(); };
   const msg = problem || error;
   const box = (
     <div className={`e-input e-date${msg ? " is-error" : ""}${disabled ? " is-disabled" : ""} ${inputClassName}`}>
-      {!compact && <Icon name="calendar" size="md" />}
       <input ref={input} id={id} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} placeholder={placeholder} value={text} disabled={disabled} autoFocus={autoFocus} maxLength={10}
         aria-label={!label ? ariaLabel : undefined} aria-invalid={msg ? true : undefined} aria-describedby={msg || help ? `${id}-h` : undefined}
-        onFocus={() => setEditing(true)}
-        onChange={(e) => { const raw = e.target.value; setText(maskDate(raw, raw.length < text.length)); if (problem) setProblem(""); }}
+        onFocus={() => { setEditing(true); segBuf.current = null; }}
+        onMouseUp={(e) => { const el = e.currentTarget; if (full(text) && el.selectionStart === el.selectionEnd) { const seg = segAt(el.selectionStart ?? 0); segBuf.current = null; el.setSelectionRange(DATE_SEGS[seg][0], DATE_SEGS[seg][1]); } }}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const deleting = raw.length < text.length;
+          // Apagar ou digitar no meio: mantém o que a pessoa fez (sem a máscara reescrever o resto); no fim, a máscara ajuda.
+          const atEnd = (e.target.selectionStart ?? raw.length) >= raw.length;
+          setText(deleting || !atEnd ? raw.replace(/[^\d/.\-\s]/g, "").slice(0, 10) : maskDate(raw, false));
+          segBuf.current = null;
+          if (problem) setProblem("");
+        }}
         onPaste={(e) => { const pasted = e.clipboardData.getData("text"); const r = parseDate(pasted); if (r.kind === "ok") { e.preventDefault(); setText(isoToBR(r.iso)); } }}
-        onBlur={(e) => { if (cal.pop.current?.contains(e.relatedTarget as Node)) return; commit(); setEditing(false); }}
+        onBlur={(e) => { if (cal.pop.current?.contains(e.relatedTarget as Node)) return; if (commit()) setEditing(false); }}
         onKeyDown={(e) => {
+          const el = e.currentTarget;
+          if (/^\d$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && full(text)) {
+            // Data completa: o número troca só a parte onde está o cursor (dia, mês ou ano).
+            e.preventDefault();
+            const seg = segAt(el.selectionStart ?? 0);
+            const buf = segBuf.current?.seg === seg ? segBuf.current.s : "";
+            const r = typeInSegment(text, seg, buf, e.key);
+            setText(r.text); if (problem) setProblem("");
+            if (r.next === null) { segBuf.current = null; requestAnimationFrame(() => input.current?.setSelectionRange(r.text.length, r.text.length)); }
+            else { segBuf.current = r.buf ? { seg, s: r.buf } : null; selectSeg(r.next); }
+            return;
+          }
+          if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.shiftKey && full(text) && el.selectionStart !== el.selectionEnd) {
+            // Com uma parte selecionada, as setas andam entre dia, mês e ano.
+            e.preventDefault(); segBuf.current = null;
+            selectSeg(Math.max(0, Math.min(2, segAt(el.selectionStart ?? 0) + (e.key === "ArrowLeft" ? -1 : 1))));
+            return;
+          }
           if (e.key === "Enter") { e.preventDefault(); commit(); }
           else if (e.key === "Escape" && (text !== isoToBR(value) || problem)) { e.preventDefault(); e.stopPropagation(); setText(isoToBR(value)); setProblem(""); }
           else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey) {
@@ -229,6 +296,65 @@ function MonthPicker({ value, min, max, onPick, onClear }: { value: string; min?
   );
 }
 
+/** Máscara de horário ao digitar no fim: "9" vira "09:", "13" vira "13:", "0930" vira "09:30". */
+export function maskTime(raw: string): string {
+  let d = raw.replace(/\D/g, "");
+  if (/^[3-9]/.test(d)) d = `0${d}`; // 9 → 09: não existe hora 90
+  d = d.slice(0, 4);
+  if (raw.includes(":")) {
+    const [h, m = ""] = raw.split(":");
+    return `${h.replace(/\D/g, "").slice(0, 2)}:${m.replace(/\D/g, "").slice(0, 2)}`;
+  }
+  return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d.length === 2 ? `${d}:` : d;
+}
+/** Lê 9, 09, 9:30, 930, 0930 ou 09:30. "" = sem horário; null = horário que não existe. */
+export function parseTime(text: string): string | "" | null {
+  const t = text.trim();
+  if (!t) return "";
+  const m = t.match(/^(\d{1,2}):?(\d{0,2})$/) ?? t.match(/^(\d{1,2})(\d{2})$/);
+  const digits = t.match(/^(\d)(\d{2})$/);
+  const [h, mm] = digits ? [+digits[1], +digits[2]] : m ? [+m[1], m[2] ? +m[2].padEnd(2, "0") : 0] : [NaN, NaN];
+  if (!Number.isFinite(h) || h > 23 || mm > 59) return null;
+  return `${pad2(h)}:${pad2(mm)}`;
+}
+
+/**
+ * Campo de horário do Echo (no lugar do seletor nativo, que muda de cara em cada sistema).
+ * Aceita digitar 9, 930 ou 09:30; entrega "HH:MM" (ou "" quando apagado) ao sair do campo ou com Enter.
+ */
+export function TimeInput({ value, onChange, label, help, error, optional, disabled, autoFocus, className = "", "aria-label": ariaLabel }: {
+  value: string; onChange: (v: string) => void; label?: string; help?: string; error?: string; optional?: boolean; disabled?: boolean; autoFocus?: boolean; className?: string; "aria-label"?: string;
+}) {
+  const id = useId();
+  const [text, setText] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => { if (!editing) { setText(value); setProblem(""); } }, [value, editing]);
+  const commit = () => {
+    const v = parseTime(text);
+    if (v === null) { setProblem("Esse horário não existe. Use de 00:00 a 23:59."); return false; }
+    setProblem(""); setText(v); if (v !== value) onChange(v);
+    return true;
+  };
+  const msg = problem || error;
+  return (
+    <div className={`e-field ${className}`}>
+      {label && <label htmlFor={id}>{label}{optional && <span style={{ fontWeight: 500, color: "var(--ink-4)" }}>Opcional</span>}</label>}
+      <div className={`e-input e-time${msg ? " is-error" : ""}${disabled ? " is-disabled" : ""}`}>
+        <Icon name="clock" size="md" />
+        <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="--:--" maxLength={5} value={text} disabled={disabled} autoFocus={autoFocus}
+          aria-label={!label ? ariaLabel : undefined} aria-invalid={msg ? true : undefined} aria-describedby={msg || help ? `${id}-h` : undefined}
+          onFocus={(e) => { setEditing(true); e.currentTarget.select(); }}
+          onChange={(e) => { const raw = e.target.value; setText(raw.length < text.length ? raw.replace(/[^\d:]/g, "") : maskTime(raw)); if (problem) setProblem(""); }}
+          onBlur={() => { if (commit()) setEditing(false); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape" && text !== value) { e.preventDefault(); e.stopPropagation(); setText(value); setProblem(""); } }} />
+        {optional && !disabled && text && <button type="button" className="e-inline-btn" aria-label="Apagar horário" title="Apagar horário" onMouseDown={(e) => e.preventDefault()} onClick={() => { setText(""); setProblem(""); if (value) onChange(""); }}><Icon name="x" size="sm" /></button>}
+      </div>
+      {(msg || help) && <div id={`${id}-h`} className={`e-help${msg ? " error" : ""}`} role={msg ? "alert" : undefined}>{msg && <Icon name="info" size="sm" />}{msg ?? help}</div>}
+    </div>
+  );
+}
+
 /**
  * Horário que salva direto (quadro do dia, organização do mês): guarda o que está sendo digitado e só
  * salva ao sair do campo ou com Enter, quando o horário está completo. Esc desfaz.
@@ -237,8 +363,10 @@ export function InlineTime({ value, onCommit, className, "aria-label": ariaLabel
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
-  const commit = () => { setEditing(false); if (draft === value) return; if (draft && !/^\d{2}:\d{2}$/.test(draft)) { setDraft(value); return; } onCommit(draft || null); };
-  return <input type="time" className={className} aria-label={ariaLabel} value={draft} onFocus={() => setEditing(true)} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+  const commit = () => { setEditing(false); const v = parseTime(draft); if (v === null) { setDraft(value); return; } setDraft(v); if (v === value) return; onCommit(v || null); };
+  return <input type="text" inputMode="numeric" placeholder="--:--" maxLength={5} autoComplete="off" className={className} aria-label={ariaLabel} value={draft}
+    onFocus={(e) => { setEditing(true); e.currentTarget.select(); }}
+    onChange={(e) => { const raw = e.target.value; setDraft(raw.length < draft.length ? raw.replace(/[^\d:]/g, "") : maskTime(raw)); }} onBlur={commit}
     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape" && draft !== value) { e.preventDefault(); e.stopPropagation(); setDraft(value); } }} />;
 }
 

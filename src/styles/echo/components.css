@@ -186,11 +186,12 @@ button { cursor: pointer; }
 /* ==========================================================================
    CAMPOS
    ========================================================================== */
-.e-field { display: grid; gap: 7px; min-width: 0; }
+/* minmax(0, 1fr): o campo nunca fica mais largo que a coluna (antes, a data invadia o campo ao lado). */
+.e-field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; min-width: 0; }
 .e-field > label, .e-field .e-field-label { font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
 .e-field .e-field-label span { font-weight: 500; color: var(--ink-4); }
 .e-input {
-  position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px;
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px; min-width: 0;
   border-radius: var(--r-md); background: var(--field); box-shadow: var(--field-sunk);
   color: var(--ink-3); transition: box-shadow var(--dur-2), background var(--dur-2);
 }
@@ -597,7 +598,9 @@ button { cursor: pointer; }
 
 /* Campo de data do Echo (dd/mm/aaaa + calendário). */
 .e-date input { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-.e-date .e-inline-btn { color: var(--ink-3); }
+/* Dois botões (apagar e calendário) + ícone: espaços menores para a data inteira caber em colunas estreitas. */
+.e-date { gap: 6px; padding: 0 10px 0 16px; }
+.e-date .e-inline-btn { color: var(--ink-3); width: 26px; height: 26px; margin-right: 0; }
 .e-date-compact { display: grid; gap: 4px; min-width: 0; }
 .e-date-compact .e-input { min-height: 34px; padding-left: 10px; }
 .e-cal-pop { padding: 10px; min-width: 264px; }
