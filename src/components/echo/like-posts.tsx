@@ -6,10 +6,10 @@
 // cliente abre o calendário do mês dele.
 // ---------------------------------------------------------------------------
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Badge, ClientLogo, EmptyState, Skeleton } from "./primitives";
-import { Chip, Segmented, Select } from "./controls";
+import { Chip, Field, Segmented, Select } from "./controls";
 import { Icon } from "./icon";
 import { PeriodNavigator } from "./operations";
 import { listBrands } from "@/lib/reach-data";
@@ -46,8 +46,8 @@ export function useActiveClients() {
   return useQuery({
     queryKey: ["like", "active-clients"],
     queryFn: async () => {
-      if (isDemoMode()) return [{ name: "Fina Fragrância", slug: "fina-fragrancia" }];
-      return (await listBrands()).filter((b: any) => isActiveClient(b.status)).map((b) => ({ name: b.name, slug: b.slug }));
+      if (isDemoMode()) return [{ name: "Fina Fragrância", slug: "fina-fragrancia", logoUrl: null as string | null, segment: "Perfumaria" as string | null }];
+      return (await listBrands()).filter((b: any) => isActiveClient(b.status)).map((b) => ({ name: b.name, slug: b.slug, logoUrl: b.logo_url ?? null, segment: b.segment ?? null }));
     },
   });
 }
@@ -64,6 +64,36 @@ export function ClientSwitcher({ current, month }: { current?: string; month?: s
         onChange={(slug) => slug && navigate({ to: `/like/${slug}/calendario` as never, search: (month ? { mes: month } : {}) as never })} />
       {current && <button type="button" className="e-btn ghost sm" onClick={() => navigate({ to: "/like" as never })}><Icon name="calendar" size="sm" /> Todos os clientes</button>}
     </div>
+  );
+}
+
+/** Todos os clientes ativos à vista: um clique abre o calendário do mês do cliente. */
+export function ClientGrid() {
+  const clients = useActiveClients();
+  const [q, setQ] = useState("");
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const list = (clients.data ?? []).filter((c) => !q.trim() || norm(c.name).includes(norm(q.trim()))).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return (
+    <section className="lp-clients settings-section e-glass" aria-label="Clientes">
+      <div className="lp-clients-head">
+        <div><h2 className="e-h3" style={{ margin: 0 }}>Clientes</h2><span className="e-caption">Escolha um cliente para abrir o calendário do mês dele.</span></div>
+        {(clients.data?.length ?? 0) > 8 && <div className="lp-clients-search"><Field aria-label="Buscar cliente" icon="search" placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+      </div>
+      {clients.isLoading ? <div className="lp-clients-grid">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} h={58} r={18} />)}</div>
+        : clients.isError ? <EmptyState compact kind="error" title="Não foi possível carregar os clientes" />
+        : list.length === 0 ? <EmptyState compact icon="users" title={q ? "Nenhum cliente com esse nome" : "Nenhum cliente ativo"} />
+        : (
+          <div className="lp-clients-grid">
+            {list.map((c) => (
+              <Link key={c.slug} to={`/like/${c.slug}/calendario` as never} className="lp-client">
+                <ClientLogo name={c.name} logoUrl={c.logoUrl ?? undefined} />
+                <span className="lp-client-txt"><b>{c.name}</b><span>{c.segment || "Calendário do mês"}</span></span>
+                <Icon name="chevRight" size="sm" />
+              </Link>
+            ))}
+          </div>
+        )}
+    </section>
   );
 }
 

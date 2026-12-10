@@ -3,20 +3,23 @@
 // O que a equipe precisa ter à mão para tocar o mês: checklist e tarefas
 // importantes, datas das gravações, links de documentos, roteiros e mídias e
 // anotações livres. Tudo fica salvo no mês do cliente e é salvo sozinho.
+// Qualquer item (tarefa, atendimento, gravação, link ou lembrete das anotações)
+// pode virar uma tarefa da agenda do Workspace, com dia, horário e responsável.
 // ---------------------------------------------------------------------------
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "./primitives";
 import { Checkbox, Chip, Field, LineTabs, Select, TextArea, DateInput, InlineTime } from "./controls";
 import { Icon } from "./icon";
 import { listPickable } from "@/lib/team-data";
+import { createOpsTask, myName } from "@/lib/ops-data";
 import {
   PLAN_LINK_KINDS, monthEnd, newPlanId, readPlan, saveMonth,
-  type CalendarData, type MonthPlan, type PlanLinkKind, type PlanShoot, type PlanTask,
+  type CalendarData, type MonthPlan, type PlanLink, type PlanLinkKind, type PlanReminder, type PlanShoot, type PlanTask,
 } from "@/lib/content-calendar-data";
 
-type Tab = "tarefas" | "gravacoes" | "links" | "notas";
+type Tab = "tarefas" | "atendimento" | "gravacoes" | "links" | "notas";
 const pad = (n: number) => String(n).padStart(2, "0");
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -28,6 +31,11 @@ const SUGGESTED = [
   "Reunião de pauta com o cliente", "Fechar os roteiros", "Agendar as gravações", "Separar o material bruto no Drive",
   "Editar os vídeos", "Criar as artes", "Enviar a pauta para avaliação", "Agendar as publicações", "Relatório do mês",
 ];
+/** Pedidos e combinados com o cliente que costumam aparecer todo mês. */
+const SUGGESTED_CARE = [
+  "Solicitar fotos ao cliente", "Pedir aprovação da pauta", "Confirmar data da gravação", "Cobrar materiais do cliente",
+  "Enviar relatório ao cliente", "Reunião de alinhamento", "Responder dúvidas do cliente", "Pedir depoimentos e avaliações",
+];
 
 export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; cursor: string; onSaved: () => void }) {
   const [plan, setPlan] = useState<MonthPlan>(data.month.plan);
@@ -37,6 +45,7 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
   const [tab, setTab] = useState<Tab>("tarefas");
   const [open, setOpen] = useState(() => { try { return localStorage.getItem("echo:month-plan-open") !== "0"; } catch { return true; } });
   const people = useQuery({ queryKey: ["people-pickable"], queryFn: listPickable, enabled: open, staleTime: 60_000 });
+  const me = useQuery({ queryKey: ["ops-me"], queryFn: myName, enabled: open, staleTime: Infinity });
   const latest = useRef({ plan, notes });
   latest.current = { plan, notes };
 
@@ -72,9 +81,11 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
   const change = (fn: (p: MonthPlan) => MonthPlan) => { setPlan((p) => fn(p)); setDirty(true); };
   const toggleOpen = () => { setOpen((v) => { try { localStorage.setItem("echo:month-plan-open", v ? "0" : "1"); } catch { /* sem armazenamento */ } return !v; }); };
 
+  const ctx: AgendaCtx = { brand: { id: data.brand.id, name: data.brand.name, slug: data.brand.slug }, people: (people.data ?? []).map((p) => p.name), me: me.data ?? null };
   const doneTasks = plan.tasks.filter((t) => t.done).length;
   const important = plan.tasks.filter((t) => t.important && !t.done).length;
   const late = plan.tasks.filter((t) => !t.done && t.due && t.due < todayIso()).length;
+  const careOpen = plan.care.filter((t) => !t.done).length;
   const nextShoot = [...plan.shoots].filter((s) => !s.done && s.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0];
 
   return (
@@ -86,6 +97,7 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
         </button>
         <div className="mplan-sum e-caption tnum">
           <span><Icon name="checks" size="sm" /> {doneTasks}/{plan.tasks.length} tarefa(s)</span>
+          {careOpen > 0 && <span><Icon name="message" size="sm" /> {careOpen} de atendimento</span>}
           {important > 0 && <span className="warn"><Icon name="flag" size="sm" /> {important} importante(s)</span>}
           {late > 0 && <span className="danger"><Icon name="alert" size="sm" /> {late} atrasada(s)</span>}
           <span><Icon name="video" size="sm" /> {nextShoot ? `Próxima gravação ${ddmm(nextShoot.date)}${nextShoot.time ? ` · ${nextShoot.time}` : ""}` : `${plan.shoots.length} gravação(ões)`}</span>
@@ -97,17 +109,23 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
         <div className="mplan-body">
           <LineTabs value={tab} onChange={setTab} items={[
             { value: "tarefas", label: "Checklist e tarefas", icon: "checks", count: plan.tasks.filter((t) => !t.done).length },
+            { value: "atendimento", label: "Atendimento", icon: "message", count: careOpen },
             { value: "gravacoes", label: "Gravações", icon: "video", count: plan.shoots.length },
             { value: "links", label: "Documentos, roteiros e mídias", icon: "link", count: plan.links.length },
             { value: "notas", label: "Anotações", icon: "fileText" },
           ]} />
-          {tab === "tarefas" && <Tasks plan={plan} change={change} people={(people.data ?? []).map((p) => p.name)} cursor={cursor} />}
-          {tab === "gravacoes" && <Shoots plan={plan} change={change} cursor={cursor} />}
-          {tab === "links" && <Links plan={plan} change={change} />}
+          <p className="e-caption mplan-hint"><Icon name="calendar" size="sm" /> Use o botão de agenda em cada item para incluí-lo na agenda do Workspace (sua ou de alguém da equipe), com dia e horário.</p>
+          {tab === "tarefas" && <Tasks key="tarefas" field="tasks" plan={plan} change={change} ctx={ctx} cursor={cursor} />}
+          {tab === "atendimento" && <Tasks key="atendimento" field="care" plan={plan} change={change} ctx={ctx} cursor={cursor} />}
+          {tab === "gravacoes" && <Shoots plan={plan} change={change} cursor={cursor} ctx={ctx} />}
+          {tab === "links" && <Links plan={plan} change={change} ctx={ctx} cursor={cursor} />}
           {tab === "notas" && (
-            <TextArea label="Anotações do mês" optional max={8000} rows={6} value={notes}
-              placeholder="Combinados com o cliente, ideias soltas, pontos de atenção, metas e números do mês…"
-              onChange={(e) => { setNotes(e.target.value); setDirty(true); }} />
+            <div className="mplan-pane">
+              <TextArea label="Anotações do mês" optional max={8000} rows={6} value={notes}
+                placeholder="Combinados com o cliente, ideias soltas, pontos de atenção, metas e números do mês…"
+                onChange={(e) => { setNotes(e.target.value); setDirty(true); }} />
+              <Reminders plan={plan} change={change} ctx={ctx} cursor={cursor} />
+            </div>
           )}
         </div>
       )}
@@ -117,26 +135,31 @@ export function MonthPlanPanel({ data, cursor, onSaved }: { data: CalendarData; 
 
 type Change = (fn: (p: MonthPlan) => MonthPlan) => void;
 
-function Tasks({ plan, change, people, cursor }: { plan: MonthPlan; change: Change; people: string[]; cursor: string }) {
+function Tasks({ field, plan, change, ctx, cursor }: { field: "tasks" | "care"; plan: MonthPlan; change: Change; ctx: AgendaCtx; cursor: string }) {
+  const care = field === "care";
   const [text, setText] = useState("");
   const [imp, setImp] = useState(false);
   const [due, setDue] = useState("");
+  const [sched, setSched] = useState<string | null>(null);
+  const items = plan[field];
   const add = (t = text, important = imp) => {
     const v = t.trim(); if (!v) return;
-    change((p) => ({ ...p, tasks: [...p.tasks, { id: newPlanId("pt"), text: v, done: false, important, due: due || null, owner: null }] }));
+    change((p) => ({ ...p, [field]: [...p[field], { id: newPlanId(care ? "pa" : "pt"), text: v, done: false, important, due: due || null, owner: null, agendaId: null }] }));
     if (t === text) { setText(""); setImp(false); setDue(""); }
   };
-  const upd = (id: string, patch: Partial<PlanTask>) => change((p) => ({ ...p, tasks: p.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
-  const del = (id: string) => change((p) => ({ ...p, tasks: p.tasks.filter((t) => t.id !== id) }));
+  const upd = (id: string, patch: Partial<PlanTask>) => change((p) => ({ ...p, [field]: p[field].map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+  const del = (id: string) => change((p) => ({ ...p, [field]: p[field].filter((t) => t.id !== id) }));
   // Importantes primeiro, depois por prazo; feitas vão para o fim.
-  const list = [...plan.tasks].sort((a, b) => Number(a.done) - Number(b.done) || Number(b.important) - Number(a.important) || (a.due ?? "9").localeCompare(b.due ?? "9"));
-  const missing = SUGGESTED.filter((s) => !plan.tasks.some((t) => t.text.toLowerCase() === s.toLowerCase()));
+  const list = [...items].sort((a, b) => Number(a.done) - Number(b.done) || Number(b.important) - Number(a.important) || (a.due ?? "9").localeCompare(b.due ?? "9"));
+  const missing = (care ? SUGGESTED_CARE : SUGGESTED).filter((s) => !items.some((t) => t.text.toLowerCase() === s.toLowerCase()));
   const today = todayIso();
+  const noun = care ? "pedido" : "tarefa";
 
   return (
     <div className="mplan-pane">
+      {care && <p className="e-caption mplan-empty">O que precisa ser feito com o cliente: pedir fotos, cobrar material, confirmar datas. Fica aqui na página do cliente e, se quiser, vira tarefa na agenda.</p>}
       <form className="mplan-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <Field aria-label="Nova tarefa" placeholder="O que precisa ser feito neste mês?" value={text} onChange={(e) => setText(e.target.value)} />
+        <Field aria-label={care ? "Novo item de atendimento" : "Nova tarefa"} placeholder={care ? "O que precisa ser feito com o cliente? (ex.: solicitar fotos)" : "O que precisa ser feito neste mês?"} value={text} onChange={(e) => setText(e.target.value)} />
         <button type="button" className={`mplan-star${imp ? " on" : ""}`} aria-pressed={imp} title="Marcar como importante" onClick={() => setImp(!imp)}><Icon name="flag" size="sm" /></button>
         <DateInput compact inputClassName="mplan-date" aria-label="Prazo" value={due} min={cursor} max={monthEnd(cursor)} clearable onChange={setDue} />
         <Button type="submit" icon="plus" disabled={!text.trim()}>Adicionar</Button>
@@ -144,20 +167,30 @@ function Tasks({ plan, change, people, cursor }: { plan: MonthPlan; change: Chan
       {missing.length > 0 && (
         <div className="mplan-sugg"><span className="e-caption">Sugestões:</span>{missing.slice(0, 6).map((s) => <Chip key={s} icon="plus" onClick={() => add(s, false)}>{s}</Chip>)}</div>
       )}
-      {list.length === 0 ? <p className="e-caption mplan-empty">Nenhuma tarefa ainda. Monte o checklist do mês acima.</p> : (
+      {list.length === 0 ? <p className="e-caption mplan-empty">{care ? "Nenhum item de atendimento ainda." : "Nenhuma tarefa ainda. Monte o checklist do mês acima."}</p> : (
         <ul className="mplan-list">
           {list.map((t) => (
-            <li key={t.id} className={`mplan-task${t.done ? " done" : ""}${t.important ? " imp" : ""}`}>
-              <Checkbox checked={t.done} onChange={(v) => upd(t.id, { done: v })} />
-              <input className="mplan-inline" aria-label="Tarefa" value={t.text} onChange={(e) => upd(t.id, { text: e.target.value })} />
-              <button type="button" className={`mplan-star${t.important ? " on" : ""}`} aria-pressed={t.important} title={t.important ? "Importante" : "Marcar como importante"} onClick={() => upd(t.id, { important: !t.important })}><Icon name="flag" size="sm" /></button>
-              <DateInput compact inputClassName={`mplan-date${!t.done && t.due && t.due < today ? " late" : ""}`} aria-label="Prazo" value={t.due ?? ""} clearable onChange={(v) => upd(t.id, { due: v || null })} />
-              <div className="mplan-owner">
-                <Select aria-label="Responsável" placeholder="Responsável" value={t.owner ?? ""} onChange={(v) => upd(t.id, { owner: v || null })}
-                  options={[{ value: "", label: "Sem responsável" }, ...people.map((n) => ({ value: n, label: n }))]} />
-              </div>
-              <button type="button" className="plan-check-x" aria-label="Remover tarefa" onClick={() => del(t.id)}><Icon name="x" size="sm" /></button>
-            </li>
+            <Fragment key={t.id}>
+              <li className={`mplan-task${t.done ? " done" : ""}${t.important ? " imp" : ""}`}>
+                <Checkbox checked={t.done} onChange={(v) => upd(t.id, { done: v })} />
+                <input className="mplan-inline" aria-label={care ? "Atendimento" : "Tarefa"} value={t.text} onChange={(e) => upd(t.id, { text: e.target.value })} />
+                <button type="button" className={`mplan-star${t.important ? " on" : ""}`} aria-pressed={t.important} title={t.important ? "Importante" : "Marcar como importante"} onClick={() => upd(t.id, { important: !t.important })}><Icon name="flag" size="sm" /></button>
+                <DateInput compact inputClassName={`mplan-date${!t.done && t.due && t.due < today ? " late" : ""}`} aria-label="Prazo" value={t.due ?? ""} clearable onChange={(v) => upd(t.id, { due: v || null })} />
+                <div className="mplan-owner">
+                  <Select aria-label="Responsável" placeholder="Responsável" value={t.owner ?? ""} onChange={(v) => upd(t.id, { owner: v || null })}
+                    options={[{ value: "", label: "Sem responsável" }, ...ctx.people.map((n) => ({ value: n, label: n }))]} />
+                </div>
+                <AgendaButton linked={!!t.agendaId} open={sched === t.id} onClick={() => setSched(sched === t.id ? null : t.id)} />
+                <button type="button" className="plan-check-x" aria-label={`Remover ${noun}`} onClick={() => del(t.id)}><Icon name="x" size="sm" /></button>
+              </li>
+              {sched === t.id && (
+                <AgendaForm ctx={ctx} cursor={cursor} sector={care ? "Atendimento" : null}
+                  initial={{ title: t.text, due: t.due ?? "", time: "", owner: t.owner ?? "" }}
+                  note={`${care ? "Atendimento" : "Checklist"} da organização do mês do cliente ${ctx.brand.name}.`}
+                  onCancel={() => setSched(null)}
+                  onDone={(agendaId, picked) => { upd(t.id, { agendaId, due: t.due ?? picked.due, owner: t.owner ?? (picked.owner || null) }); setSched(null); }} />
+              )}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -165,15 +198,16 @@ function Tasks({ plan, change, people, cursor }: { plan: MonthPlan; change: Chan
   );
 }
 
-function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cursor: string }) {
+function Shoots({ plan, change, cursor, ctx }: { plan: MonthPlan; change: Change; cursor: string; ctx: AgendaCtx }) {
   const today = todayIso();
+  const [sched, setSched] = useState<string | null>(null);
   const first = today >= cursor && today <= monthEnd(cursor) ? today : cursor;
   const blank = { date: first, time: "", title: "", place: "" };
   const [f, setF] = useState(blank);
   useEffect(() => { setF(blank); }, [cursor]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = () => {
     if (!f.date) return;
-    change((p) => ({ ...p, shoots: [...p.shoots, { id: newPlanId("ps"), date: f.date, time: f.time || null, title: f.title.trim() || "Gravação", place: f.place.trim() || null, notes: null, done: false }] }));
+    change((p) => ({ ...p, shoots: [...p.shoots, { id: newPlanId("ps"), date: f.date, time: f.time || null, title: f.title.trim() || "Gravação", place: f.place.trim() || null, notes: null, done: false, agendaId: null }] }));
     setF({ ...blank, date: f.date });
   };
   const upd = (id: string, patch: Partial<PlanShoot>) => change((p) => ({ ...p, shoots: p.shoots.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
@@ -192,7 +226,8 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
       {list.length === 0 ? <p className="e-caption mplan-empty">Nenhuma gravação marcada. As datas aparecem também no calendário.</p> : (
         <ul className="mplan-list">
           {list.map((s) => (
-            <li key={s.id} className={`mplan-shoot${s.done ? " done" : ""}${!s.done && s.date < today ? " late" : ""}`}>
+            <Fragment key={s.id}>
+            <li className={`mplan-shoot${s.done ? " done" : ""}${!s.done && s.date < today ? " late" : ""}`}>
               <Checkbox checked={s.done} onChange={(v) => upd(s.id, { done: v })} />
               <span className="mplan-when tnum"><b>{ddmm(s.date)}</b><small>{weekday(s.date)}{s.time ? ` · ${s.time}` : ""}</small></span>
               <div className="mplan-shoot-fields">
@@ -204,8 +239,17 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
                   <input className="mplan-inline" aria-label="Observações" placeholder="Observações (roupa, equipamento, quem vai…)" value={s.notes ?? ""} onChange={(e) => upd(s.id, { notes: e.target.value || null })} />
                 </div>
               </div>
+              <AgendaButton linked={!!s.agendaId} open={sched === s.id} onClick={() => setSched(sched === s.id ? null : s.id)} />
               <button type="button" className="plan-check-x" aria-label="Remover gravação" onClick={() => del(s.id)}><Icon name="x" size="sm" /></button>
             </li>
+            {sched === s.id && (
+              <AgendaForm ctx={ctx} cursor={cursor} sector={null}
+                initial={{ title: `Gravação: ${s.title || "Gravação"}`, due: s.date, time: s.time ?? "", owner: "" }}
+                note={[`Gravação do cliente ${ctx.brand.name}.`, s.place ? `Local: ${s.place}.` : "", s.notes ?? ""].filter(Boolean).join(" ")}
+                onCancel={() => setSched(null)}
+                onDone={(agendaId) => { upd(s.id, { agendaId }); setSched(null); }} />
+            )}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -213,7 +257,9 @@ function Shoots({ plan, change, cursor }: { plan: MonthPlan; change: Change; cur
   );
 }
 
-function Links({ plan, change }: { plan: MonthPlan; change: Change }) {
+function Links({ plan, change, ctx, cursor }: { plan: MonthPlan; change: Change; ctx: AgendaCtx; cursor: string }) {
+  const [sched, setSched] = useState<string | null>(null);
+  const upd = (id: string, patch: Partial<PlanLink>) => change((p) => ({ ...p, links: p.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
   const [kind, setKind] = useState<PlanLinkKind>("documento");
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
@@ -221,7 +267,7 @@ function Links({ plan, change }: { plan: MonthPlan; change: Change }) {
   const add = () => {
     if (!valid) { toast.error("Cole um link válido (ex.: https://docs.google.com/…)."); return; }
     const u = normUrl(url);
-    change((p) => ({ ...p, links: [...p.links, { id: newPlanId("pl"), kind, url: u, label: label.trim() || new URL(u).hostname.replace(/^www\./, "") }] }));
+    change((p) => ({ ...p, links: [...p.links, { id: newPlanId("pl"), kind, url: u, label: label.trim() || new URL(u).hostname.replace(/^www\./, ""), agendaId: null }] }));
     setLabel(""); setUrl("");
   };
   const del = (id: string) => change((p) => ({ ...p, links: p.links.filter((l) => l.id !== id) }));
@@ -241,15 +287,114 @@ function Links({ plan, change }: { plan: MonthPlan; change: Change }) {
             <div key={g.value} className="mplan-link-group">
               <span className="e-label"><Icon name={g.icon} size="sm" /> {g.label}</span>
               {g.items.map((l) => (
-                <div key={l.id} className="mplan-link">
-                  <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}><Icon name="external" size="sm" /><span>{l.label}</span></a>
-                  <button type="button" className="plan-check-x" aria-label={`Remover ${l.label}`} onClick={() => del(l.id)}><Icon name="x" size="sm" /></button>
-                </div>
+                <Fragment key={l.id}>
+                  <div className="mplan-link">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}><Icon name="external" size="sm" /><span>{l.label}</span></a>
+                    <AgendaButton linked={!!l.agendaId} open={sched === l.id} onClick={() => setSched(sched === l.id ? null : l.id)} />
+                    <button type="button" className="plan-check-x" aria-label={`Remover ${l.label}`} onClick={() => del(l.id)}><Icon name="x" size="sm" /></button>
+                  </div>
+                  {sched === l.id && (
+                    <AgendaForm ctx={ctx} cursor={cursor} sector={null} as="div"
+                      initial={{ title: `${g.label}: ${l.label}`, due: "", time: "", owner: "" }}
+                      note={`${g.label} do cliente ${ctx.brand.name}: ${l.url}`}
+                      onCancel={() => setSched(null)}
+                      onDone={(agendaId) => { upd(l.id, { agendaId }); setSched(null); }} />
+                  )}
+                </Fragment>
               ))}
             </div>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+function Reminders({ plan, change, ctx, cursor }: { plan: MonthPlan; change: Change; ctx: AgendaCtx; cursor: string }) {
+  const [adding, setAdding] = useState(false);
+  const del = (id: string) => change((p) => ({ ...p, reminders: p.reminders.filter((r) => r.id !== id) }));
+  const list = [...plan.reminders].sort((a, b) => a.due.localeCompare(b.due));
+  return (
+    <div className="mplan-pane">
+      <div className="e-row between wrap" style={{ gap: 8 }}>
+        <span className="e-label"><Icon name="bell" size="sm" /> Lembretes na agenda</span>
+        {!adding && <Button variant="secondary" size="sm" icon="calendar" onClick={() => setAdding(true)}>Criar lembrete na agenda</Button>}
+      </div>
+      {adding && (
+        <AgendaForm ctx={ctx} cursor={cursor} sector={null} as="div"
+          initial={{ title: "", due: "", time: "", owner: "" }}
+          note={`Lembrete das anotações do mês do cliente ${ctx.brand.name}.`}
+          onCancel={() => setAdding(false)}
+          onDone={(agendaId, picked) => {
+            const r: PlanReminder = { id: newPlanId("pr"), text: picked.title, due: picked.due, owner: picked.owner || null, agendaId };
+            change((p) => ({ ...p, reminders: [...p.reminders, r] })); setAdding(false);
+          }} />
+      )}
+      {list.length === 0 && !adding ? <p className="e-caption mplan-empty">Algo das anotações que precisa ser feito num dia certo (ex.: pedir uma foto ao cliente)? Crie um lembrete e ele aparece na agenda no dia.</p> : (
+        <ul className="mplan-list">
+          {list.map((r) => (
+            <li key={r.id} className="mplan-task">
+              <span className="mplan-when tnum"><b>{ddmm(r.due)}</b><small>{weekday(r.due)}</small></span>
+              <span className="e-grow e-ellipsis">{r.text}</span>
+              {r.owner && <span className="e-caption">{r.owner}</span>}
+              <span className="mplan-onagenda" title="Já está na agenda"><Icon name="checkCircle" size="sm" /> Na agenda</span>
+              <button type="button" className="plan-check-x" aria-label={`Remover lembrete ${r.text}`} title="Remove daqui (a tarefa continua na agenda)" onClick={() => del(r.id)}><Icon name="x" size="sm" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ----- Incluir na agenda -------------------------------------------------------------------
+type AgendaCtx = { brand: { id: string; name: string; slug: string }; people: string[]; me: string | null };
+type AgendaPick = { title: string; due: string; time: string; owner: string };
+
+function AgendaButton({ linked, open, onClick }: { linked: boolean; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`mplan-star mplan-agenda-btn${linked ? " linked" : ""}${open ? " open" : ""}`} aria-expanded={open}
+      title={linked ? "Já está na agenda · clique para incluir de novo" : "Incluir na agenda"} aria-label={linked ? "Já está na agenda; incluir de novo" : "Incluir na agenda"} onClick={onClick}>
+      <Icon name={linked ? "checkCircle" : "calendar"} size="sm" />
+    </button>
+  );
+}
+
+/** Formulário curto (na própria linha) que cria a tarefa na agenda do Workspace. */
+function AgendaForm({ ctx, cursor, initial, note, sector, onDone, onCancel, as = "li" }: { ctx: AgendaCtx; cursor: string; initial: AgendaPick; note: string; sector: string | null; onDone: (agendaId: string | null, picked: AgendaPick) => void; onCancel: () => void; as?: "li" | "div" }) {
+  const qc = useQueryClient();
+  const today = todayIso();
+  const [f, setF] = useState<AgendaPick>(() => ({ ...initial, due: initial.due || (today >= cursor && today <= monthEnd(cursor) ? today : cursor), owner: initial.owner || ctx.me || "" }));
+  const [busy, setBusy] = useState(false);
+  const people = ctx.me && !ctx.people.includes(ctx.me) ? [ctx.me, ...ctx.people] : ctx.people;
+  const submit = async () => {
+    if (!f.title.trim()) { toast.error("Escreva o que precisa ser feito."); return; }
+    if (!f.due) { toast.error("Escolha o dia em que isso aparece na agenda."); return; }
+    setBusy(true);
+    try {
+      const id = await createOpsTask({ brand: ctx.brand, workOrderId: null, title: f.title.trim(), sector, owner: f.owner || null, due: f.due, time: f.time || null, note });
+      qc.invalidateQueries({ queryKey: ["ops-tasks"] });
+      toast.success(`Na agenda${f.owner ? ` de ${f.owner === ctx.me ? "você" : f.owner}` : " da equipe"} em ${ddmm(f.due)}${f.time ? ` às ${f.time}` : ""}.`);
+      onDone(id, { ...f, title: f.title.trim() });
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Não foi possível incluir na agenda."); }
+    finally { setBusy(false); }
+  };
+  const Tag = as;
+  return (
+    <Tag className="mplan-agenda">
+      <span className="mplan-agenda-title"><Icon name="calendar" size="sm" /> Incluir na agenda</span>
+      <div className="mplan-add">
+        <Field aria-label="O que aparece na agenda" placeholder="O que aparece na agenda (ex.: Solicitar foto ao cliente)" value={f.title} autoFocus={!initial.title} onChange={(e) => setF({ ...f, title: e.target.value })}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } if (e.key === "Escape") onCancel(); }} />
+        <DateInput compact inputClassName="mplan-date" aria-label="Dia na agenda" value={f.due} onChange={(v) => setF({ ...f, due: v })} />
+        <InlineTime className="mplan-date" aria-label="Horário (opcional)" value={f.time} onCommit={(v) => setF({ ...f, time: v ?? "" })} />
+        <div className="mplan-owner">
+          <Select aria-label="Na agenda de" placeholder="Na agenda de" value={f.owner} onChange={(v) => setF({ ...f, owner: v })}
+            options={[{ value: "", label: "Equipe (sem responsável)" }, ...people.map((n) => ({ value: n, label: n === ctx.me ? `${n} (você)` : n }))]} />
+        </div>
+        <Button type="button" icon="calendar" loading={busy} onClick={submit}>Incluir</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </Tag>
   );
 }

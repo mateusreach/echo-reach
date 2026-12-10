@@ -298,19 +298,21 @@ export async function resolveOwnerId(name: string | null): Promise<string | null
   return matches[0]?.id ?? null;
 }
 
-export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null; offline?: boolean; requiresReview?: boolean; urgency?: string | null; order?: number | null }) {
+export async function createOpsTask(input: { brand: { id: string; name: string; slug: string }; workOrderId: string | null; title: string; sector: string | null; owner: string | null; due: string | null; time?: string | null; note?: string | null; offline?: boolean; requiresReview?: boolean; urgency?: string | null; order?: number | null }): Promise<string | null> {
   if (isDemoMode()) {
     demoFailure(input.brand.slug);
-    demo().tasks.push({ id: `t-${Math.random().toString(36).slice(2, 8)}`, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: !!input.requiresReview, since: nowISO(), remindedAt: null, likeMaterial: null, offline: !!input.offline, urgency: input.urgency ?? null, order: input.order ?? null });
-    return;
+    const id = `t-${Math.random().toString(36).slice(2, 8)}`;
+    demo().tasks.push({ id, title: input.title, brand: input.brand, frontId: null, frontName: null, workOrderId: input.workOrderId, status: "Parada", owner: input.owner, due: input.due, time: input.time ?? null, sector: input.sector, note: input.note ?? null, requiresReview: !!input.requiresReview, since: nowISO(), remindedAt: null, likeMaterial: null, offline: !!input.offline, urgency: input.urgency ?? null, order: input.order ?? null });
+    return id;
   }
   const ownerId = await resolveOwnerId(input.owner);
   const row: Record<string, unknown> = { owner_id: ownerId, brand_id: input.brand.id, work_order_id: input.workOrderId, title: input.title, sector: input.sector, owner_name: input.owner, due_date: input.due, event_time: input.time || null, note: input.note ?? null, status: "Parada", requires_review: !!input.requiresReview };
   if (input.offline) row.offline = true;
   if (input.urgency) row.urgency = input.urgency;
   if (input.order != null) row.priority = input.order; // posição da etapa dentro da demanda
-  const { error } = await db.from("workspace_tasks").insert(row);
+  const { data, error } = await db.from("workspace_tasks").insert(row).select("id").maybeSingle();
   if (error) throw error;
+  return (data as { id?: string } | null)?.id ?? null;
 }
 
 type Snapshot = Pick<OpsTask, "id" | "status" | "owner" | "due" | "sector">;

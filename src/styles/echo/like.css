@@ -501,3 +501,19 @@
 .gl-qcard img { width: 40px; height: 50px; object-fit: cover; border-radius: 8px; flex: none; }
 .gl-qcard:focus-visible { outline: none; box-shadow: var(--e-ring); }
 @media (max-width: 560px) { .gl-board { grid-template-columns: repeat(3, minmax(78vw, 1fr)); } }
+
+/* Clientes do Like: todos à vista, um clique abre o calendário do mês do cliente. */
+.lp-clients { display: grid; gap: 12px; }
+.lp-clients-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lp-clients-search { width: min(280px, 100%); }
+.lp-clients-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.lp-client { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-xl); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-decoration: none; min-width: 0; transition: background var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
+.lp-client:hover { background: var(--solid); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--env-like) 45%, var(--line)); }
+.lp-client:active { transform: scale(.98); }
+.lp-client:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
+.lp-client-txt { display: grid; min-width: 0; flex: 1; }
+.lp-client-txt b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-client-txt span { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-client .e-ic { color: var(--ink-4); flex: none; }
+.lp-client:hover .e-ic { color: var(--env-like); }
+@media (prefers-reduced-motion: reduce) { .lp-client { transition: none; } .lp-client:active { transform: none; } }

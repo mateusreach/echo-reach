@@ -90,24 +90,31 @@ export type CalEntry = {
 export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "position"> & { id?: string };
 export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
 /** Organização interna do mês: checklist, gravações e links de documentos, roteiros e mídias. */
-export type PlanTask = { id: string; text: string; done: boolean; important: boolean; due: string | null; owner: string | null };
-export type PlanShoot = { id: string; date: string; time: string | null; title: string; place: string | null; notes: string | null; done: boolean };
+/** `agendaId`: tarefa criada na agenda do Workspace a partir deste item (quando foi incluído na agenda). */
+export type PlanTask = { id: string; text: string; done: boolean; important: boolean; due: string | null; owner: string | null; agendaId?: string | null };
+export type PlanShoot = { id: string; date: string; time: string | null; title: string; place: string | null; notes: string | null; done: boolean; agendaId?: string | null };
 export type PlanLinkKind = "documento" | "roteiro" | "midia" | "drive" | "referencia" | "outro";
-export type PlanLink = { id: string; label: string; url: string; kind: PlanLinkKind };
-export type MonthPlan = { tasks: PlanTask[]; shoots: PlanShoot[]; links: PlanLink[] };
+export type PlanLink = { id: string; label: string; url: string; kind: PlanLinkKind; agendaId?: string | null };
+/** Lembrete criado a partir das anotações do mês (vai para a agenda). */
+export type PlanReminder = { id: string; text: string; due: string; owner: string | null; agendaId: string | null };
+/** `care`: coluna de atendimento (o que precisa ser feito com o cliente: pedir fotos, cobrar material…). */
+export type MonthPlan = { tasks: PlanTask[]; care: PlanTask[]; shoots: PlanShoot[]; links: PlanLink[]; reminders: PlanReminder[] };
 export const PLAN_LINK_KINDS: { value: PlanLinkKind; label: string; icon: string }[] = [
   { value: "documento", label: "Documento", icon: "fileText" }, { value: "roteiro", label: "Roteiro", icon: "edit" },
   { value: "midia", label: "Mídias", icon: "image" }, { value: "drive", label: "Pasta do Drive", icon: "folder" },
   { value: "referencia", label: "Referência", icon: "star" }, { value: "outro", label: "Outro", icon: "link" },
 ];
-export const blankPlan = (): MonthPlan => ({ tasks: [], shoots: [], links: [] });
+export const blankPlan = (): MonthPlan => ({ tasks: [], care: [], shoots: [], links: [], reminders: [] });
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+const readTasks = (v: unknown, p: string): PlanTask[] => arr(v).filter((t: any) => t && typeof t.text === "string").map((t: any) => ({ id: String(t.id ?? uid(p)), text: t.text, done: !!t.done, important: !!t.important, due: t.due ?? null, owner: t.owner ?? null, agendaId: t.agendaId ?? null }));
 export const readPlan = (v: any): MonthPlan => ({
-  tasks: arr(v?.tasks).filter((t: any) => t && typeof t.text === "string").map((t: any) => ({ id: String(t.id ?? uid("pt")), text: t.text, done: !!t.done, important: !!t.important, due: t.due ?? null, owner: t.owner ?? null })),
-  shoots: arr(v?.shoots).filter((x: any) => x && typeof x.date === "string").map((x: any) => ({ id: String(x.id ?? uid("ps")), date: x.date, time: x.time ?? null, title: x.title ?? "", place: x.place ?? null, notes: x.notes ?? null, done: !!x.done })),
-  links: arr(v?.links).filter((l: any) => l && typeof l.url === "string").map((l: any) => ({ id: String(l.id ?? uid("pl")), label: l.label ?? "", url: l.url, kind: PLAN_LINK_KINDS.some((k) => k.value === l.kind) ? l.kind : "outro" })),
+  tasks: readTasks(v?.tasks, "pt"),
+  care: readTasks(v?.care, "pa"),
+  shoots: arr(v?.shoots).filter((x: any) => x && typeof x.date === "string").map((x: any) => ({ id: String(x.id ?? uid("ps")), date: x.date, time: x.time ?? null, title: x.title ?? "", place: x.place ?? null, notes: x.notes ?? null, done: !!x.done, agendaId: x.agendaId ?? null })),
+  links: arr(v?.links).filter((l: any) => l && typeof l.url === "string").map((l: any) => ({ id: String(l.id ?? uid("pl")), label: l.label ?? "", url: l.url, kind: PLAN_LINK_KINDS.some((k) => k.value === l.kind) ? l.kind : "outro", agendaId: l.agendaId ?? null })),
+  reminders: arr(v?.reminders).filter((r: any) => r && typeof r.text === "string" && typeof r.due === "string").map((r: any) => ({ id: String(r.id ?? uid("pr")), text: r.text, due: r.due, owner: r.owner ?? null, agendaId: r.agendaId ?? null })),
 });
-export const newPlanId = (p: "pt" | "ps" | "pl") => uid(p);
+export const newPlanId = (p: "pt" | "pa" | "ps" | "pl" | "pr") => uid(p);
 export type CalMonth = { id: string | null; month: string; status: MonthStatus; goal: string | null; notes: string | null; plan: MonthPlan; reviewedAt: string | null; sentAt: string | null };
 export type CalendarData = {
   brand: { id: string; name: string; slug: string; segment: string | null };
@@ -392,7 +399,7 @@ export async function deleteEntry(id: string) {
 const PLAN_TITLE = "__echo_organizacao_mes__";
 const PLAN_ITEM = "__month_plan";
 const isPlanRow = (r: any) => r?.kind === "outro" && r?.title === PLAN_TITLE;
-const planCount = (p: MonthPlan) => p.tasks.length + p.shoots.length + p.links.length;
+const planCount = (p: MonthPlan) => p.tasks.length + p.care.length + p.shoots.length + p.links.length + p.reminders.length;
 function pickPlan(column: unknown, row: any): MonthPlan {
   const hidden = row ? readPlan(arr(row.checklist).find((c: any) => c?.id === PLAN_ITEM)?.plan) : null;
   const col = column ? readPlan(column) : null;

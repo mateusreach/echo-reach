@@ -11,7 +11,7 @@ import { KIND_LABEL, STATUS_LABEL, listItems, listRounds, type ItemStatus } from
 import { listPortfolio } from "@/lib/clients-data";
 import { brandModules, myBrands } from "@/lib/reach-data";
 import { LineTabs } from "@/components/echo/controls";
-import { ClientSwitcher, PostCalendar, ReviewBoard } from "@/components/echo/like-posts";
+import { ClientGrid, ClientSwitcher, PostCalendar, ReviewBoard } from "@/components/echo/like-posts";
 import { isActiveClient } from "@/lib/content-calendar-data";
 import { useLikeSuspended } from "@/lib/modules";
 
@@ -45,7 +45,7 @@ function LikeHome() {
       titleAside={<div className="e-row wrap" style={{ gap: 8, alignItems: "center" }}><ClientSwitcher />{!likeOff && <Link to={"/like/painel" as never} className="e-btn secondary sm"><Icon name="kanban" size="sm" /> Painel</Link>}</div>}>
       <div className="stack-lg">
         <LineTabs value={tab} onChange={setTab} items={[{ value: "calendario", label: "Calendário de posts", icon: "calendar" }, { value: "avaliacoes", label: "Avaliações", icon: "checks" }]} />
-        {tab === "calendario" ? <PostCalendar /> : (
+        {tab === "calendario" ? <><ClientGrid /><h2 className="e-h3" style={{ margin: "8px 0 0" }}>Posts de todos os clientes</h2><PostCalendar /></> : (
           <>
             <ReviewBoard />
             {likeOff ? <div className="plan-sent"><Icon name="lock" /> O Like está em ajustes: as rodadas com o cliente voltam a aparecer aqui quando ele for reativado.</div> : <>
