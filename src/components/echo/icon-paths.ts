@@ -89,6 +89,7 @@ export const ICON_PATHS: Record<string, string> = {
     circleDash: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3.2"/>',
     loader: '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/>',
     brush: '<path d="M18.5 3.5 10 12M10 12l2 2c0 3-2.5 5.5-6.5 5.5 0-2 .5-6.5 3.5-7.5z"/>',
+    tag: '<path d="M3.5 12.3V5a1.5 1.5 0 0 1 1.5-1.5h7.3l8.1 8.1a1.6 1.6 0 0 1 0 2.2l-6.6 6.6a1.6 1.6 0 0 1-2.2 0z"/><circle cx="8.2" cy="8.2" r="1.4"/>',
     hash: '<path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h15.5M4 15h15.5"/>',
     compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'
   };

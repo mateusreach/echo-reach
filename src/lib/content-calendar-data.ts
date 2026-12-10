@@ -91,8 +91,9 @@ export type EntryInput = Omit<CalEntry, "id" | "brandId" | "likeItemId" | "posit
 export type MonthStatus = "rascunho" | "em_revisao" | "enviado";
 /** Organização interna do mês: checklist, gravações e links de documentos, roteiros e mídias. */
 /** `agendaId`: tarefa criada na agenda do Workspace a partir deste item (quando foi incluído na agenda). */
-export type PlanTask = { id: string; text: string; done: boolean; important: boolean; due: string | null; owner: string | null; agendaId?: string | null };
-export type PlanShoot = { id: string; date: string; time: string | null; title: string; place: string | null; notes: string | null; done: boolean; agendaId?: string | null };
+/** `labels`: ids das etiquetas do cliente (ver PlanLabel) aplicadas ao item. */
+export type PlanTask = { id: string; text: string; done: boolean; important: boolean; due: string | null; owner: string | null; agendaId?: string | null; labels?: string[] };
+export type PlanShoot = { id: string; date: string; time: string | null; title: string; place: string | null; notes: string | null; done: boolean; agendaId?: string | null; labels?: string[] };
 export type PlanLinkKind = "documento" | "roteiro" | "midia" | "drive" | "referencia" | "outro";
 export type PlanLink = { id: string; label: string; url: string; kind: PlanLinkKind; agendaId?: string | null };
 /** Lembrete criado a partir das anotações do mês (vai para a agenda). */
@@ -104,13 +105,48 @@ export const PLAN_LINK_KINDS: { value: PlanLinkKind; label: string; icon: string
   { value: "midia", label: "Mídias", icon: "image" }, { value: "drive", label: "Pasta do Drive", icon: "folder" },
   { value: "referencia", label: "Referência", icon: "star" }, { value: "outro", label: "Outro", icon: "link" },
 ];
+// ----- Etiquetas do cliente (estilo Trello) ------------------------------------------------
+export type PlanLabel = { id: string; name: string; color: string };
+export const LABEL_COLORS: { value: string; label: string }[] = [
+  { value: "#3fae5a", label: "Verde" }, { value: "#e2b203", label: "Amarelo" }, { value: "#f18d13", label: "Laranja" },
+  { value: "#e5484d", label: "Vermelho" }, { value: "#9f5fe0", label: "Roxo" }, { value: "#2f7de1", label: "Azul" },
+  { value: "#15a6c2", label: "Ciano" }, { value: "#82b536", label: "Lima" }, { value: "#e0569b", label: "Rosa" }, { value: "#7a8699", label: "Cinza" },
+];
+export const SUGGESTED_LABELS: Omit<PlanLabel, "id">[] = [
+  { name: "Reels", color: "#9f5fe0" }, { name: "Anúncio", color: "#f18d13" }, { name: "Carrossel", color: "#2f7de1" },
+  { name: "Story", color: "#e0569b" }, { name: "Estático", color: "#3fae5a" },
+];
+export const newLabelId = () => uid("lb");
+const readLabels = (v: unknown): PlanLabel[] => arr(v).filter((l: any) => l && typeof l.name === "string" && typeof l.id === "string").map((l: any) => ({ id: l.id, name: l.name, color: typeof l.color === "string" ? l.color : "#7a8699" }));
+const demoLabels = new Map<string, PlanLabel[]>();
+/** Etiquetas do cliente: valem para todos os meses. Ficam numa entrada oculta do calendário (sem migração). */
+export async function loadClientLabels(brandId: string): Promise<PlanLabel[]> {
+  if (isDemoMode()) return structuredClone(demoLabels.get(brandId) ?? []);
+  const { data, error } = await db.from("calendar_entries").select("checklist").eq("brand_id", brandId).eq("kind", "outro").eq("title", LABELS_TITLE).eq("start_date", LABELS_DATE).limit(1);
+  if (error) throw error;
+  const row = (data as any[] | null)?.[0];
+  return readLabels(arr(row?.checklist).find((c: any) => c?.id === "__labels")?.labels);
+}
+export async function saveClientLabels(brandId: string, labels: PlanLabel[]) {
+  if (isDemoMode()) { demoLabels.set(brandId, structuredClone(labels)); return; }
+  const checklist = [{ id: "__labels", text: "", done: true, labels }];
+  const { data: found, error: e1 } = await db.from("calendar_entries").select("id").eq("brand_id", brandId).eq("kind", "outro").eq("title", LABELS_TITLE).eq("start_date", LABELS_DATE).limit(1);
+  if (e1) throw e1;
+  const id = (found as any[] | null)?.[0]?.id;
+  const { error } = id
+    ? await db.from("calendar_entries").update({ checklist }).eq("id", id)
+    : await db.from("calendar_entries").insert({ brand_id: brandId, kind: "outro", title: LABELS_TITLE, start_date: LABELS_DATE, status: "rascunho", checklist, position: 9999 });
+  if (error) throw error;
+}
+
 export const blankPlan = (): MonthPlan => ({ tasks: [], care: [], shoots: [], links: [], reminders: [] });
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
-const readTasks = (v: unknown, p: string): PlanTask[] => arr(v).filter((t: any) => t && typeof t.text === "string").map((t: any) => ({ id: String(t.id ?? uid(p)), text: t.text, done: !!t.done, important: !!t.important, due: t.due ?? null, owner: t.owner ?? null, agendaId: t.agendaId ?? null }));
+const readIds = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
+const readTasks = (v: unknown, p: string): PlanTask[] => arr(v).filter((t: any) => t && typeof t.text === "string").map((t: any) => ({ id: String(t.id ?? uid(p)), text: t.text, done: !!t.done, important: !!t.important, due: t.due ?? null, owner: t.owner ?? null, agendaId: t.agendaId ?? null, labels: readIds(t.labels) }));
 export const readPlan = (v: any): MonthPlan => ({
   tasks: readTasks(v?.tasks, "pt"),
   care: readTasks(v?.care, "pa"),
-  shoots: arr(v?.shoots).filter((x: any) => x && typeof x.date === "string").map((x: any) => ({ id: String(x.id ?? uid("ps")), date: x.date, time: x.time ?? null, title: x.title ?? "", place: x.place ?? null, notes: x.notes ?? null, done: !!x.done, agendaId: x.agendaId ?? null })),
+  shoots: arr(v?.shoots).filter((x: any) => x && typeof x.date === "string").map((x: any) => ({ id: String(x.id ?? uid("ps")), date: x.date, time: x.time ?? null, title: x.title ?? "", place: x.place ?? null, notes: x.notes ?? null, done: !!x.done, agendaId: x.agendaId ?? null, labels: readIds(x.labels) })),
   links: arr(v?.links).filter((l: any) => l && typeof l.url === "string").map((l: any) => ({ id: String(l.id ?? uid("pl")), label: l.label ?? "", url: l.url, kind: PLAN_LINK_KINDS.some((k) => k.value === l.kind) ? l.kind : "outro", agendaId: l.agendaId ?? null })),
   reminders: arr(v?.reminders).filter((r: any) => r && typeof r.text === "string" && typeof r.due === "string").map((r: any) => ({ id: String(r.id ?? uid("pr")), text: r.text, due: r.due, owner: r.owner ?? null, agendaId: r.agendaId ?? null })),
 });
@@ -398,7 +434,10 @@ export async function deleteEntry(id: string) {
 // para não depender da coluna calendar_months.plan, que pode não ter sido criada.
 const PLAN_TITLE = "__echo_organizacao_mes__";
 const PLAN_ITEM = "__month_plan";
-const isPlanRow = (r: any) => r?.kind === "outro" && r?.title === PLAN_TITLE;
+const LABELS_TITLE = "__echo_etiquetas_cliente__";
+const LABELS_DATE = "2000-01-01";
+/** Linhas ocultas do calendário (organização do mês e etiquetas do cliente): nunca aparecem como conteúdo. */
+const isPlanRow = (r: any) => r?.kind === "outro" && (r?.title === PLAN_TITLE || r?.title === LABELS_TITLE);
 const planCount = (p: MonthPlan) => p.tasks.length + p.care.length + p.shoots.length + p.links.length + p.reminders.length;
 function pickPlan(column: unknown, row: any): MonthPlan {
   const hidden = row ? readPlan(arr(row.checklist).find((c: any) => c?.id === PLAN_ITEM)?.plan) : null;
